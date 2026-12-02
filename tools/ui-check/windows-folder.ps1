@@ -7,34 +7,57 @@ param(
 $ErrorActionPreference = 'Stop'
 $until = [DateTime]::UtcNow.AddSeconds(30)
 if ($Mode -eq 'choose') {
-    Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
     Add-Type @'
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 public static class FolderDialogControls {
-    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr wParam, string text);
-    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
-}
-'@
-    $element = [System.Windows.Automation.AutomationElement]
-    $children = [System.Windows.Automation.TreeScope]::Children
-    $process = [System.Windows.Automation.PropertyCondition]::new($element::ProcessIdProperty,$OwnerPid)
-    $class = [System.Windows.Automation.PropertyCondition]::new($element::ClassNameProperty,'#32770')
-    $filter = [System.Windows.Automation.AndCondition]::new($process,$class)
-    $editId = [System.Windows.Automation.PropertyCondition]::new($element::AutomationIdProperty,'1152')
-    $okId = [System.Windows.Automation.PropertyCondition]::new($element::AutomationIdProperty,'1')
-    $descendants = [System.Windows.Automation.TreeScope]::Descendants
-    while ([DateTime]::UtcNow -lt $until) {
-        $dialog = $element::RootElement.FindFirst($children,$filter)
-        if ($null -ne $dialog -and $dialog.Current.Name -eq 'Choose a folder') {
-            $edit = [IntPtr]::new([int]$dialog.FindFirst($descendants,$editId).Current.NativeWindowHandle)
-            $ok = [IntPtr]::new([int]$dialog.FindFirst($descendants,$okId).Current.NativeWindowHandle)
-            if ($edit -ne [IntPtr]::Zero -and $ok -ne [IntPtr]::Zero) {
-                if ([FolderDialogControls]::SendMessage($edit,0x000C,[IntPtr]::Zero,$Folder) -eq [IntPtr]::Zero) { throw 'Folder field rejected WM_SETTEXT' }
-                if (![FolderDialogControls]::PostMessage($ok,0x00F5,[IntPtr]::Zero,[IntPtr]::Zero)) { throw 'Folder confirmation failed' }
-                return
+    private delegate bool Visit(IntPtr hwnd, IntPtr unused);
+    [DllImport("user32.dll")] private static extern bool EnumThreadWindows(uint thread, Visit visit, IntPtr unused);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, Visit visit, IntPtr unused);
+    [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int count);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr wParam, string text);
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    private static string WindowClass(IntPtr hwnd) {
+        var name = new StringBuilder(64);
+        GetClassName(hwnd, name, name.Capacity);
+        return name.ToString();
+    }
+
+    public static bool Choose(int pid, string folder) {
+        // UI Automation can omit the native picker when its Wails owner is hidden.
+        // Enumerating only the fixture's threads also excludes other apps' dialogs.
+        using (var owner = Process.GetProcessById(pid)) {
+            foreach (ProcessThread thread in owner.Threads) {
+                bool chosen = false;
+                EnumThreadWindows((uint)thread.Id, (dialog, unused) => {
+                    if (WindowClass(dialog) != "#32770" || !IsWindowVisible(dialog)) return true;
+                    IntPtr edit = IntPtr.Zero, ok = IntPtr.Zero;
+                    EnumChildWindows(dialog, (child, ignored) => {
+                        int id = GetDlgCtrlID(child);
+                        if (id == 1152 && WindowClass(child) == "Edit") edit = child;
+                        if (id == 1 && WindowClass(child) == "Button") ok = child;
+                        return true;
+                    }, IntPtr.Zero);
+                    if (edit == IntPtr.Zero || ok == IntPtr.Zero) return true;
+                    if (SendMessage(edit, 0x000C, IntPtr.Zero, folder) == IntPtr.Zero)
+                        throw new InvalidOperationException("Folder field rejected WM_SETTEXT");
+                    chosen = PostMessage(ok, 0x00F5, IntPtr.Zero, IntPtr.Zero);
+                    return !chosen;
+                }, IntPtr.Zero);
+                if (chosen) return true;
             }
         }
+        return false;
+    }
+}
+'@
+    while ([DateTime]::UtcNow -lt $until) {
+        if ([FolderDialogControls]::Choose($OwnerPid, $Folder)) { return }
         Start-Sleep -Milliseconds 120
     }
     throw "Could not locate the path and confirmation controls in the test application's folder picker"

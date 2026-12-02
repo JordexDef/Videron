@@ -4,6 +4,20 @@ import { deleteNote, deleteNotes, lastDeletedNote, undoNoteDeletion, undoNotesDe
 
 const note = (id, links = []) => ({id, title: id, body: [], tags: [], links});
 
+test('restoring a note follows a surviving ancestor and drops links removed on a peer',()=>{
+  const saved = {...note('gone',['remote','other','legacy']),areaId:'child',slot:0};
+  const space = {areas:[{id:'root'},{id:'parent',parentId:'root'},{id:'child',parentId:'parent',
+    grid:{rows:1,cols:1,x:0,y:0}}],notes:[saved,note('other',['gone']),note('remote')]};
+  deleteNote(space,'gone');
+  space.areas = space.areas.slice(0,1);
+  space.notes.pop();
+  const restored = undoNoteDeletion(space);
+  assert.equal(restored.areaId,'root');
+  assert.equal(restored.slot,null);
+  assert.deepEqual(restored.links,['other','legacy']);
+  assert.deepEqual(space.notes[1].links,['gone']);
+});
+
 test('bulk undo clamps old positions and keeps links that were re-added or reordered',()=>{
   const hub=note('hub',['x','a','y','b','z','c','d']);
   const space={notes:[hub,...['x','a','y','b','z','c','d'].map(id=>note(id))]};

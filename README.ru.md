@@ -6,19 +6,19 @@
 
 ![Демонстрационная карта Videron и вкладки заметок в одном окне. Слева тёмная тема, справа светлая](docs/media/videron-map.ru.png)
 
-## Скачать Videron 0.52.0
+## Скачать Videron 0.53.0
 
 Для работы с заметками скачайте приложение. Videron Sync понадобится, если вы хотите разместить собственный сервер.
 
 | Система | Приложение | Сервер Videron Sync |
 | --- | --- | --- |
-| Windows | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-0.52.0.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-0.52.0-windows-arm64.exe) | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-Sync-0.52.0-windows-amd64.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-Sync-0.52.0-windows-arm64.exe) |
-| macOS | [DMG для Apple silicon и Intel](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-0.52.0-macOS.dmg) | [Архив для Apple silicon и Intel](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-Sync-0.52.0-macOS-universal.tar.gz) |
-| Linux | [x64](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-0.52.0-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-0.52.0-linux-arm64.tar.gz) | [x64](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-Sync-0.52.0-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-Sync-0.52.0-linux-arm64.tar.gz) |
+| Windows | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-0.53.0.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-0.53.0-windows-arm64.exe) | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-windows-amd64.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-windows-arm64.exe) |
+| macOS | [DMG для Apple silicon и Intel](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-0.53.0-macOS.dmg) | [Архив для Apple silicon и Intel](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-macOS-universal.tar.gz) |
+| Linux | [x64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-0.53.0-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-0.53.0-linux-arm64.tar.gz) | [x64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-linux-arm64.tar.gz) |
 
 В Windows запустите EXE приложения. На Mac откройте DMG и перетащите Videron в «Программы». На Linux распакуйте архив приложения и запустите `./Videron` из распакованной папки. Сборки для Linux рассчитаны на Ubuntu 24.04 с GTK 3 и WebKitGTK 4.1. Если WebKitGTK отсутствует, установите его командой `sudo apt install libwebkit2gtk-4.1-0`.
 
-[Установка сервера](docs/server-setup.ru.md) · [Примечания к выпуску и контрольные суммы](https://github.com/JordexDef/Videron/releases/tag/v0.52.0)
+[Установка сервера](docs/server-setup.ru.md) · [Примечания к выпуску и контрольные суммы](https://github.com/JordexDef/Videron/releases/tag/v0.53.0)
 
 ## Что можно делать
 
@@ -35,7 +35,7 @@
 
 ## Шифрование
 
-- **Одна заметка.** Нажмите на замок в редакторе и задайте пароль. Он защищает название, текст, теги и вложения. На карте видны положение заметки, её область, ручные связи, форма, значок и цвет. Команда **Переименовать на карте…** позволяет добавить отдельное имя, которое видно без пароля. Заметка с отдельным паролем исключена из общего поиска, даже когда открыта в редакторе.
+- **Одна заметка.** Нажмите на замок в редакторе и задайте пароль. Он защищает название, текст, теги и вложения. На карте видны положение заметки, её область, ручные связи, форма, значок и цвет. При блокировке узор из точек скрывает название на карте, в боковой панели и во вкладках. После разблокировки там видно название из редактора. Заметка с отдельным паролем исключена из общего поиска, даже когда открыта в редакторе.
 - **Локальная библиотека.** Выберите **Настройки → Шифрование библиотеки → Задать пароль**, чтобы защитить файл библиотеки на этом компьютере. У каждого пространства в отдельной папке своя настройка шифрования.
 - **Папка или проект для синхронизации.** При создании выберите **Зашифровать пространство**. Videron шифрует заметки, вложения и историю версий на устройстве до отправки. Если пространство изначально хранилось без шифрования, после установки пароля на отдельную заметку её прежние открытые версии останутся доступными в папке, на сервере и в резервных копиях.
 
@@ -52,7 +52,7 @@ Videron шифрует данные алгоритмом AES-256-GCM, а клю�
 
 ## Сборка приложения
 
-Для сборки из исходников понадобится Go 1.26.11 или новее. В Windows для запуска нужен Microsoft Edge WebView2 Runtime. На Mac установите Xcode Command Line Tools командой `xcode-select --install`, если их ещё нет.
+Для сборки из исходников понадобится Go 1.26.11 или новее. В Windows для запуска нужен Microsoft Edge WebView2 Runtime. На Mac установите Xcode Command Line Tools командой `xcode-select --install`, если их ещё нет. Сборка для macOS и Linux использует CMake для встроенного движка диктовки.
 
 В каталоге с `go.mod` выполните команду сборки для своей ОС. Go загрузит Wails и зависимости при первом запуске. Интерфейс, шрифты и иконки уже входят в исходники.
 
@@ -63,7 +63,7 @@ go run github.com/wailsapp/wails/v2/cmd/wails@v2.17.1 build -s -skipbindings -tr
 В Ubuntu 24.04 для сборки с WebKitGTK 4.1 выполните команды ниже.
 
 ```sh
-sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+sudo apt install build-essential cmake pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
 go run -tags webkit2_41 github.com/wailsapp/wails/v2/cmd/wails@v2.17.1 build -tags webkit2_41 -s -skipbindings -trimpath
 ```
 

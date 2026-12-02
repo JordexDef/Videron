@@ -5,6 +5,7 @@ import { noteWorkbooks } from './board-tables.js';
 import { paintMetricPreview } from './map-metrics.js';
 import { taskMarker, taskStateOf } from './note-lists.js';
 import { taskTextContainer } from './task-preview.js';
+import { containsPoint } from './icons/node-art.js';
 
 const textBlocks = new Set(['paragraph', 'heading', 'subheading', 'quote']);
 const raster = /^data:image\/(?:png|jpe?g|gif|webp|bmp|avif);base64,/i;
@@ -118,7 +119,7 @@ function screenNode(graph, n) {
 }
 
 export function readingCandidate(graph, pointer, previous, hold, forced) {
-  if (graph.drag?.moved || graph.linking || !graph.width || !graph.height) return null;
+  if (graph.drag?.moved || graph.pinch || graph.linking || !graph.width || !graph.height) return null;
   if (!forced && (graph.view?.reading === false || graph.zoom < (previous ? 1.62 : 1.75))) return null;
   const visible = n => n.x >= -n.r && n.x <= graph.width + n.r && n.y >= -n.r && n.y <= graph.height + n.r;
   function byId(id) {
@@ -130,13 +131,19 @@ export function readingCandidate(graph, pointer, previous, hold, forced) {
   if (forced) return byId(forced);
   if (hold && previous) return byId(previous);
   const hovered = byId(graph.hover);
-  if (hovered && (!pointer || Math.hypot(hovered.x - pointer.x, hovered.y - pointer.y) <= hovered.r + 8)) return hovered;
+  if (hovered) {
+    const node = graph.nodes.get(hovered.id);
+    if (node.quickEntry) {
+      if (pointer && containsPoint(node, (pointer.x - hovered.x) / graph.zoom, (pointer.y - hovered.y) / graph.zoom, 0)) return hovered;
+    } else if (!pointer || Math.hypot(hovered.x - pointer.x, hovered.y - pointer.y) <= hovered.r + 8) return hovered;
+  }
   const center = {x:graph.width / 2, y:graph.height / 2};
   const score = (node, focus) => Math.max(0, Math.hypot(node.x - focus.x, node.y - focus.y) - node.r);
-  const current = byId(previous);
+  const current = !graph.nodes.get(previous)?.quickEntry && byId(previous);
   if (current && Math.min(score(current, center), pointer ? score(current, pointer) : Infinity) < 34) return current;
   let best = null, nearest = 40;
   for (const n of graph.nodes.values()) {
+    if (n.quickEntry) continue;
     const point = screenNode(graph, n);
     if (!visible(point)) continue;
     const distance = Math.min(score(point, center), pointer ? score(point, pointer) : Infinity);
@@ -200,7 +207,10 @@ export function mountMapReading({stage, getNote, getMetric, isActive = () => tru
   const title = el('button', 'map-reading-title'), foot = el('footer'), count = el('span');
   const series = el('figure','map-reading-series'), plot = el('div'), chart = el('canvas'), latest = el('figcaption');
   plot.append(chart); series.append(plot, latest); series.hidden = true;
-  let graph, pointer, pointerEvent, id, note, fragments, fragment, paused, route, lastPosition, needsContent = true;
+  let graph, pointer, pointerEvent, id, note, fragments, fragment, route, lastPosition, needsContent = true;
+  // Restoring a saved camera has no user gesture, even if it centers a zoomed-in note.
+  let paused = {id:null, left:false};
+  let overCard = false, hoverExit, hoverExpired = false;
   let metric = null, plotWidth = 0;
   let panelWidth = 290, panelHeight = 150;
   title.type = 'button';
@@ -268,6 +278,8 @@ export function mountMapReading({stage, getNote, getMetric, isActive = () => tru
     paintSeries();
   }
   function hide() {
+    resetHoverExit();
+    overCard = false;
     card.hidden = true;
     title.replaceChildren(); body.replaceChildren(); count.replaceChildren();
     title.removeAttribute('title'); title.removeAttribute('aria-label');
@@ -279,6 +291,11 @@ export function mountMapReading({stage, getNote, getMetric, isActive = () => tru
     paused = {id:noteId ?? paused?.id, left:false};
     pointerEvent = pointer = route = null;
     hide();
+  }
+  function resetHoverExit() {
+    clearTimeout(hoverExit);
+    hoverExit = undefined;
+    hoverExpired = false;
   }
   function sync(current) {
     graph = current;
@@ -295,8 +312,18 @@ export function mountMapReading({stage, getNote, getMetric, isActive = () => tru
       pointerEvent = null;
     }
     if (paused && !route) return;
-    const hold = !card.hidden && (card.matches(':hover') || card.contains(document.activeElement));
+    const quick = !route && graph.nodes.get(id)?.quickEntry;
+    const hold = !card.hidden && (overCard || (!quick && card.contains(document.activeElement)));
     const point = readingCandidate(graph, pointer, id, hold, route?.id);
+    // Allow crossing the small gap to the interactive card. Focus from a click
+    // on one of its buttons does not keep a quick-note preview open.
+    if (quick && !card.hidden && point?.id !== id && !hoverExpired && pointer &&
+        !graph.nodes.has(graph.hover) && !graph.drag?.moved && !graph.pinch && !graph.linking &&
+        graph.view.reading !== false && graph.zoom >= 1.62) {
+      hoverExit ??= setTimeout(() => { hoverExpired = true; graph?.repaint(); }, 150);
+      return;
+    }
+    resetHoverExit();
     const record = point && getNote(point.id);
     if (!isReadable(record)) { if (note || !card.hidden) hide(); return; }
     if (record !== note || needsContent) {
@@ -344,11 +371,15 @@ export function mountMapReading({stage, getNote, getMetric, isActive = () => tru
     // Keep just the latest position until the reading card can use it. In
     // particular, dragging a note should never force a canvas layout read here.
     if (event.type === 'wheel') paused = null;
-    pointerEvent = {clientX:event.clientX, clientY:event.clientY,
+    pointerEvent = event.pointerType === 'touch' ? null : {clientX:event.clientX, clientY:event.clientY,
       moved:!!(event.movementX || event.movementY || pointerEvent?.moved)};
+    if (!pointerEvent) pointer = null;
+    if (graph.zoom >= 1.62 && (graph.nodes.get(id)?.quickEntry || graph.nodes.get(graph.hover)?.quickEntry)) graph.repaint();
   }
   stage.addEventListener('pointermove', remember, events);
   stage.addEventListener('wheel', remember, {...events, capture:true, passive:true});
+  card.addEventListener('pointerenter', () => { overCard = true; graph?.repaint(); }, events);
+  card.addEventListener('pointerleave', () => { overCard = false; pointer = pointerEvent = null; graph?.repaint(); }, events);
   card.addEventListener('wheel', event => {
     if (!graph || !isActive()) return;
     // Keep zoom anchored under the cursor even after the excerpt opens beneath it.
@@ -357,14 +388,15 @@ export function mountMapReading({stage, getNote, getMetric, isActive = () => tru
       clientX:event.clientX, clientY:event.clientY, deltaX:event.deltaX, deltaY:event.deltaY,
       deltaMode:event.deltaMode, shiftKey:event.shiftKey, ctrlKey:event.ctrlKey}));
   }, {...events, passive:false});
-  stage.addEventListener('pointerleave', () => { pointerEvent = pointer = null; graph?.repaint(); }, events);
+  stage.addEventListener('pointerleave', () => { overCard = false; pointerEvent = pointer = null; graph?.repaint(); }, events);
   stage.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !card.hidden && !event.defaultPrevented && stage.dataset.routeMode !== 'play') {
       dismiss(); event.stopPropagation(); event.preventDefault();
     }
   }, events);
   return {
-    sync, suspend, resume() { paused = null; }, hide() { hide(); pointerEvent = pointer = paused = route = null; },
+    sync, suspend, resume() { paused = null; },
+    hide() { hide(); pointerEvent = pointer = route = null; paused = {id:null, left:false}; },
     invalidate() { needsContent = true; if (graph) { if (!isActive()) hide(); graph.repaint(); } },
     present(current, noteId, key = null) {
       route = {id:noteId,key}; paused = null; needsContent = true; sync(current); current.repaint();

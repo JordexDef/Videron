@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"videron/internal/syncclient"
 	"videron/internal/vault"
@@ -29,6 +30,35 @@ func sameTestJSON(t *testing.T, a, b []byte) {
 	}
 	if !reflect.DeepEqual(actual, want) {
 		t.Fatal("unexpected JSON document", string(a))
+	}
+}
+
+func TestCatalogSameBytesAfterTimestampChange(t *testing.T) {
+	app, path := testLibrary(t)
+	initial := libraryPrefix + originalNote + librarySuffix
+	if err := app.ProtectProject(testStorage, initial, testPass); err != nil {
+		t.Fatal(err)
+	}
+	revision, err := app.CatalogRevision()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		stamp := time.Now().Add(time.Duration(i+1) * time.Hour)
+		if err := os.Chtimes(path, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		revision, err = app.SaveCatalogPatch(testStorage, revision, fmt.Sprintf(`{"set":{"autoLockMinutes":%d}}`, i+1))
+		if err != nil {
+			t.Fatal("unchanged catalog rejected its next edit", err)
+		}
+	}
+	stamp := time.Now().Add(3 * time.Hour)
+	if err := os.Chtimes(path, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.Load(testStorage, nil); err != nil {
+		t.Fatalf("unchanged encrypted catalog lost its session key: %v", err)
 	}
 }
 

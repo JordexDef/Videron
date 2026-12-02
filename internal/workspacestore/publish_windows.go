@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -30,6 +31,56 @@ func SupportedFile(path string, info os.FileInfo) bool {
 	}
 	windows.FindClose(h)
 	return entry.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 && entry.Reserved0&0x20000000 == 0
+}
+
+// MoveFileEx reports ACCESS_DENIED when an existing reader omitted FILE_SHARE_DELETE.
+// Probing delete access distinguishes that case from a denied permission or a read-only file.
+func probeDeleteAccess(path string) error {
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	h, err := windows.CreateFile(name, windows.DELETE, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+		nil, windows.OPEN_EXISTING, 0, 0)
+	if err == nil {
+		windows.CloseHandle(h)
+	}
+	return err
+}
+
+func sharingViolation(err error) bool {
+	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION)
+}
+
+func replaceCheckedFile(temp, path string, verify func(string) error) error {
+	for delay := 10 * time.Millisecond; ; delay *= 2 {
+		// Another writer may edit the file before the incompatible reader closes.
+		err := verify(path)
+		if err == nil {
+			err = os.Rename(temp, path)
+		}
+		if err == nil || delay > 160*time.Millisecond {
+			return err
+		}
+		if !sharingViolation(err) {
+			if !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+				return err
+			}
+			target, source := probeDeleteAccess(path), probeDeleteAccess(temp)
+			if !sharingViolation(target) && !sharingViolation(source) {
+				if target != nil || source != nil {
+					return err
+				}
+				// A brief reader can already be gone by the time we probe. Both
+				// paths now permit deletion; revalidate and try once without waiting.
+				if err := verify(path); err != nil {
+					return err
+				}
+				return os.Rename(temp, path)
+			}
+		}
+		time.Sleep(delay)
+	}
 }
 
 // With no REPLACE_EXISTING flag this is an atomic, no-clobber publication,

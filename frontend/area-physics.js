@@ -7,9 +7,11 @@ const anchored = note => note.pinned || note.inMapGroup;
 export function areaContactFamilies(groups) {
   const siblings = new Map();
   for (let i=groups.length-1;i>=0;i--) {
-    const group=groups[i], key=group.parentId || null;
-    if (!siblings.has(key)) siblings.set(key,[]);
-    siblings.get(key).push(group);
+    const group=groups[i], {contourParentId:key = group.parentId ?? null} = group;
+    if (!group.containerOnly) {
+      if (!siblings.has(key)) siblings.set(key,[]);
+      siblings.get(key).push(group);
+    }
     let x=0,y=0,count=0;
     group.pins=[];
     if (group.grid) {
@@ -59,7 +61,7 @@ function fixedFront(group,nx,ny) {
   let front=-Infinity;
   for (const note of group.nodes) if (anchored(note))
     front=Math.max(front,note.x*nx+note.y*ny+note.r+10);
-  for (const child of group.children) front=Math.max(front,fixedFront(child,nx,ny)+27);
+  for (const child of group.children) front=Math.max(front,fixedFront(child,nx,ny)+(child.containerOnly ? 0 : 27));
   return front;
 }
 
@@ -91,7 +93,7 @@ function press(group,nx,ny,plane,depth,rigid=!group.fixedCentre) {
   for (const note of group.nodes) if (!anchored(note)) move(note,note.r);
   if (!group.nodes.length && !group.children.length) emptyMovement=move(group.emptyAnchor,22);
   for (const child of group.children)
-    emptyMovement=Math.max(emptyMovement,press(child,nx,ny,plane-27,depth,rigid));
+    emptyMovement=Math.max(emptyMovement,press(child,nx,ny,plane-(child.containerOnly ? 0 : 27),depth,rigid));
   return emptyMovement;
 }
 

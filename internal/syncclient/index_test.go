@@ -8,15 +8,62 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
 type uploadRecorder func(*http.Request) (*http.Response, error)
 
 func (r uploadRecorder) RoundTrip(req *http.Request) (*http.Response, error) { return r(req) }
+
+func TestInterruptedResponsesKeepIndexAndReportOffline(t *testing.T) {
+	lineage := strings.Repeat("a", 64)
+	mainHash := strings.Repeat("b", 64)
+	var interrupt atomic.Bool
+	interrupt.Store(true)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if interrupt.Load() {
+			w.Header().Set("Content-Length", "32")
+			io.WriteString(w, "{")
+			return
+		}
+		if got := r.URL.Query().Get("since"); got != "old-index" {
+			t.Errorf("retry lost its acknowledged cursor: %q", got)
+		}
+		json.NewEncoder(w).Encode(Manifest{Cursor: "new-event", Main: mainHash, Lineage: lineage,
+			IndexCursor: "new-index", Base: "old-index", Files: map[string]string{}})
+	}))
+	defer server.Close()
+	p := Profile{Address: server.URL, Lineage: lineage}
+	var cache IndexCache
+	cache.Remember(&p, Manifest{IndexCursor: "old-index", Files: map[string]string{}})
+	client := server.Client()
+	if _, err := p.SyncManifest(client, &cache); !errors.Is(err, ErrOffline) || cache.Cursor() != "old-index" {
+		t.Errorf("interrupted manifest: cursor=%q, err=%v", cache.Cursor(), err)
+	}
+	if _, err := p.WaitChange(client, "old-event"); !errors.Is(err, ErrOffline) {
+		t.Errorf("interrupted events: %v", err)
+	}
+	if _, err := p.ListProjects(t.Context(), client); !errors.Is(err, ErrOffline) {
+		t.Errorf("interrupted catalog: %v", err)
+	}
+	dir := t.TempDir()
+	if err := p.DownloadMain(client, filepath.Join(dir, "main"), mainHash, os.Rename); !errors.Is(err, ErrOffline) {
+		t.Errorf("interrupted download: %v", err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("partial download published or left on disk: %v %v", entries, err)
+	}
+	interrupt.Store(false)
+	if _, err := p.SyncManifest(client, &cache); err != nil || cache.Cursor() != "new-index" {
+		t.Fatal("could not resume after interruption", err)
+	}
+}
 
 func TestColdIndexAcrossResponseLimitAndRestart(t *testing.T) {
 	const count = 150000 // the v1 full representation exceeds the single-response byte limit

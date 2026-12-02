@@ -29,7 +29,7 @@ export function mountMapQuickEntry(canvas, canCapture, onCapture, requestFrame) 
     const bounds = target && graph.noteBounds(target, graph.width, graph.height);
     if (!bounds) { hide(); return; }
     id = target;
-    const title = tr('Добавить запись', 'Add entry');
+    const title = tr('Надиктовать запись', 'Dictate an entry');
     if (button.title !== title) { button.title = title; button.setAttribute('aria-label', title); }
     const x = Math.max(18, Math.min(graph.width - 18, bounds.left + bounds.width + 3));
     const y = Math.max(18, Math.min(graph.height - 18, bounds.top + bounds.height / 2));

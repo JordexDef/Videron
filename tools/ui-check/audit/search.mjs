@@ -45,7 +45,113 @@ async function expectTitle(p, title) {
   await p.waitForFunction((v) => document.querySelector('.vd-editor .ve-title')?.value === v, title);
 }
 
+// Compare the actual paint around each bubble at the same camera position.
+// This also catches a renderer that applies an overlay to the whole canvas.
+async function bubbleTiles(p, notes, camera) {
+  await p.mouse.move(2,2);
+  return p.locator('#graph').evaluate(async (canvas, {notes,camera}) => {
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const box=canvas.getBoundingClientRect(), ratio=canvas.width/box.width;
+    const tile=document.createElement('canvas');
+    tile.width=tile.height=Math.round(100*ratio);
+    const ctx=tile.getContext('2d');
+    return notes.map(({x,y}) => {
+      const left=(box.width/2+(x-camera.x)*camera.zoom)*ratio-tile.width/2;
+      const top=(box.height/2+(y-camera.y)*camera.zoom)*ratio-tile.height/2;
+      ctx.drawImage(canvas,Math.round(left),Math.round(top),tile.width,tile.height,0,0,tile.width,tile.height);
+      return tile.toDataURL();
+    });
+  }, {notes,camera});
+}
+
 export const cases = {
+  async 'search.highlight-map'({ page:p, primary, seed }) {
+    const notes=[
+      note('one','Signed','Contract', {x:-150,y:-70,areaId:'Work'}),
+      note('two','Draft','Contract', {x:150,y:-70,areaId:'Child'}),
+      note('three','Calendar','Lunch', {x:-150,y:100,areaId:'Work'}),
+      note('four','Personal agreement','Contract', {x:150,y:100}),
+      note('locked','','', {x:0,y:15,areaId:'Work',sealed:'Contract',body:[]})
+    ];
+    const distant=note('far','Archive','Contract',{x:3400,y:1000});
+    await seed({areas:[area('Work'),area('Child','Work')],notes:[...notes,distant]});
+    const canvas=p.locator('#graph'), box=await canvas.boundingBox();
+    await canvas.focus();
+    await p.keyboard.press('h');
+    await p.mouse.move(box.x+80,box.y+100);
+    await p.mouse.down();
+    await p.mouse.move(box.x+120,box.y+125,{steps:4});
+    await p.mouse.up();
+    await p.keyboard.press('v');
+    await p.getByRole('button',{name:'Zoom in',exact:true}).click();
+    const key='videron.map-camera.v1.personal';
+    const origin=await (await p.waitForFunction(key=>{
+      const camera=JSON.parse(localStorage.getItem(key));
+      return camera?.zoom>1 && camera.x<0 && camera.y<0 && camera;
+    },key)).jsonValue();
+    const before=await bubbleTiles(p,notes,origin);
+    await start(p,primary);
+    const d=dialog(p),q=query(p),show=d.getByRole('button',{name:'Show on map',exact:true});
+    await q.fill('nothing matches');
+    await found(p,[]);
+    assert.ok(await show.isDisabled());
+    await q.fill('Contract');
+    await d.getByRole('combobox',{name:'Search area'}).selectOption('Work');
+    await found(p,['Signed','Draft']);
+    await show.click();
+    await d.waitFor({state:'hidden'});
+    await p.locator('#clear-map-search').waitFor();
+    assert.match(await p.locator('#map-search-count').innerText(),/\b2\b/);
+    const marked=await bubbleTiles(p,notes,origin);
+    for(const [i,record] of notes.entries())
+      assert.equal(marked[i]!==before[i],i<2,'Unexpected map paint for '+record.id);
+
+    const other=notes[2];
+    await p.mouse.click(box.x+box.width/2+(other.x-origin.x)*origin.zoom,box.y+box.height/2+(other.y-origin.y)*origin.zoom);
+    await p.locator('#selection').getByText(other.title,{exact:true}).waitFor();
+    await p.getByRole('button',{name:'Zoom in',exact:true}).click();
+    assert.notEqual(await p.locator('#actual-size').innerText(),Math.round(origin.zoom*100)+'%');
+    await p.keyboard.press('Escape');
+    await p.locator('#clear-map-search').waitFor({state:'hidden'});
+    assert.equal(await p.locator('#actual-size').innerText(),Math.round(origin.zoom*100)+'%');
+    const restored=await bubbleTiles(p,notes.slice(0,2),origin);
+    assert.deepEqual(restored,before.slice(0,2),'Esc restores the original camera and unmarked bubbles');
+
+    await start(p,primary);
+    await q.fill('Archive');
+    await found(p,['Archive']);
+    await show.click();
+    await p.locator('#clear-map-search').waitFor();
+    await p.mouse.click(box.x+box.width/2,box.y+box.height/2);
+    await p.locator('#selection').getByText(distant.title,{exact:true}).waitFor();
+    await p.locator('#clear-map-search').click();
+    assert.deepEqual(await bubbleTiles(p,notes.slice(0,2),origin),restored,'Closing a distant result restores the same view');
+  },
+  async 'search.highlight-editor'({ page:p, primary, seed, openNote }) {
+    const matches=Array.from({length:80},(_,i)=>note('n'+i,'Reference '+i,'Archive',{x:i*80}));
+    await seed({areas:[],notes:[note('draft','Working draft','Field'),...matches]});
+    await openNote('draft');
+    const paragraph=p.locator('.ve-text').first();
+    await paragraph.click();
+    await paragraph.press(primary==='Meta'?'Meta+ArrowRight':'End');
+    await p.keyboard.insertText(' notes');
+    await p.keyboard.press(primary+'+Shift+f');
+    const d=dialog(p),q=query(p);
+    await q.fill('Archive');
+    await p.waitForFunction(()=>document.querySelector('.vs-status[data-state=ready]')?.textContent.includes('80'));
+    assert.ok(await d.getByRole('option').count()<matches.length,'Only visible rows should be mounted');
+    await d.getByRole('button',{name:'Show on map',exact:true}).click();
+    await p.locator('#clear-map-search').waitFor();
+    assert.match(await p.locator('#map-search-count').innerText(),/\b80\b/);
+    await p.locator('#search').click();
+    await q.waitFor();
+    assert.equal(await q.inputValue(),'Archive');
+    await q.press('Escape');
+    await p.locator('#clear-map-search').waitFor();
+    await p.keyboard.press('Escape');
+    await expectTitle(p,'Working draft');
+    assert.equal(await paragraph.innerText(),'Field notes');
+  },
   async 'search.draft-return'({ page: p, primary, openNote, seed }) {
     await seed({
       areas: [],

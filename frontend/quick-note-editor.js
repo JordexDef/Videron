@@ -54,7 +54,7 @@ export function quickEditorEntries(note) {
   })
 }
 
-export function openQuickNoteEditor({note, notes=[], areas=[], onChange, onClose, onOpenNote, onSearch, onReturn,
+export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange, onClose, onOpenNote, onSearch, onReturn,
   beforeClose, manageProtection, isProtected, saveIndicator, agentButton, agentTaskActions, historySession,
   backLabel=tr('К карте','Back to map')}) {
   const previousFocus = document.activeElement
@@ -284,7 +284,8 @@ export function openQuickNoteEditor({note, notes=[], areas=[], onChange, onClose
     }
   }
   function openCapture(anchor) {
-    captureClose=openQuickNoteCapture({title: title.trim() || tr('Быстрая заметка','Quick note'),anchor,
+    captureClose=openQuickNoteCapture({spaceId,noteId:note.id,rememberDraft:!isProtected?.(),
+      title: title.trim() || tr('Быстрая заметка','Quick note'),anchor,
       focusTarget:anchor,onClose:()=>{captureClose=null},onSave(text){
         const entry=createQuickEntry(text)
         if (!entry || finished || closing) return false

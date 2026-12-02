@@ -2,6 +2,7 @@ package syncserver
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -225,12 +226,25 @@ func TestConcurrentProjectCreationAndRestart(t *testing.T) {
 	if err := c.root.Mkdir(".creating-interrupted", 0700); err != nil {
 		t.Fatal(err)
 	}
+	staged := ".creating-" + rand.Text()
+	if err := c.root.Mkdir(staged, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.root.WriteFile(staged+"/name", []byte("Unpublished name"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	c.close()
 	reopened, err := openProjectCatalog(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer reopened.close()
+	if _, err := reopened.root.Lstat(staged); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unpublished project data left after restart: %v", err)
+	}
+	if _, err := reopened.root.Lstat(".creating-interrupted"); err != nil {
+		t.Fatal("unrelated directory changed", err)
+	}
 	if got, err := reopened.list(false); err != nil || len(got) != 2 || got[1] != info {
 		t.Fatalf("wrong project list after restart: %v", got)
 	}

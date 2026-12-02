@@ -9,6 +9,17 @@ export function blockText(block) {
   return block.alt || ''
 }
 
+// A textarea represents each CRLF as one character. Keep both halves of a
+// Windows line ending on that visible break, including for regex searches.
+function codeRange(text, start, end) {
+  let from = start, to = end
+  for (let i = text.indexOf('\r\n'); i >= 0 && i < end; i = text.indexOf('\r\n', i + 2)) {
+    if (i < start) from--
+    if (i + 1 < end) to--
+  }
+  return {start:from, end:start === end ? from : to}
+}
+
 function boardTarget(elements, plain, start, end) {
   let offset = 0
   for (const item of elements || []) {
@@ -70,12 +81,16 @@ export function searchTarget(note, position) {
       return null
     if (block.type === 'drawing' && start >= offset && start <= limit) {
       const match = boardTarget(block.board?.elements, text, start - offset, Math.min(end, limit) - offset)
-      if (match?.kind === 'tableCell') return {kind:'tableCell', index, id:match.id, address:match.address}
+      if (match) return {...match, index}
     }
     if (textTypes.has(block.type) || block.type === 'code') {
       const from = Math.max(start, offset), to = Math.min(end, limit)
-      if (from < to) ranges.push({index, start:from - offset, end:to - offset})
-      else if (from === to && !boundary) boundary = {index, start:from - offset, end:to - offset}
+      if (from < to || (from === to && !boundary)) {
+        const span = block.type === 'code'
+          ? codeRange(text, from - offset, to - offset) : {start:from - offset, end:to - offset}
+        if (from < to) ranges.push({index, ...span})
+        else boundary = {index, ...span}
+      }
     }
     offset = limit + 1
   }

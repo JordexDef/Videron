@@ -36,16 +36,6 @@ func (session *syncSession) withOpenFolder(folder string, action func(*workspace
 	return a.useOpenFolder(folder, action)
 }
 
-func (session *syncSession) TransferRecord(dir, lineage, kind, id string) ([]byte, error) {
-	var record []byte
-	err := session.withOpenFolder(dir, func(s *workspacestore.Session, _ *syncworkspace.FolderConnection) error {
-		var err error
-		record, err = s.TransferRecord(lineage, kind, id)
-		return err
-	})
-	return record, err
-}
-
 func (a *App) openLineage(dir string) (string, error) {
 	var lineage string
 	err := a.withOpenFolder(dir, func(s *workspacestore.Session, _ *syncworkspace.FolderConnection) error {
@@ -84,7 +74,7 @@ func (a *App) ConnectSpaceServer(folder, code string) error {
 	if err != nil {
 		return err
 	}
-	return syncworkspace.Connect(dir, p, a.withOpenFolder, session.withOpenFolder, session.TransferRecord)
+	return syncworkspace.Connect(dir, p, session.withOpenFolder)
 }
 
 func (a *App) SyncSpaceServer(folder string) (string, error) {
@@ -95,7 +85,7 @@ func (a *App) SyncSpaceServer(folder string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return syncworkspace.Sync(dir, a.withOpenFolder, session.TransferRecord)
+	return syncworkspace.Sync(dir, session.withOpenFolder)
 }
 
 func (a *App) WaitSpaceServerChange(folder, cursor string) (string, error) {

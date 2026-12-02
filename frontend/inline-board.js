@@ -128,6 +128,7 @@ export function createInlineBoard(initial, callbacks) {
     findSelection:()=>board?.findSelection(),
     paintFind:(matches,active,reveal)=>board?.paintFind(matches,active,reveal),
     revealTableCell: (id, address) => board?.revealTableCell(id, address),
+    revealTextBlock: (id, target) => board?.revealTextBlock(id, target),
     tableAt(target) {
       const id = target.closest('[data-vt-addr]')?.closest('[data-table-id]')?.dataset.tableId
       return id && board?.getDocument().elements.find(e => e.type === 'table' && e.id === id)

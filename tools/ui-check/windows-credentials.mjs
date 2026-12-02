@@ -178,9 +178,9 @@ async function check() {
   await page.locator('#search').click();
   const q = page.getByPlaceholder('Title, text, or #tag');
   await q.fill('turnipSolarPositiveX30');
-  await page.getByText('Notes found · 1', { exact: true }).waitFor();
+  await page.locator('.vs-status[data-state="ready"]').filter({ hasText:/^Notes found · 1$/ }).waitFor();
   await q.fill(secret[1]);
-  await page.getByText('No matches', { exact: true }).waitFor();
+  await page.locator('.vs-status[data-state="ready"]').filter({ hasText:/^No matches$/ }).waitFor();
   await q.press('Escape');
   await stop();
   await launch();

@@ -1,6 +1,7 @@
 /build/bin/
 /build/generated/
 /*.syso
+**/cgo-gcc-input-*.o
 /node_modules/
 /.playwright-cli/
 /output/

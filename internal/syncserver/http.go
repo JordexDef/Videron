@@ -220,6 +220,10 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			t.lineage, t.name = match[1], match[2]+"-"+match[3]+".json"
+			if err := s.restoreDigest(t.path); err != nil {
+				writePublicationError(w, err)
+				return
+			}
 		}
 		if r.Method == http.MethodPut {
 			s.put(w, r, t)
@@ -446,15 +450,18 @@ func (s *store) put(w http.ResponseWriter, r *http.Request, t target) {
 		http.Error(w, http.StatusText(status), status)
 		return
 	}
+	existing := s.files[t.path]
 	if t.main {
+		existing = s.main
 		t.name = "main-" + t.lineage
-	} else if existing := s.files[t.path]; existing != "" {
-		if existing != hash {
-			http.Error(w, "immutable version already exists", 409)
-			return
-		}
+	}
+	if existing == hash {
 		w.Header().Set("ETag", strconv.Quote(hash))
 		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if !t.main && existing != "" {
+		http.Error(w, "immutable version already exists", 409)
 		return
 	}
 	if err = s.root.Rename(name, t.name); err != nil {

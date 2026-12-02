@@ -235,6 +235,22 @@ func TestServerCAS(t *testing.T) {
 	if code, _, _ := call("PUT", main, "no", etag, strings.Repeat("e", 64)); code != 409 {
 		t.Fatal("accepted a different lineage")
 	}
+	cursor := func() string {
+		t.Helper()
+		code, raw, _ := call("GET", "/v1/events", "", "", "")
+		var event struct{ Cursor string }
+		if code != 200 || json.Unmarshal([]byte(raw), &event) != nil || event.Cursor == "" {
+			t.Fatal("missing event cursor", code, raw)
+		}
+		return event.Cursor
+	}
+	before := cursor()
+	if code, _, got := call("PUT", main, "hello", etag, lin); code != 204 || got != etag || cursor() != before {
+		t.Fatal("an identical conditional save must preserve the event cursor and digest")
+	}
+	if code, _, got := call("PUT", main, "updated", etag, lin); code != 204 || got == etag || cursor() == before {
+		t.Fatal("a changed main document must notify peers")
+	}
 	const peers = 8
 	var wg sync.WaitGroup
 	results := make(chan int, peers)
@@ -274,6 +290,9 @@ func TestServerCAS(t *testing.T) {
 		t.Fatalf("bad index %s", raw)
 	}
 	restart := openTestStore(t, root)
+	if _, err := restart.index(nil); err != nil {
+		t.Fatal(err)
+	}
 	if restart.files[path] != index.Files[path] || restart.main != index.Main || restart.lineage != lin {
 		t.Fatal("restart changed index")
 	}

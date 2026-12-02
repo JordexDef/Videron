@@ -264,6 +264,18 @@
       "risk": "high"
     },
     {
+      "id": "workspace.offline-independent-notes",
+      "requires": "Runs in two Windows desktop apps with a local Videron Sync server.",
+      "runtimes": ["webview2"],
+      "actions": ["workspace.space-menu", "workspace.switch"],
+      "steps": [
+        "Stop the server. Change the title and text of a different note on each client and close both editors.",
+        "Restart the server, wait for both new titles and reopen both notes on each client."
+      ],
+      "expected": "Both clients receive both complete edits without requiring a conflict decision.",
+      "risk": "high"
+    },
+    {
       "id": "workspace.live-conflict-undo",
       "requires": "Runs in the Windows desktop app with a local Videron Sync server.",
       "runtimes": ["webview2"],

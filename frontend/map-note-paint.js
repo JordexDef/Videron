@@ -82,6 +82,24 @@ function paintIconBadge(c,n,id,x,y,dx,dy,z,badge,palette) {
   drawIcon(c,id,cx,cy,badge*1.52,palette.icon);
 }
 
+export function paintSearchMatches(ctx, ids, nodes, {zoom,width,height}, palette) {
+  if (!ids?.size) return;
+  ctx.save();
+  ctx.strokeStyle=palette.searchMatch;
+  ctx.lineJoin='round';
+  ctx.lineWidth=2;
+  for (const id of ids) {
+    const n=nodes.get(id);
+    if (!n || n.protectedNote) continue;
+    const r=n.r*zoom, x=n.screenX, y=n.screenY;
+    const radius=Math.max(3,r+Math.min(6,2+r*.22)), extent=radius+1;
+    if (x+extent<0 || x-extent>width || y+extent<0 || y-extent>height) continue;
+    traceOutline(ctx,n.geometry,x,y,radius);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function paintMapNote(c,n,x,y,r,z,select,hover,seated,dpr,overview,palette=mapPalette()) {
   paintNoteBody(c,n,x,y,r,select,hover,dpr,overview,palette);
   const badge = badgeRadius(r,n.badgeSize,n.geometry,!!(n.leftIcon || n.rightIcon));

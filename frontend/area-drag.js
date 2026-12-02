@@ -3,7 +3,7 @@ import { fullGridIds } from './area-grid.js';
 import { icon } from './art.js';
 import { tr } from './i18n.js';
 
-export function mountAreaDrag({sidebar, tree, list, getWorkspace, getListSelection, onAssign, onMove, onExpand}) {
+export function mountAreaDrag({sidebar, tree, list, getWorkspace, getListSelection, getTreeSelection, onAssign, onMove, onExpand}) {
   const nav = tree.closest('nav'), rootTarget = sidebar.querySelector('.area-label');
   const ghost = document.createElement('div'), label = document.createElement('span');
   ghost.className = 'area-drag-preview'; ghost.hidden = true;
@@ -138,7 +138,14 @@ export function mountAreaDrag({sidebar, tree, list, getWorkspace, getListSelecti
     if (!gesture.active) {
       const threshold = event.pointerType === 'touch' ? 10 : 5;
       if (Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y) < threshold) return;
-      const selected = gesture.capture===list ? new Set(getListSelection()) : new Set();
+      const picked = gesture.capture===tree ? getTreeSelection?.()??[] : [];
+      const draggingSelection=picked.length>1 && picked.some(item=>
+        item.kind==='area' ? item.id===gesture.folder : item.id===gesture.note);
+      if(draggingSelection && picked.some(item=>item.kind==='area')){
+        blockedClick=event.pointerId;clear();return;
+      }
+      const selected = gesture.capture===list ? new Set(getListSelection()) :
+        new Set(picked.filter(item=>item.kind==='note').map(item=>item.id));
       const started = gesture.folder ? startFolder(gesture.folder) :
         startNotes(selected.has(gesture.note) ? selected : [gesture.note]);
       if (!started) { clear(); return; }

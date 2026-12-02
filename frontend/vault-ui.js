@@ -3,6 +3,7 @@ import {tr} from './i18n.js'
 import {normalizeIdleMinutes} from './idle-lock.js'
 import {getThemeMode,setTheme} from './theme.js'
 import {agentClientSettings} from './agent-client-settings.js'
+import {mountVoiceSettings} from './voice-settings.js'
 
 const openDialogs = new Set()
 const noteUnlockDurationKey = 'videron.note-unlock-duration.v1'
@@ -370,7 +371,10 @@ export function openAgentClientSettings(native, session) {
 
 export function openVaultSettings({protected:encrypted = false, available = true, canLock = false, onEnable, onChange, onDisable, onLock, idleMinutes = 0, onIdleMinutesChange, native, agentSession}) {
   const view = dialog()
+  let voice
+  void view.done.then(() => voice?.dispose())
   function edit(mode) {
+    voice?.dispose(); voice = null
     const callbacks = {
       set: ({password}) => onEnable(password),
       change: ({currentPassword, password}) => onChange(currentPassword, password),
@@ -384,6 +388,10 @@ export function openVaultSettings({protected:encrypted = false, available = true
   function show() {
     view.content(tr('Настройки', 'Settings'), () => view.close())
     view.panel.append(themeSettings())
+    if (native?.VoiceStatus) {
+      voice = mountVoiceSettings(native)
+      view.panel.append(voice.element)
+    }
     if (native?.ListAgentClients) view.panel.append(agentClientSettings(view, native, agentSession))
     const section = el('section', 'vault-settings-section')
     section.append(el('h3', '', tr('Шифрование библиотеки', 'Library encryption')))

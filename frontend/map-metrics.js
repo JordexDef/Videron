@@ -28,7 +28,8 @@ function tracePortion(ctx, points, start, ratio, {ox, oy, zoom}) {
 
 export function drawAreaMetric(ctx, group, metric, view) {
   if (!metric?.ratio) return;
-  const {ox, oy, zoom} = view, {hull, gridBounds} = group;
+  const {ox, oy, zoom} = view, {gridBounds} = group;
+  const hull = view.dropHulls?.get(group) ?? group.hull;
   ctx.save();
   ctx.beginPath();
   if (group.grid && gridBounds) {

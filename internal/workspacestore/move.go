@@ -175,11 +175,11 @@ func (s *Session) Move(dir, oldProfile, newProfile string, commit func() error) 
 	if err == nil && (rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))) {
 		return nil, false, syncclient.ErrFolder
 	}
-	entries, err := os.ReadDir(dir)
+	empty, err := emptyWorkingFolder(dir, false)
 	if err != nil {
 		return nil, false, err
 	}
-	if len(entries) != 0 {
+	if !empty {
 		return nil, false, syncclient.ErrFolder
 	}
 	var keptSource bool

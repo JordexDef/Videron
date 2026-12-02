@@ -523,7 +523,7 @@ func (c *Catalog) SavePatch(store *Store, key *vault.Key, expectedRev, delta str
 			return "", err
 		}
 		defer clear(raw)
-		if !SameFileState(c.disk, info) || sha256.Sum256(raw) != c.diskDigest {
+		if !sameSizedFile(c.disk, info) || sha256.Sum256(raw) != c.diskDigest {
 			return "", errChanged
 		}
 		if key != nil {

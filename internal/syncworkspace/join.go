@@ -15,7 +15,6 @@ import (
 type JoinSession interface {
 	WithFolder(dir string, check func(*workspacestore.Session) error) error
 	MountFolder(dir string, prepare func(*workspacestore.Session) (*workspacestore.Session, error)) (release func(), err error)
-	TransferRecord(dir, lineage, kind, id string) ([]byte, error)
 }
 
 // Join downloads into an empty folder or reuses a matching working copy.
@@ -26,7 +25,7 @@ func Join(store *workspacestore.Store, p syncclient.Profile, dir string, session
 	if err := BindWorkingCopy(&p, dir); err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(dir)
+	empty, err := workspacestore.CanReceiveDownload(dir)
 	if err != nil {
 		return err
 	}
@@ -43,7 +42,7 @@ func Join(store *workspacestore.Store, p syncclient.Profile, dir string, session
 		return syncclient.ErrSpace
 	}
 	p.Lineage = m.Lineage
-	if len(entries) != 0 {
+	if !empty {
 		return rejoin(store, &p, c, dir, m, session)
 	}
 	unopened := func(current *workspacestore.Session) error {
@@ -55,7 +54,7 @@ func Join(store *workspacestore.Store, p syncclient.Profile, dir string, session
 	if err := session.WithFolder(dir, unopened); err != nil {
 		return err
 	}
-	stage, err := os.MkdirTemp(dir, ".videron-join-")
+	stage, err := os.MkdirTemp(dir, workspacestore.DownloadStagePrefix)
 	if err != nil {
 		return err
 	}
@@ -94,19 +93,22 @@ func rejoin(store *workspacestore.Store, p *syncclient.Profile, c *http.Client, 
 	} else if err != nil {
 		return err
 	}
+	copy := workingCopy{dir: dir, access: session.WithFolder}
 	release, err := session.MountFolder(dir, func(current *workspacestore.Session) (*workspacestore.Session, error) {
-		return store.PrepareRejoin(dir, m.Lineage, current)
+		var err error
+		copy.session, err = store.PrepareRejoin(dir, m.Lineage, current)
+		return copy.session, err
 	})
 	if err != nil {
 		return err
 	}
 	defer release()
-	if err := p.Exchange(c, dir, m, session.TransferRecord, workspacestore.PublishNewFile); err != nil {
+	if err := p.Exchange(c, dir, m, copy.read, copy.publish); err != nil {
 		return err
 	}
-	return session.WithFolder(dir, func(current *workspacestore.Session) error {
+	return copy.whileOpen(func() error {
 		// Check again in case the file was replaced or the open session changed.
-		if _, err := store.MatchFolder(dir, m.Lineage, current); err != nil {
+		if _, err := store.MatchFolder(dir, m.Lineage, copy.session); err != nil {
 			return err
 		}
 		return SaveSuccessfulSync(dir, p)

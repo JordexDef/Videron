@@ -9,14 +9,26 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-
-	"videron/internal/vault"
 )
 
 var (
 	ErrChanged      = errors.New("VD_CHANGED")
 	ErrSpaceMissing = errors.New("VD_SPACE_MISSING")
 )
+
+// Read the bounded response before decoding to distinguish a broken HTTP body
+// from a complete response with invalid JSON. Only the latter invalidates an index.
+func readResponseJSON(body io.Reader, limit int64, dst any) error {
+	data, err := io.ReadAll(io.LimitReader(body, limit+1))
+	defer clear(data)
+	if err != nil {
+		return ErrOffline
+	}
+	if int64(len(data)) > limit || json.Unmarshal(data, dst) != nil {
+		return ErrProtocol
+	}
+	return nil
+}
 
 func (p *Profile) request(c *http.Client, method, route string, body io.Reader) (*http.Response, error) {
 	return p.requestContext(context.Background(), c, method, route, body)
@@ -116,8 +128,11 @@ func (p *Profile) WaitChange(c *http.Client, cursor string) (string, error) {
 	var event struct {
 		Cursor string `json:"cursor"`
 	}
-	if json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&event) != nil || event.Cursor == "" {
-		return "", vault.ErrCorrupt
+	if err := readResponseJSON(resp.Body, 4096, &event); err != nil {
+		return "", err
+	}
+	if event.Cursor == "" {
+		return "", ErrProtocol
 	}
 	return event.Cursor, nil
 }

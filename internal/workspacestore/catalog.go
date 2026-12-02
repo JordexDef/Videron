@@ -128,7 +128,7 @@ func (c *Catalog) Load(store *Store, key *vault.Key, active bool, invalidate fun
 		return "", errChanged
 	}
 	digest := sha256.Sum256(data)
-	if !SameFileState(c.disk, info) || c.diskDigest != digest {
+	if !sameSizedFile(c.disk, info) || c.diskDigest != digest {
 		c.ClearIndex()
 		if active {
 			invalidate()
@@ -284,7 +284,7 @@ func (c *Catalog) verify(path string) error {
 		return err
 	}
 	defer file.Close()
-	if !SameFileState(c.disk, info) {
+	if !sameSizedFile(c.disk, info) {
 		return errChanged
 	}
 	digest := sha256.New()
@@ -326,21 +326,29 @@ func (c *Catalog) write(data []byte, key *vault.Key) error {
 	}
 	dir := filepath.Dir(path)
 	write := func() error {
-		if err := c.verify(path); err != nil {
-			return err
+		if c.disk == nil {
+			if err := c.verify(path); err != nil {
+				return err
+			}
 		}
 		if err := cleanWorkspaceTemps(path, false); err != nil {
 			return err
 		}
-		publish := os.Rename
-		if c.disk == nil {
-			publish = PublishNewFile
+		publish := func(temp, path string) error {
+			if c.disk == nil {
+				return PublishNewFile(temp, path)
+			}
+			return replaceCheckedFile(temp, path, c.verify)
 		}
 		written, err := WriteAtomicInDir(path, data, ".workspace-*.tmp", publish)
 		if errors.Is(err, os.ErrExist) {
 			return errChanged
 		}
 		if err != nil {
+			// Verification errors already carry the public read or conflict code.
+			if strings.HasPrefix(err.Error(), "VD_") {
+				return err
+			}
 			return fmt.Errorf("VD_WRITE|%w", err)
 		}
 		c.disk = written

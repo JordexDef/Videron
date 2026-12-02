@@ -400,9 +400,13 @@ func (session *Session) Delete() error {
 	return nil
 }
 
-func SameFileState(old, now os.FileInfo) bool {
+func sameSizedFile(old, now os.FileInfo) bool {
 	if old == nil || now == nil {
 		return old == nil && now == nil
 	}
-	return old.Size() == now.Size() && old.ModTime().Equal(now.ModTime()) && os.SameFile(old, now)
+	return old.Size() == now.Size() && os.SameFile(old, now)
+}
+
+func SameFileState(old, now os.FileInfo) bool {
+	return sameSizedFile(old, now) && (old == nil || old.ModTime().Equal(now.ModTime()))
 }

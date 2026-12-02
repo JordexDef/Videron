@@ -22,7 +22,11 @@ function highlight(node, value, start, length) {
   }
   node.append(el('mark','',value.slice(start,start+length)),el('span','vs-after',value.slice(start+length)))
 }
-export function openSearch({notes, areas=[], onOpen, initialQuery='', initialState={}, onDismiss, onClose, signal}) {
+function searchEntry(note) {
+  return {id:note.id,title:note.title||tr('Без названия','Untitled'),plain:(note.type==='data'?note.dataText:note.plain)||'',
+    tags:(note.tags||[]).map(t=>'#'+t).join(' '),areaId:note.areaId??null,pinned:isPinned(note),modified:note.modified||0}
+}
+export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='', initialState={}, onDismiss, onClose, signal}) {
   if(signal?.aborted)return
   const previous=document.activeElement
   const selection=previous?.isContentEditable?window.getSelection():null
@@ -49,13 +53,24 @@ export function openSearch({notes, areas=[], onOpen, initialQuery='', initialSta
   }
   const area=el('select','option vs-area')
   area.setAttribute('aria-label',tr('Область поиска','Search area'))
-  area.add(new Option(tr('Все области','All areas'),''));area.add(new Option(tr('Без области','No area'),'_none'))
-  const areaLabels=new Map(areaTreeRows(areas).map(row=>[row.area.id,row.pathLabel]))
-  for(const [id,label] of areaLabels)area.add(new Option(label,id))
-  area.value=initialState.area||''
-  if(area.selectedIndex<0)area.selectedIndex=0
+  let areaLabels
+  function updateAreas(selected){
+    areaLabels=new Map(areaTreeRows(areas).map(row=>[row.area.id,row.pathLabel]))
+    area.replaceChildren(new Option(tr('Все области','All areas'),''),new Option(tr('Без области','No area'),'_none'))
+    for(const [id,label] of areaLabels)area.add(new Option(label,id))
+    area.value=selected
+    if(area.selectedIndex<0)area.selectedIndex=0
+  }
+  updateAreas(initialState.area||'')
   options.append(toggle('regex','.*  Regex',tr('Регулярное выражение','Regular expression')),toggle('exactCase','Aa',tr('Учитывать регистр','Match case')),toggle('pinned',tr('Закреплённые','Pinned'),tr('Только закреплённые','Pinned only')),area)
-  const status=el('div','vs-status'), results=el('div','results vs-results')
+  const summaryRow=el('div','vs-summary'), status=el('div','vs-status'), results=el('div','results vs-results')
+  const mapAction=el('button','button secondary vs-map-action')
+  mapAction.type='button';mapAction.disabled=true
+  mapAction.innerHTML=icon('map')
+  mapAction.append(document.createTextNode(tr('На карте','Show on map')))
+  mapAction.title=tr('Подсветить найденные заметки на карте','Highlight matching notes on the map')
+  summaryRow.append(status)
+  if(onShowOnMap)summaryRow.append(mapAction)
   const announcement=el('div','vs-announcement')
   announcement.setAttribute('role','status')
   status.setAttribute('aria-hidden','true')
@@ -63,21 +78,28 @@ export function openSearch({notes, areas=[], onOpen, initialQuery='', initialSta
   results.setAttribute('aria-label',tr('Результаты поиска','Search results'))
   const rows=el('div','vs-rows')
   rows.setAttribute('role','presentation');results.append(rows)
-  panel.append(heading,queryRow,options,status,results,announcement);shade.append(panel);document.body.append(shade)
+  panel.append(heading,queryRow,options,summaryRow,results,announcement);shade.append(panel);document.body.append(shade)
   const background=document.querySelector('.vd-editor')||document.getElementById('shell')
   const wasInert=background?.inert
   if(background)background.inert=true
-  const source=[], byId=new Map(), titleAreas=new Map(), ambiguousTitles=new Set()
+  let source=[]
+  const byId=new Map(), ambiguousTitles=new Set()
+  let noteCount=notes.length
+  function indexTitles(){
+    const titleAreas=new Map()
+    ambiguousTitles.clear()
+    for(const {title,areaId} of source){
+      if(!titleAreas.has(title))titleAreas.set(title,areaId)
+      else if(titleAreas.get(title)!==areaId)ambiguousTitles.add(title)
+    }
+  }
   // Only the searchable projection goes to the worker. Keep editor records and attachments here.
   for(const note of notes){
     if(isProtectedNote(note))continue
-    const title=note.title||tr('Без названия','Untitled'), id=note.areaId??null
-    const entry={id:note.id,title,plain:(note.type==='data'?note.dataText:note.plain)||'',tags:(note.tags||[]).map(t=>'#'+t).join(' '),
-      areaId:note.areaId,pinned:isPinned(note),modified:note.modified||0}
+    const entry=searchEntry(note)
     source.push(entry);byId.set(note.id,{note,entry})
-    if(!titleAreas.has(title))titleAreas.set(title,id)
-    else if(titleAreas.get(title)!==id)ambiguousTitles.add(title)
   }
+  indexTitles()
   const rowHeight=55, mounted=new Map()
   rows.style.setProperty('--vs-row-height',rowHeight+'px')
   let worker, blobURL, timer, limitTimer, busy=false, closed=false, serial=0, displayed=-1, list=[], active=-1
@@ -105,7 +127,49 @@ export function openSearch({notes, areas=[], onOpen, initialQuery='', initialSta
   }
   function dismiss(){if(!closed){close();onDismiss?.()}}
   function state(id=list[active]?.id){return {query:query.value,area:area.value,flags:{...flags},activeId:id}}
-  dismiss.state=()=>closed?null:{...state(),selection:[query.selectionStart,query.selectionEnd,query.selectionDirection]}
+  // Keep the input (including the platform IME and caret), options and dismiss target mounted during a merge.
+  dismiss.refresh=(workspace,delta)=>{
+    if(closed)return
+    const changed=key=>!delta || Object.hasOwn(delta.lists||{},key) || Object.hasOwn(delta.set||{},key) || delta.unset?.includes(key)
+    const notesChanged=changed('notes'),areasChanged=changed('areas')
+    if(!notesChanged && !areasChanged)return
+    if(areasChanged){areas=workspace.areas;updateAreas(area.value)}
+    const upsert=[],remove=[]
+    let order,emptyChanged=false
+    if(notesChanged){
+      notes=workspace.notes
+      emptyChanged=!!noteCount!==!!notes.length
+      noteCount=notes.length
+      const patch=delta?.lists?.notes
+      const available=patch?null:new Set(notes.map(n=>n.id))
+      const removed=patch?(patch.remove||[]):[...byId.keys()].filter(id=>!available.has(id))
+      for(const id of removed)if(byId.delete(id))remove.push(id)
+      for(const note of patch?(patch.upsert||[]):notes){
+        if(isProtectedNote(note)){
+          if(byId.delete(note.id))remove.push(note.id)
+          continue
+        }
+        const entry=searchEntry(note),old=byId.get(note.id)?.entry
+        byId.set(note.id,{note,entry})
+        if(!old || Object.keys(entry).some(key=>entry[key]!==old[key]))upsert.push(entry)
+      }
+      if(upsert.length || remove.length || !patch || patch.order){
+        const next=notes.map(note=>byId.get(note.id)?.entry).filter(Boolean)
+        if(next.length!==source.length || next.some((entry,i)=>entry.id!==source[i].id))order=next.map(entry=>entry.id)
+        source=next
+        indexTitles()
+      }
+    }
+    if(!areasChanged && !emptyChanged && !upsert.length && !remove.length && !order)return
+    restoreId=list[active]?.id??restoreId
+    if(results.contains(document.activeElement))query.focus({preventScroll:true})
+    // A removed or newly sealed hit must vanish even if the next search takes a while.
+    rows.replaceChildren();mounted.clear();schedule(0)
+    if(worker && (upsert.length || remove.length || order)){
+      try {worker.postMessage({upsert,remove,order})}
+      catch {stopWorker()} // The scheduled query will create a worker from the current projection.
+    }
+  }
   function open(result){
     if(closed || results.inert)return
     const id=result.id,note=byId.get(id)?.note
@@ -113,6 +177,17 @@ export function openSearch({notes, areas=[], onOpen, initialQuery='', initialSta
     const saved=state(id)
     const target=(note.modified||0)===result.modified?searchTarget(note,result.position):null
     close();onOpen?.(id,saved,target)
+  }
+  mapAction.onclick=()=>{
+    if(closed || mapAction.disabled || displayed!==serial)return
+    const ids=[]
+    for(const {id} of list){
+      const note=byId.get(id)?.note
+      if(note && !isProtectedNote(note))ids.push(id)
+    }
+    if(!ids.length)return
+    const saved=state()
+    close();onShowOnMap(ids,saved)
   }
   function createRow(i){
     const m=list[i], {entry}=byId.get(m.id), preview=searchPreview(entry,m)
@@ -185,6 +260,7 @@ export function openSearch({notes, areas=[], onOpen, initialQuery='', initialSta
     const openFirst=openWhenReady && document.activeElement===query
     openWhenReady=false
     list=response.matches||[];active=-1;mounted.clear();rows.replaceChildren()
+    mapAction.disabled=!list.length || !(query.value || flags.pinned || area.value)
     query.removeAttribute('aria-activedescendant');rows.style.height=list.length*rowHeight+'px'
     results.inert=false;results.removeAttribute('aria-busy')
     if(response.regexError){
@@ -194,7 +270,11 @@ export function openSearch({notes, areas=[], onOpen, initialQuery='', initialSta
       showStatus(error,'error');return
     }
     if(response.error){showStatus(response.error,'error');return}
-    const summary=list.length?tr('Найдено заметок · ','Notes found · ')+list.length.toLocaleString(getLanguage()):(source.length?tr('Совпадений нет','No matches'):tr('В этом пространстве пока нет заметок','This workspace has no notes yet'))
+    let summary
+    if(list.length)summary=tr('Найдено заметок · ','Notes found · ')+list.length.toLocaleString(getLanguage())
+    else if(source.length)summary=tr('Совпадений нет','No matches')
+    else if(noteCount)summary=tr('Заметки с отдельным паролем скрыты из общего поиска.','Notes with their own password are excluded from workspace search.')
+    else summary=tr('В этом пространстве пока нет заметок','This workspace has no notes yet')
     showStatus(summary,'ready')
     if(list.length){
       const index=restoreId?list.findIndex(match=>match.id===restoreId):-1
@@ -273,6 +353,7 @@ export function openSearch({notes, areas=[], onOpen, initialQuery='', initialSta
   }
   function schedule(delay){
     clearTimeout(timer);clearTimeout(fallbackTimer);serial++;openWhenReady=false
+    mapAction.disabled=true
     // Reuse the worker's copy of the workspace for ordinary queries. A regex
     // can run indefinitely, so still interrupt it immediately when superseded.
     if(limitTimer!=null)stopWorker()

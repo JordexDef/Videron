@@ -53,7 +53,7 @@ test('clicking a grid title or vacant cell selects the entire grid, while notes 
     const click=event=>{graph.pointerDown(event);graph.pointerUp(event)};
     graph.select('n');
     const selections=[];
-    graph.callbacks.onSelect=(id,ids)=>selections.push([id,ids,graph.selectedGridId]);
+    graph.callbacks.onSelect=(id,ids)=>selections.push([id,ids,graph.selectedAreaId]);
     click(title);
     assert.deepEqual(selections.at(-1),[null,[],'g']);
     click(point(-96,0));
@@ -67,7 +67,7 @@ test('clicking a grid title or vacant cell selects the entire grid, while notes 
     assert.deepEqual(selections.at(-1),[null,[],null]);
     click(title);
     graph.setData([],[{id:'g',name:'Renamed',grid:group.grid}]);
-    assert.equal(graph.selectedGridId,'g');
+    assert.equal(graph.selectedAreaId,'g');
     graph.setData([],[{id:'g',name:'Folder'}]);
     assert.deepEqual(selections.at(-1),[null,[],null]);
     assert.equal(graph.hitGridLabel(graph.local(title)),undefined);
@@ -84,11 +84,11 @@ test('the whole grid context targets the clicked title or vacant seat and surviv
     graph.contextMenu(event);
     graph.pointerUp(event);
     assert.deepEqual(contexts.at(-1),[null,event.clientX,event.clientY,'g']);
-    assert.equal(graph.selectedGridId,'g');
+    assert.equal(graph.selectedAreaId,'g');
     assert.equal(graph.selectedIds.size,0);
   }
   graph.contextMenu(point(96,-57));
-  assert.equal(graph.selectedGridId,null,'a stage menu releases the whole-track selection');
+  assert.equal(graph.selectedAreaId,null,'a stage menu releases the whole-track selection');
   assert.equal(contexts.length,2);
 });
 
@@ -109,12 +109,12 @@ test('a marquee around a grid or stage track selects the whole object for revers
     const [from,to]=stages?[bottomRight,topLeft]:[topLeft,bottomRight];
     graph.pointerDown(from);
     graph.pointerUp(to); // A fast drag can deliver the final position only on release.
-    assert.equal(graph.selectedGridId,'g');
+    assert.equal(graph.selectedAreaId,'g');
     assert.equal(graph.selectedIds.size,0);
 
-    assert.equal(deleteAreaWithHistory(space,graph.selectedGridId),area);
+    assert.equal(deleteAreaWithHistory(space,graph.selectedAreaId),area);
     graph.setData(space.notes,space.areas);
-    assert.equal(graph.selectedGridId,null);
+    assert.equal(graph.selectedAreaId,null);
     assert.equal(graph.selectedIds.size,0);
     assert.equal(space.areas.length,0);
     assert.deepEqual(space.notes.map(n=>[n.id,n.links]),before.notes.map(n=>[n.id,n.links]));
@@ -131,24 +131,24 @@ test('full enclosure takes precedence over intersecting notes, while partial and
   graph.setData([{id:'n',areaId:'g',slot:0},{id:'loose',x:218,y:90}],[area]);
   const start=point(-165,-90),end=point(248,156);
   graph.pointerDown(start);graph.pointerMove(end);
-  assert.equal(graph.drag.previewGridId,'g');
+  assert.equal(graph.drag.previewAreaId,'g');
   assert.equal(graph.drag.preview.size,0);
   graph.pointerUp(end);
-  assert.equal(graph.selectedGridId,'g');
+  assert.equal(graph.selectedAreaId,'g');
   assert.equal(graph.selectedIds.size,0);
 
   graph.pointerDown(start);graph.pointerUp(point(-65,20));
-  assert.equal(graph.selectedGridId,null);
+  assert.equal(graph.selectedAreaId,null);
   assert.deepEqual([...graph.selectedIds],['n']);
   graph.select('loose');
   graph.pointerDown({...start,shiftKey:true});graph.pointerUp(point(155,156,{shiftKey:true}));
-  assert.equal(graph.selectedGridId,null);
+  assert.equal(graph.selectedAreaId,null);
   assert.deepEqual(graph.selectedIds,new Set(['loose','n']));
 
   const other={id:'second',name:'Other',grid:{x:215,y:55,rows:1,cols:1,spacing:40}};
   graph.setData([{id:'n',areaId:'g',slot:0},{id:'loose',x:218,y:90}],[area,other]);
   graph.pointerDown(start);graph.pointerUp(end);
-  assert.equal(graph.selectedGridId,null);
+  assert.equal(graph.selectedAreaId,null);
   assert.equal(graph.selectedIds.size,0,'several enclosed grids must not accidentally target their notes for deletion');
 });
 
@@ -157,10 +157,10 @@ test('a one-seat grid can be selected separately from its only note',()=>{
   graph.setData([{id:'n',areaId:'g',slot:0}],[{id:'g',grid:{cols:1,rows:1,x:0,y:0,spacing:96}}]);
   const start=point(-60,-56);
   graph.pointerDown(start);graph.pointerUp(point(30,30));
-  assert.equal(graph.selectedGridId,null);
+  assert.equal(graph.selectedAreaId,null);
   assert.deepEqual([...graph.selectedIds],['n']);
   graph.pointerDown(start);graph.pointerUp(point(56,56));
-  assert.equal(graph.selectedGridId,'g');
+  assert.equal(graph.selectedAreaId,'g');
   assert.equal(graph.selectedIds.size,0);
 });
 

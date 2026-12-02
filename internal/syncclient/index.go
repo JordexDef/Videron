@@ -3,16 +3,12 @@ package syncclient
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
-	"io"
 	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
-
-	"videron/internal/vault"
 )
 
 // Manifest describes one server snapshot and its immutable records.
@@ -122,11 +118,11 @@ func (p *Profile) indexPage(ctx context.Context, c *http.Client, q url.Values) (
 		return m, err
 	}
 	defer resp.Body.Close()
-	if err = json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(&m); err != nil {
-		return m, vault.ErrCorrupt
+	if err = readResponseJSON(resp.Body, 32<<20, &m); err != nil {
+		return m, err
 	}
 	if m.Cursor == "" || m.Files == nil {
-		return m, vault.ErrCorrupt
+		return m, ErrProtocol
 	}
 	if m.Summary && q.Get("view") != "summary" || len(m.IndexCursor) > 128 ||
 		m.Base != "" && (m.Base != q.Get("since") || m.IndexCursor == "") {
@@ -149,11 +145,11 @@ func (p *Profile) indexPage(ctx context.Context, c *http.Client, q url.Values) (
 		return m, nil
 	}
 	if !ValidID(m.Lineage) || !ValidID(m.Main) {
-		return m, vault.ErrCorrupt
+		return m, ErrProtocol
 	}
 	for path, hash := range m.Files {
 		if !validBlobPath(path, m.Lineage) || !ValidID(hash) {
-			return m, vault.ErrCorrupt
+			return m, ErrProtocol
 		}
 	}
 	return m, nil
@@ -168,7 +164,7 @@ func (p *Profile) SyncManifest(c *http.Client, cache *IndexCache) (Manifest, err
 	}
 	m, err := p.readIndex(context.Background(), c, cache.cursor, false)
 	if err != nil {
-		if errors.Is(err, vault.ErrCorrupt) || errors.Is(err, ErrProtocol) {
+		if errors.Is(err, ErrProtocol) {
 			*cache = IndexCache{}
 		}
 		return m, err

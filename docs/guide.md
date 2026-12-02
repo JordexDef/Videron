@@ -20,7 +20,11 @@ The sidebar groups notes by area. Notes outside any area appear at the top level
 
 Open the space menu and select **Import notes…**. Choose **Folder…** for an Obsidian vault, a Logseq Markdown folder, or an unpacked export. Choose **File…** for a Markdown, CSV, or TSV file, or a ZIP containing those formats, such as a Notion **Markdown & CSV** export. Choose the entire folder or ZIP to bring notes and their referenced local images together.
 
-Review the note count, then select **Import notes**. Videron copies the notes into an **Import · source name** area on the map. Subfolders become nested areas, links between imported notes become map connections, and CSV and TSV files open as data notes. You can rename the area or move its notes. Immediately after importing, **Ctrl+Z** (or **⌘Z** on macOS) undoes the batch.
+Review the note count, then select **Import notes**. Videron groups the copies under **Import · source name** in the sidebar. Outlines on the map show the original folders. For a large import, the map zooms in on one of the notes. Links between notes appear as map connections, and CSV and TSV files open as data notes. Immediately after importing, **Ctrl+Z** (or **⌘Z** on macOS) undoes the batch.
+
+To tidy an existing import, right-click its folder in the sidebar and choose **Arrange on map**. Videron arranges the notes by subfolder and keeps pinned, grouped and grid notes in place. Press **Ctrl+Z** (**⌘Z** on macOS) once to restore the previous positions.
+
+To take one or more notes out of an area, drag them onto the open map and release when **No area** appears beside the pointer. You can also right-click the selection and choose **Move out of area**. **Ctrl+Z** restores the original folder and positions.
 
 ### Export to Markdown or Obsidian
 
@@ -32,7 +36,15 @@ Markdown and ZIP exports are unencrypted. An encrypted workspace requires explic
 
 ### Quick notes
 
-Choose **Quick note** on the map. Hover over or select its bubble and click **+** to add an entry in place. Use the check mark or **Ctrl+Enter** (on a Mac, **⌘Enter**) to save. Each new entry appears at the top. While the text field is focused, use **Win+H** on Windows or your system dictation shortcut on macOS to dictate the text.
+Choose **Quick note** on the map. Zoom in and hover over its bubble to preview the latest entry. Move away from the bubble and preview to hide it. Click the bubble’s **+** to open a draft and start dictation. Use the check mark or **Ctrl+Enter** (on a Mac, **⌘Enter**) to save. Each new entry appears at the top.
+
+If you leave a draft to read another note, click **+** again to pick up where you left off. The microphone stays off when you resume. The **×** button discards the draft. Videron keeps drafts in memory for each space until you lock or quit the app. Leaving an encrypted space clears its drafts. For a note with its own password, confirm the entry before leaving the note.
+
+Offline dictation is available on Windows x64, macOS (Intel and Apple silicon), and Linux (x64 and ARM64). Press the microphone button to dictate. Under **Settings → Voice input**, choose a microphone and a dictation language. **Real time**, the default for new preferences, shows words as you speak Russian or English. The preview can revise a word as you continue speaking. A pause or **Stop and transcribe** adds the finished phrase to your draft. Videron remembers the recognition mode you previously selected.
+
+For spelling and punctuation, choose **More accurate**. With the live preview model installed for the selected language, you can read the words while Whisper refines each phrase. If you already use Whisper, choose **Download live preview** in the same settings. **Faster** uses a smaller Whisper model. For bilingual notes, choose **Auto** and pause between languages. Automatic detection uses phrase-based Whisper transcription.
+
+Videron shows the download size before installing the recognizer and models. On Windows x64, the initial real-time download is about 60 MB for Russian or 55 MB for English. A second language reuses the installed recognizer. Audio stays on the computer and dictation works offline. [Vosk speech models](https://alphacephei.com/vosk/models)
 
 Open the note to format entries, move them with the drag handles, or delete them. Use the title field in the editor header to rename the note. The centered strip below the header holds the controls for the current note type.
 
@@ -83,13 +95,18 @@ Grouping a note from a grid frees its seat. Undoing the grouping restores the se
 - Open **Routes**, create a route, and click the notes in presentation order. Reorder the stops and pick an excerpt for each. Save the route and press Play. **←** and **→** move between stops. **Esc** returns to your original map view.
 - Choose **Progress from table…** in an area's menu, then pick a cell and a target. A value of 7 with a target of 10 fills 70% of the outline. Choose **Chart from table…** on a note to link it to a series. Hover over the note to see the chart. Both features read from tables in the current space, including calculated values.
 - On the map, **Ctrl+K** searches note titles, text and tags in the current space. Filter by area or pin status, enable case sensitivity, or use JavaScript regular expressions. Matches are highlighted. Press **Enter** to open a result. Regex searches run in a separate worker and time out if they take too long.
+- Choose **Show on map** in the search results to outline matching notes in amber. Other notes stay visible and selectable. If a match is offscreen, the map brings the results into view. Press **Esc** or click **×** beside the search count to return to the previous view and zoom.
 - **Ctrl+Shift+F** searches the space from the map or any note editor. In a text paragraph, **Ctrl+K** inserts a link. You can also use the magnifier at the top of the editor for workspace search. Click a result or press **Enter** to scroll to a match and briefly highlight it. This works in titles, paragraphs, code blocks, data notes and table cells in notes or on canvases. **Back to results** restores the query, filters and selected row.
 - Search runs locally. Unlock an encrypted library or folder space to search its notes. Notes with their own password stay out of workspace results even while open in an editor. Locking the space closes its search.
 
 ### Organize areas
 
-- Drag a selection box around notes or add notes with **Ctrl**-click or **Shift**-click. Drag any selected note onto an area's outline or a sidebar folder to move the group. For nested areas the deepest destination under the pointer is highlighted. **Esc** cancels the drag and **Ctrl+Z** restores the notes' positions and area membership.
-- Choose **Move to area…** on a selection and enter a name to create an area around it. As you drag a note, the outline follows it and the other members. Move all members together and the outline and label move with them. Notes in the same area attract each other and keep a small gap. Neighboring areas push apart and their outlines compress at the point of contact. Nested areas stay within their parents. Pinned notes and notes in grid slots keep their coordinates.
+In the **Areas and notes** tree, **Ctrl+click** (**⌘+click** on macOS) toggles individual folders or notes. **Shift+click** selects the visible rows between two items. Drag selected notes onto a folder to move them together. **Delete** removes the selected rows. Notes inside a selected folder survive unless you also select the notes themselves. **Ctrl+Z** (**⌘Z** on macOS) undoes the batch.
+
+When the last note leaves a freeform area and its subfolders, the empty branch disappears from the map and tree. Undoing the move or deletion brings it back. A newly created empty area stays available for its first note. Empty grids and stage tracks also stay visible. To remove a visible area, click its name or outline on the map and press **Delete**.
+
+- Drag a selection box around notes or add notes with **Ctrl**-click or **Shift**-click. Drag any selected note onto an area's outline or a sidebar folder to move the group. For nested areas the deepest destination under the pointer is highlighted. Drop outside the area when **No area** appears, or use **Move out of area** in the context menu. **Esc** cancels the drag and **Ctrl+Z** restores the notes' positions and area membership.
+- Choose **Move to area…** on a selection and enter a name to create an area around it. Notes in the same area attract each other and keep a small gap. Neighboring areas push apart and their outlines compress at the point of contact. Nested areas stay within their parents. Pinned notes and notes in grid slots keep their coordinates during automatic layout.
 - To nest an area, drag its title to the destination folder. Pause over a collapsed folder to reveal its contents. Drop on **Top level** to move it to the root, or press **Esc** to cancel. Use **…** beside the area name to create a child area, rename the folder or delete it. Deleting an area moves its child folders and notes up a level. If a parent grid is full, the notes move farther up the tree. Links are preserved.
 - Press **Delete** and confirm to remove selected notes from the map or list. After a move or deletion, click **Undo** in the notification or press **Ctrl+Z** on the map or in the list. Each open space remembers the 20 most recent moves and deletions in order. Restoring a note brings back its content, appearance and links in both directions.
 
@@ -216,9 +233,9 @@ When you enter the password, **Keep this note unlocked** lets you choose how lon
 
 Videron encrypts the title, text, searchable copy, tags, code, drawings, tables and attachments in the file. The map shows an **Encrypted note** node. Its shape, icon and color stay visible when you encrypt it. Right-click the node and choose **Appearance** to change them while it is locked. Notes encrypted in older versions keep their previous style private until you choose a visible style.
 
-Set a note's title in the editor. The map, sidebar and tabs show that title while the note is unlocked. A locked note shows a textured placeholder. The title is encrypted with the note. When you next unlock and save a note that had a separate map label, Videron keeps the old label inside the encrypted note.
+Set a note's title in the editor. The map, sidebar and tabs show that title while the note is unlocked. A locked note shows a textured placeholder. The title is encrypted with the note. Older versions could store a separate map label in readable form. The next time you unlock and save such a note, Videron moves that label inside the encrypted record and keeps the title you set in the editor.
 
-The visible appearance and optional label are stored with the map, alongside the node’s position, area membership, pin, manual links, timestamps and open count. Space search and extensions exclude the note's protected contents. Earlier versions saved in an unencrypted folder remain readable in its history, including copies on the sync server, other devices and in backups. To protect the entire history, enable folder encryption when creating the space, before you add notes.
+Videron stores the visible appearance with the map, alongside the node’s position, area membership, pin, manual links, timestamps and open count. Space search and extensions exclude the note's protected contents. Earlier versions saved in an unencrypted folder remain readable in its history, including copies on the sync server, other devices and in backups. To protect the entire history, enable folder encryption when creating the space, before you add notes.
 
 **Protect the local library.** Open **Settings → Library encryption → Set password** at the bottom of the sidebar. This encrypts the local library file, including its spaces, the list of linked folders and installed extensions. When creating a space in its own folder, select **Encrypt space** to set that space’s password in the same form. Once you unlock a space, you can switch away and return to it. Videron asks for its password again the first time you open it after a lock or restart. Choose **Lock now** to lock access while the app is running. Use Settings to change or remove the library password. An individually protected note retains its own password inside an encrypted space.
 

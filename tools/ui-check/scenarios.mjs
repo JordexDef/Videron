@@ -3,6 +3,7 @@ import {after, before, describe, it} from 'node:test';
 import {serveFrontend} from './serve-frontend.mjs';
 import {chromium, webkit} from 'playwright-core';
 import {checkTableSelection} from './selection-scope.mjs';
+import {scriptedPeer} from './audit/workspace-sync.mjs';
 
 const libraryKey = 'videron.library.v1';
 let origin, host;
@@ -23,9 +24,9 @@ function mapStrokes() {
       lineWidth:3, points:[[0,0], [.4,.8], [1,1]]}));
 }
 
-async function startSession(browser, t) {
-  const space = {areas:[], notes:[testNote()], mapInk:mapStrokes()};
-  const library = {version:1, active:'personal', spaces:{personal:space}, plugins:[], view:{manualLayout:true}};
+async function startSession(browser, t, notes = [testNote()], otherSpaces = {}) {
+  const space = {areas:[], notes, mapInk:mapStrokes()};
+  const library = {version:1, active:'personal', spaces:{personal:space,...otherSpaces}, plugins:[], view:{manualLayout:true}};
   const context = await browser.newContext({viewport:{width:1200, height:780}, reducedMotion:'reduce',
     storageState:{cookies:[], origins:[{origin, localStorage:[
       {name:libraryKey, value:JSON.stringify(library)},
@@ -35,9 +36,9 @@ async function startSession(browser, t) {
   t.after(() => context.close());
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
-  await page.goto(origin);
+  await page.goto(origin,{waitUntil:'domcontentloaded',timeout:30000});
   // Wait for the initial workspace to mount, including the note tree and keyboard handlers.
-  await page.getByRole('treeitem', {name:'Sample note', exact:true}).waitFor();
+  await page.locator('.tree-note-link').first().waitFor({timeout:15000});
   const mac = await page.evaluate(() => /Mac|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform || navigator.platform));
   return {page, mac};
 }
@@ -112,6 +113,250 @@ for (const engine of [chromium, webkit]) {
 
     it('replace in selected table cells respects the selected range and can be undone', async () => {
       await checkTableSelection(browser, origin);
+    });
+
+    it('quick entry drafts follow their own notes across the map and editors until saved or discarded', async t => {
+      const quick=(id,title,x)=>({...testNote(),id,title,x,y:90,type:'quick',body:[],plain:''});
+      const notes=[quick('a','Quick A',-160),quick('b','Quick B',180)];
+      const other={name:'Second workspace',notes:[quick('a','Quick elsewhere',0)],areas:[]};
+      const {page}=await startSession(browser,t,notes,{other});
+      await page.evaluate(()=>{
+        window.dictationStarts=0;
+        window.go={main:{App:{VoiceStatus(){window.dictationStarts++;return {supported:true,ready:false}},
+          PrepareVoice(){},TranscribeVoice(){}}}};
+      });
+      const input=page.locator('.quick-capture-input');
+      const add=page.locator('.ve-quick-tools').getByRole('button',{name:'Add entry',exact:true});
+      const back=page.getByRole('button',{name:'Back to map',exact:true});
+      const plus=page.locator('.map-quick-entry');
+      const openNote=title=>page.getByRole('treeitem',{name:title,exact:true}).click();
+      const graph=await page.locator('#graph').boundingBox();
+      async function mapPlus(x){
+        await page.mouse.move(graph.x+graph.width/2+x,graph.y+graph.height/2+90);
+        await plus.click();
+      }
+      await mapPlus(-160);
+      assert.equal(await page.evaluate(()=>window.dictationStarts),1);
+      await input.fill('First unfinished entry');
+      await plus.click();
+      assert.equal(await input.inputValue(),'First unfinished entry');
+      await openNote('Quick B');
+      await add.click();
+      assert.equal(await input.inputValue(),'');
+      await input.fill('Second unfinished entry');
+      await back.click();
+      await mapPlus(-160);
+      assert.equal(await input.inputValue(),'First unfinished entry');
+      assert.equal(await page.evaluate(()=>window.dictationStarts),1,'resuming the text keeps the microphone off');
+      assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(localStorage)),/unfinished entry/);
+      await input.press('Escape');
+      await openNote('Quick A');
+      await add.click();
+      assert.equal(await input.inputValue(),'','explicit cancellation clears the draft');
+      await back.click();
+      await openNote('Quick B');
+      await add.click();
+      assert.equal(await input.inputValue(),'Second unfinished entry');
+      await page.locator('.quick-capture-save').click();
+      assert.deepEqual(await page.locator('.ve-quick-entry-text').allTextContents(),['Second unfinished entry']);
+      await add.click();
+      assert.equal(await input.inputValue(),'','confirming consumes the draft exactly once');
+      await back.click();
+      await openNote('Quick A');
+      await add.click();
+      await input.fill('Workspace-only draft');
+      await back.click();
+      await page.locator('#workspace-switch').click();
+      await page.getByRole('menuitemradio',{name:'Second workspace',exact:true}).click();
+      await openNote('Quick elsewhere');
+      await add.click();
+      assert.equal(await input.inputValue(),'','same ID in a different project');
+      await input.fill('Second workspace draft');
+      await back.click();
+      await page.locator('#workspace-switch').click();
+      await page.getByRole('menuitemradio',{name:'Personal',exact:true}).click();
+      await openNote('Quick A');
+      await add.click();
+      assert.equal(await input.inputValue(),'Workspace-only draft','returning to the original project restores its own draft');
+      await back.click();
+      await page.locator('#workspace-switch').click();
+      await page.getByRole('menuitemradio',{name:'Second workspace',exact:true}).click();
+      await openNote('Quick elsewhere');
+      await add.click();
+      assert.equal(await input.inputValue(),'Second workspace draft');
+      await page.reload();
+      await openNote('Quick elsewhere');
+      await add.click();
+      assert.equal(await input.inputValue(),'','a new renderer session starts with no drafts');
+    });
+
+    it('a session lock clears open and parked quick drafts, and a password-protected note never parks a draft', async t => {
+      const a={...testNote(),id:'a',title:'Quick A',type:'quick',body:[],plain:''};
+      const b={...a,id:'b',title:'Quick B'};
+      const privateNote={...a,id:'private',title:'Inside the envelope'};
+      const {page}=await startSession(browser,t,[a,b,{...privateNote,title:'',sealed:'opaque-test-envelope'}]);
+      await page.addInitScript(({key,privateNote})=>{
+        const events=new Map();
+        window.runtime={EventsOn:(name,callback)=>events.set(name,callback)};
+        window.simulateSessionLock=()=>events.get('videron:session-lock')();
+        window.go={main:{App:{
+          EnableCloseGuard(){},ConsumeSessionLock:()=>false,TakeResumeNote:()=>'',
+          Load:()=>localStorage.getItem(key),Save:raw=>localStorage.setItem(key,raw),
+          IsProjectProtected:()=>false,UnlockNote:()=>JSON.stringify(privateNote),LockNote(){}
+        }}};
+      },{key:libraryKey,privateNote});
+      await page.reload();
+      const add=page.locator('.ve-quick-tools').getByRole('button',{name:'Add entry',exact:true});
+      const back=page.getByRole('button',{name:'Back to map',exact:true});
+      const input=page.locator('.quick-capture-input');
+      async function enter(title){
+        await page.getByRole('treeitem',{name:title,exact:true}).click();
+        if(title==='Encrypted note'){
+          await page.locator('.vault-dialog input[type="password"]').fill('local-fixture-only');
+          await page.getByRole('button',{name:'Unlock',exact:true}).click();
+        }
+        await add.click();
+      }
+      await enter('Quick A');
+      await input.fill('Parked before locking');
+      await back.click();
+      await enter('Quick B');
+      await input.fill('Open while locking');
+      await page.evaluate(()=>window.simulateSessionLock());
+      await input.waitFor({state:'detached'});
+      await add.click();
+      assert.equal(await input.inputValue(),'');
+      await back.click();
+      await enter('Quick A');
+      assert.equal(await input.inputValue(),'');
+      await back.click();
+      await enter('Encrypted note');
+      await input.fill('Only while unlocked');
+      await back.click();
+      await enter('Encrypted note');
+      assert.equal(await input.inputValue(),'');
+      assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(localStorage)),/Parked before locking|Open while locking|Only while unlocked/);
+    });
+
+    it('global search reveals captions and text inside an embedded drawing below the fold', async t => {
+      const note=testNote();
+      const blocks=Array.from({length:40},(_,i)=>({type:'paragraph',runs:[{text:'Section '+i}]}));
+      const elements=[
+        {id:'caption',type:'rect',x:0,y:0,w:230,h:100,label:'Milestone approval'},
+        {id:'box',type:'text',x:600,y:100,w:220,h:120,text:'Embedded checklist',
+          body:[{type:'paragraph',runs:[{text:'Embedded checklist'}]}]},
+        {id:'words',type:'text',x:300,y:100,w:170,h:80,text:'Review schedule'}
+      ];
+      const code='one\r\ntwo\r\n  flagged_token';
+      note.body=[...blocks,{type:'drawing',presentation:'drawing',board:{version:2,elements}},{type:'code',text:code}];
+      note.plain=[...blocks.map(block=>block.runs[0].text),...elements.map(el=>el.label??el.text),code].join('\n');
+      const {page,mac}=await startSession(browser,t,[note]);
+      async function openHit(query) {
+        await page.keyboard.press((mac?'Meta':'Control')+'+Shift+f');
+        const search=page.locator('.vs-query input');
+        await search.fill(query);
+        await page.locator('.vs-results:not([inert]) .result').filter({hasText:query}).click();
+      }
+      for (const [query,id] of [['approval','caption'],['checklist','box'],['schedule','words']]) {
+        await openHit(query);
+        const target=page.locator('.ve-inline-board.is-active [data-id="'+id+'"]');
+        await target.waitFor({timeout:3000});
+        if(id==='caption')assert.equal(await target.locator('.vb-search-caption').textContent(),query);
+        if(id==='box')await page.locator('.ve-inline-board .ve-search-flash i').first().waitFor({state:'visible'});
+        if(id==='words')assert.equal(await target.locator('textarea').evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),query);
+        const box=await target.boundingBox(),view=await page.locator('.ve-scroll').boundingBox();
+        assert.ok(box.y<view.y+view.height && box.y+box.height>view.y,'drawing match is visible');
+      }
+      await openHit('flagged_token');
+      const caret=await page.locator('.ve-code-source').evaluate(el=>({focus:el===document.activeElement,after:el.value.slice(el.selectionStart)}));
+      assert.deepEqual(caret,{focus:true,after:'flagged_token'});
+      await page.keyboard.press((mac?'Meta':'Control')+'+f');
+      await page.getByRole('textbox',{name:'Find',exact:true}).fill('checklist');
+      await page.locator('.ve-inline-board .ve-find-current i').first().waitFor({state:'visible'});
+    });
+
+    it('an incoming peer edit updates an open search without interrupting typing or revealing sealed notes', async t => {
+      const {page}=await startSession(browser,t);
+      const peer=await scriptedPeer(page);
+      await page.evaluate(()=>{
+        const post=Worker.prototype.postMessage;
+        window.searchTransfers=[];
+        Worker.prototype.postMessage=function(data,...args){
+          if(data.notes || data.upsert)window.searchTransfers.push({rows:(data.notes||data.upsert).map(row=>row.id),removed:data.remove||[]});
+          return post.call(this,data,...args);
+        };
+      });
+      await page.locator('#search').click();
+      const query=page.getByRole('combobox',{name:'Search query'}), status=page.locator('.vs-status[data-state="ready"]');
+      await page.getByRole('button',{name:'Pinned only'}).click();
+      await page.getByRole('button',{name:'Match case'}).click();
+      await query.fill('written on A');
+      await status.filter({hasText:'No matches'}).waitFor();
+      await query.evaluate(el=>{
+        window.originalQuery=el;el.setSelectionRange(8,10,'backward');
+        // An inactive editor or extension may keep its controls inside a hidden ancestor.
+        const hidden=document.createElement('section'),dialog=document.createElement('div');
+        hidden.hidden=true;dialog.setAttribute('role','dialog');hidden.append(dialog);document.body.append(hidden);
+      });
+      const pending=peer.hold('commit');
+      await peer.publish('draft','Base','A line written on A');
+      try{
+        await pending.wait();
+        await query.press('End');
+        await page.keyboard.insertText('!');
+        await query.press('Backspace');
+        await query.evaluate(el=>el.setSelectionRange(3,6,'backward'));
+      }finally{pending.release()}
+      await status.filter({hasText:'Notes found · 1'}).waitFor();
+      assert.equal(await query.evaluate(el=>el===window.originalQuery && document.activeElement===el),true,'same focused input');
+      assert.deepEqual(await query.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,el.selectionDirection]),['written on A',3,6,'backward']);
+      assert.equal(await page.getByRole('button',{name:'Pinned only'}).getAttribute('aria-pressed'),'true');
+      assert.equal(await page.getByRole('button',{name:'Match case'}).getAttribute('aria-pressed'),'true');
+      assert.match(await page.locator('.vs-results [role="option"]').textContent(),/A line written on A/);
+      await peer.publishFields('draft','A line written on A',{sealed:'opaque-test-envelope'});
+      await status.filter({hasText:'No matches'}).waitFor();
+      assert.equal(await page.locator('.vs-results').innerText(),'');
+      assert.deepEqual(await page.evaluate(()=>window.searchTransfers),[
+        {rows:['draft','peer'],removed:[]},{rows:['draft'],removed:[]},{rows:[],removed:['draft']}
+      ],'the worker receives the initial projection once, then just the updated or removed record');
+    });
+
+    it('a failed save keeps the current CSV cell, table tools and undo usable until retry', async t => {
+      const {page}=await startSession(browser,t);
+      await page.evaluate(async()=>{
+        const {openDataEditor}=await import('/data-editor.js');
+        let attempt=0;
+        window.dataTestEditor=openDataEditor({note:{id:'csv',title:'Ledger',type:'data',dataLanguage:'csv',dataText:'Name,Count\nbeta,2\nalpha,1'},
+          beforeClose(){attempt++;if(attempt===2)throw new Error('save rejected');return attempt>=3}});
+      });
+      await page.locator('[data-data-view="table"]').click();
+      const grid=page.getByRole('grid');
+      await grid.getByRole('gridcell',{name:'alpha',exact:true}).click();
+      const activeId=()=>grid.getAttribute('aria-activedescendant');
+      const selected=await activeId();
+      assert.ok(selected);
+      assert.equal(await page.evaluate(()=>window.dataTestEditor.close()),false);
+      assert.equal(await grid.isVisible(),true);
+      assert.equal(await activeId(),selected);
+      await assert.rejects(page.evaluate(()=>window.dataTestEditor.close()),/save rejected/);
+      assert.equal(await activeId(),selected);
+      await grid.locator('[data-sort="0"]').click();
+      await page.waitForFunction(()=>document.querySelector('[role=gridcell]')?.textContent==='alpha');
+      await grid.focus();
+      await page.keyboard.press((await page.evaluate(()=>/Mac/.test(navigator.platform))?'Meta':'Control')+'+z');
+      await page.waitForFunction(()=>document.querySelector('[role=gridcell]')?.textContent==='beta');
+      assert.equal(await page.evaluate(()=>window.dataTestEditor.close()),true);
+      assert.equal(await page.locator('.ve-data-editor').count(),0);
+    });
+
+    it('workspace search explains why a space containing only protected notes has no results', async t => {
+      const note={...testNote(),title:'',body:[],plain:'',sealed:'opaque-test-envelope'};
+      const {page}=await startSession(browser,t,[note]);
+      await page.locator('#search').click();
+      const status=page.locator('.vs-status');
+      await status.waitFor();
+      assert.match(await status.textContent(),/Notes with their own password/);
+      assert.equal(await page.getByRole('listbox').getByRole('option').count(),0);
     });
   });
 }

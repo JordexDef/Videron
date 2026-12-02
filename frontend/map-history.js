@@ -5,15 +5,70 @@ import { undoNotesDeletion } from './note-deletion.js';
 import { sameWorkspaceValue } from './workspace-merge.js';
 import { createGroup, dissolveGroup, translateGroup, undoGroupChange } from './map-groups.js';
 import { undoNoteImport } from './note-import.js';
+import { pendingAreaTargets, restorePendingAreaTargets } from './area-visibility.js';
+import { undoTreeDeletion } from './tree-deletion.js';
 
 const histories = new WeakMap();
 export function rememberMapAction(space, action) {
+  // A first drop into a newly created folder consumes its empty drop target.
+  // Undoing that drop must give the user their target back as well.
+  if (action.kind==='placement' || action.kind==='folder') {
+    const destinations=action.kind==='folder' ? [action.afterParentId] :
+      action.after.filter((p,i)=>p.areaId!=null && p.areaId!==action.before[i].areaId).map(p=>p.areaId);
+    const targets=pendingAreaTargets(space,destinations);
+    if (targets.length) action.pendingTargets=targets;
+  }
   let history = histories.get(space);
   if (!history) histories.set(space, history = []);
   history.push(action);
   if (history.length > 20) history.shift();
 }
 export function lastMapAction(space) { return histories.get(space)?.at(-1); }
+
+function movableAt(note, position) {
+  return note && !note.pinned && !note.mapGroupId && !Number.isInteger(note.slot) &&
+    note.x === position.x && note.y === position.y;
+}
+
+export function applyImportLayout(space, plan) {
+  if (!plan?.before.length || plan.before.length !== plan.after.length) return null;
+  const notes = new Map(space.notes.map(note => [note.id, note]));
+  const expected = new Map();
+  for (const [i, before] of plan.before.entries()) {
+    const after = plan.after[i], note = notes.get(before.id);
+    if (after.id !== before.id || !movableAt(note, before)) return null;
+    expected.set(note.id, {areaId:note.areaId, x:after.x, y:after.y});
+  }
+  for (const {id,x,y} of plan.after) Object.assign(notes.get(id), {x,y});
+  const action = {kind:'import-layout', before:plan.before, after:plan.after, expected};
+  rememberMapAction(space, action);
+  return action;
+}
+
+// Only a continuous chain of passive, local physics updates may advance the
+// undo guard. A drag or a position received from a peer starts a new chain.
+export function trackMapLayoutMotion(space, note, next) {
+  const history = histories.get(space);
+  for (let i = (history?.length ?? 0) - 1; i >= 0; i--) {
+    const position = history[i].expected?.get(note.id);
+    if (!position) continue;
+    if (note.areaId === position.areaId && movableAt(note, position)) {
+      position.x = next.x;
+      position.y = next.y;
+    }
+    return;
+  }
+}
+
+function undoImportLayout(space, action) {
+  const notes = new Map(space.notes.map(note => [note.id, note]));
+  for (const [id, position] of action.expected) {
+    const note = notes.get(id);
+    if (!movableAt(note, position) || note.areaId !== position.areaId) return false;
+  }
+  for (const {id,x,y} of action.before) Object.assign(notes.get(id), {x,y});
+  return true;
+}
 
 function recordGroupChange(space, action) {
   if (action) rememberMapAction(space,action);
@@ -171,15 +226,23 @@ function undoGridResize(space, action) {
 export function undoMapAction(space) {
   const action = histories.get(space)?.pop();
   if (!action) return null;
+  const restored=undoAction(space,action);
+  if (restored) restorePendingAreaTargets(space,action.pendingTargets);
+  return restored;
+}
+
+function undoAction(space, action) {
   switch (action.kind) {
+    case 'tree-delete': return undoTreeDeletion(space,action) ? action : null;
     case 'note-import': return undoNoteImport(space,action) ? action : null;
+    case 'import-layout': return undoImportLayout(space,action) ? action : null;
     case 'ink-delete': return restoreMapInk(space,action.removed) ? action : null;
     case 'map-group':
     case 'map-ungroup':
     case 'map-group-move': return undoGroupChange(space,action) ? action : null;
     case 'ink': return replaceInk(space,action.id,action.after,action.before,action.index) ? action : null;
     case 'deletion':
-      return undoNotesDeletion(space,action.ids??[action.id]) ? action : null;
+      return undoNotesDeletion(space,action.ids??[action.id],{discardConflict:true}) ? action : null;
     case 'area-delete': return restoreRemovedArea(space,action) ? action : null;
     case 'placement':
       return restoreAreaPlacement(space,action.before,action.after) ? action : null;

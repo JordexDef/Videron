@@ -199,6 +199,12 @@
       "source": "frontend/app.js"
     },
     {
+      "id": "map.arrangeImport",
+      "label": "Arrange an existing import on the map",
+      "entry": "Right-click the import folder in the sidebar and choose Arrange on map",
+      "source": "frontend/app.js"
+    },
+    {
       "id": "map.areaCreate",
       "label": "Open area creation",
       "entry": "Sidebar Areas and notes → +",
@@ -450,6 +456,16 @@
       "risk": "medium"
     },
     {
+      "id": "map.tree-multiselect",
+      "actions": ["map.treeNavigate", "map.delete", "map.confirmDelete", "map.undo"],
+      "steps": [
+        "Ctrl/Cmd-click a folder, Shift-click its second note, then toggle the folder off. Drag the two selected notes to another folder and undo.",
+        "Select a folder and an unrelated loose note in the tree, delete and undo the mixed selection."
+      ],
+      "expected": "Modifier clicks select across visible rows without opening them. Both dragged notes change parent. Deleting a folder preserves its unselected notes and a single undo restores the mixed selection's contents and memberships.",
+      "risk": "high"
+    },
+    {
       "id": "map.tree-virtual",
       "actions": [
         "map.treeEnd",
@@ -458,9 +474,10 @@
       ],
       "steps": [
         "Start on the first of 140 alphabetically named notes in the sidebar.",
-        "Use End, open the focused item with Enter, and return."
+        "Use End, open the focused item with Enter, and return.",
+        "From Home, extend the selection with Shift+End, delete and undo."
       ],
-      "expected": "The last note can be reached even though it began outside the rendered rows. The editor title and restored tree focus refer to that same last note.",
+      "expected": "The last note opens and regains focus on return. The keyboard range includes all 140 notes across virtualization, and a single undo restores them all.",
       "risk": "medium"
     },
     {
@@ -477,6 +494,23 @@
         "Focus its sidebar row and press Delete. Undo and reload."
       ],
       "expected": "The unnamed grid is usable by its fallback label. Delete removes that grid alone. Its empty 2 × 2 shape and unnamed state survive undo and reload.",
+      "risk": "high"
+    },
+    {
+      "id": "map.unnamed-grid-navigation",
+      "actions": ["map.treeOpen", "map.treeNavigate"],
+      "steps": ["Open the parent folder, enter its unnamed grid, then open a nested area and navigate back using the breadcrumb."],
+      "expected": "Both the child row and its breadcrumb use the accessible label Grid.",
+      "risk": "medium"
+    },
+    {
+      "id": "map.arrange-import",
+      "actions": ["map.arrangeImport", "map.undo"],
+      "steps": [
+        "Open the sidebar menu of a legacy import containing overlapping bookmarks in several nested folders. Choose Arrange on map.",
+        "Wait for autosave, press the primary shortcut for Undo once and reload the workspace."
+      ],
+      "expected": "The imported bookmarks separate. Pinned and outside notes keep their coordinates. Folder membership, nested folders, note contents and links survive. One Undo restores the exact saved positions of every note after reload.",
       "risk": "high"
     },
     {
@@ -622,6 +656,13 @@
         "Return to the first workspace and press Undo there."
       ],
       "expected": "Undo in the other space cannot resurrect or alter the first space’s note. Undo in the original space restores its own title and links.",
+      "risk": "high"
+    },
+    {
+      "id": "map.empty-area-lifecycle",
+      "actions": ["map.delete","map.undo"],
+      "steps": ["Move the last note out of a nested area and undo. Select two new, empty contours with a marquee and delete them, then undo. Select one empty contour with a click and delete it."],
+      "expected": "Empty legacy branches disappear from the tree and map. Explicit empty drop targets and grids remain. One undo restores a moved note or a batch of deleted areas.",
       "risk": "high"
     },
     {

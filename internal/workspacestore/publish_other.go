@@ -13,6 +13,13 @@ import (
 
 func SupportedFile(_ string, info os.FileInfo) bool { return info.Mode().IsRegular() }
 
+func replaceCheckedFile(temp, path string, verify func(string) error) error {
+	if err := verify(path); err != nil {
+		return err
+	}
+	return os.Rename(temp, path)
+}
+
 // Both names are in the same directory. WriteAtomicInDir removes the temporary
 // name after this link publishes the complete file without replacing anything.
 func PublishNewFile(temp, path string) error {

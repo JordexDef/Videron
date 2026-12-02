@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,6 +33,63 @@ func connectionFixture(t *testing.T) (string, *workspacestore.Session, syncclien
 		Address: "https://test.invalid:443", Pin: strings.Repeat("a", 64), Token: strings.Repeat("b", 64),
 		Lineage: session.Lineage(), ProjectID: strings.Repeat("c", 64), ProjectName: "Shared fixture",
 		LastSync: 42, Transport: syncclient.TransportDirect,
+	}
+}
+
+func TestLateDownloadCannotPublishInReopenedFolder(t *testing.T) {
+	dir, session, profile := connectionFixture(t)
+	raw := []byte(`{"value":"peer edit"}`)
+	id := fmt.Sprintf("%x", sha256.Sum256(append([]byte(profile.Lineage+"/objects/"), raw...)))
+	path := ".videron-sync/" + profile.Lineage + "/objects/" + id + ".json"
+	dst := filepath.Join(dir, filepath.FromSlash(path))
+	manifest := syncclient.Manifest{Cursor: "peer", Lineage: profile.Lineage, Main: strings.Repeat("a", 64),
+		Files: map[string]string{path: fmt.Sprintf("%x", sha256.Sum256(raw))}}
+	var current atomic.Pointer[workspacestore.Session]
+	current.Store(session)
+	connection := new(FolderConnection)
+	use := func(_ string, action func(*workspacestore.Session, *FolderConnection) error) error {
+		return action(current.Load(), connection)
+	}
+	var reopen sync.Once
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Videron-Project", profile.ProjectID)
+		switch filepath.Base(r.URL.Path) {
+		case "index":
+			json.NewEncoder(w).Encode(manifest)
+		case "file":
+			reopen.Do(func() {
+				opened, _, err := workspacestore.New[json.RawMessage]().Open(dir, "", nil)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				current.Store(opened)
+			})
+			w.Write(raw)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	profile.Address = server.URL
+	profile.Pin = fmt.Sprintf("%x", sha256.Sum256(server.Certificate().Raw))
+	if err := StoreProfile(dir, profile); err != nil {
+		t.Fatal(err)
+	}
+	if cursor, err := Sync(dir, use); !errors.Is(err, syncclient.ErrChanged) || cursor != "" {
+		t.Errorf("stale exchange: cursor=%q, error=%v", cursor, err)
+	}
+	if _, err := os.Stat(dst); !errors.Is(err, os.ErrNotExist) {
+		t.Error("previous session published its download", err)
+	}
+	if p, err := LoadProfile(dir); err != nil || p == nil || p.LastSync != profile.LastSync {
+		t.Fatal("late download changed last successful sync", err)
+	}
+	if _, err := Sync(dir, use); err != nil {
+		t.Fatal("reopened session could not retry", err)
+	}
+	if got, err := os.ReadFile(dst); err != nil || string(got) != string(raw) {
+		t.Fatal("missing retried record", err)
 	}
 }
 

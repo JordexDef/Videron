@@ -19,7 +19,15 @@ export function deleteNotes(space, ids) {
     entries.push({note,index,cell});
   }
   if (!entries.length || entries.length !== targets.size) return null;
+  const parents = new Map(), referenced = new Set(), outgoing = new Set();
+  for (const {note} of entries) {
+    for (const id of note.links) referenced.add(id);
+    for (let area=areas.get(note.areaId); area && !parents.has(area.id); area=areas.get(area.parentId)) {
+      parents.set(area.id,area.parentId ?? null);
+    }
+  }
   for (const other of kept) {
+    if (referenced.has(other.id)) outgoing.add(other.id);
     if (!other.links.some(id => targets.has(id))) continue;
     const removed = [];
     other.links = other.links.filter((id,index) => {
@@ -31,7 +39,7 @@ export function deleteNotes(space, ids) {
   }
   space.notes = kept;
   const history = histories.get(space) || [];
-  history.push({entries,incoming});
+  history.push({entries,incoming,parents,outgoing});
   if (history.length > historyLimit) history.shift();
   histories.set(space, history);
   return entries.map(entry => entry.note);
@@ -41,25 +49,26 @@ export function lastDeletedNote(space) {
   return histories.get(space)?.at(-1)?.entries.at(-1)?.note;
 }
 
-export function reparentDeletedNotes(space, areaId, parentId) {
+export function reparentDeletedNoteAreas(space, parents) {
   const placements = [];
-  for (const entry of (histories.get(space) || []).flatMap(change => change.entries)) {
-    if (entry.note.areaId === areaId) {
-      placements.push({id:entry.note.id,slot:entry.note.slot,cell:entry.cell});
-      entry.note.areaId = parentId;
-      if (entry.note.slot != null) entry.note.slot = null;
-      entry.cell = null;
-    }
+  for (const {entries} of histories.get(space) || []) for (const entry of entries) {
+    const {note} = entry;
+    if (!parents.has(note.areaId)) continue;
+    const parentId = parents.get(note.areaId);
+    placements.push({id:note.id,areaId:note.areaId,parentId,slot:note.slot,cell:entry.cell});
+    note.areaId = parentId;
+    if (note.slot != null) note.slot = null;
+    entry.cell = null;
   }
   return placements;
 }
 
-export function restoreDeletedNotesArea(space, placements, areaId, parentId) {
+export function restoreDeletedNoteAreas(space, placements) {
   const originals = new Map(placements.map(p => [p.id,p]));
-  for (const entry of (histories.get(space) || []).flatMap(change => change.entries)) {
+  for (const {entries} of histories.get(space) || []) for (const entry of entries) {
     const original = originals.get(entry.note.id);
-    if (!original || entry.note.areaId !== parentId || entry.cell !== null) continue;
-    entry.note.areaId = areaId;
+    if (!original || entry.note.areaId !== original.parentId || entry.cell !== null) continue;
+    entry.note.areaId = original.areaId;
     if (original.slot !== undefined) entry.note.slot = original.slot;
     entry.cell = original.cell;
   }
@@ -72,7 +81,7 @@ export function undoNoteDeletion(space) {
 
 // Entries are in their original order. Expand the array once and move each
 // survivor at most once, including when the user removed other items later.
-function restoreAtIndices(list,entries,valueOf) {
+export function restoreAtIndices(list,entries,valueOf) {
   if (!entries.length) return;
   const oldLength = list.length;
   let read = oldLength, write = oldLength + entries.length;
@@ -84,12 +93,47 @@ function restoreAtIndices(list,entries,valueOf) {
   }
 }
 
-export function undoNotesDeletion(space, ids) {
+function latestBatch(space, ids) {
   const deletion = histories.get(space)?.at(-1);
-  if (!deletion || ids.length !== deletion.entries.length) return false;
+  return deletion && deletion.entries.length === ids.length &&
+    deletion.entries.every(({note},i) => note.id === ids[i]) ? deletion : null;
+}
+
+export function discardNotesDeletion(space, ids) {
+  if (latestBatch(space,ids)) histories.get(space).pop();
+}
+
+export function canUndoNotesDeletion(space, ids, notesById) {
+  return !!latestBatch(space,ids) && ids.every(id => !notesById.has(id));
+}
+
+export function undoNotesDeletion(space, ids, {discardConflict=false} = {}) {
+  const history = histories.get(space), deletion = latestBatch(space,ids);
+  if (!deletion) return false;
   const notesById = new Map(space.notes.map(other => [other.id, other]));
-  if (deletion.entries.some(({note},i) => note.id !== ids[i] || notesById.has(note.id))) return false;
+  if (deletion.entries.some(({note}) => notesById.has(note.id))) {
+    // The map has consumed this undo step. Keep its two histories aligned
+    // when a peer has already restored a member of the batch.
+    if (discardConflict) history.pop();
+    return false;
+  }
   const areas = new Map((space.areas || []).map(area=>[area.id,area]));
+  const missing = new Set([...deletion.outgoing].filter(id=>!notesById.has(id)));
+  for (const entry of deletion.entries) {
+    const {note} = entry;
+    if (missing.size) note.links = note.links.filter(id=>!missing.has(id));
+    if (deletion.parents.has(note.areaId) && !areas.has(note.areaId)) {
+      let parent = deletion.parents.get(note.areaId);
+      const seen = new Set();
+      while (parent && !areas.has(parent) && !seen.has(parent)) {
+        seen.add(parent);
+        parent = deletion.parents.get(parent);
+      }
+      note.areaId = areas.has(parent) ? parent : null;
+      entry.cell = null;
+    }
+    if (!areas.get(note.areaId)?.grid && note.slot != null) note.slot = null;
+  }
   const gridEntries = deletion.entries.filter(({note})=>areas.get(note.areaId)?.grid);
   if (gridEntries.length) {
     const seats = gridReservations(areas), reseat = new Map();
@@ -119,6 +163,6 @@ export function undoNotesDeletion(space, ids) {
     });
     restoreAtIndices(source.links,missing,entry => entry.id);
   }
-  histories.get(space).pop();
+  history.pop();
   return true;
 }

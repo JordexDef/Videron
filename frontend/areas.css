@@ -28,6 +28,11 @@
 .sidebar-tree-row .tree-note-link > i { color:var(--dim); }
 .sidebar-tree-row .tree-note-link > span { white-space:nowrap; }
 .sidebar-tree-row [role=treeitem]:focus-visible { outline-offset:-2px; }
+.sidebar-tree-row.tree-selected {
+  background:var(--control-selected,#303030);border-radius:5px;
+  box-shadow:inset 2px 0 var(--focus-border,#838383);
+}
+.tree-selected .tree-note-link { color:var(--text); }
 .area-disclosure .ico { width:12px; height:12px; }
 .area-grid-mark { display:inline-flex; flex:none; align-items:center; }
 .area-grid-mark .ico { width:16px; height:16px; }

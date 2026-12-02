@@ -1,10 +1,11 @@
 import {icon} from './art.js';
 import {tr} from './i18n.js';
-import {isMacPlatform, primaryCommand, shortcutAria, shortcutLabel} from './shortcuts.js';
+import {primaryCommand, shortcutAria, shortcutLabel} from './shortcuts.js';
+import {mountQuickNoteVoice} from './quick-note-voice.js';
 
 const gap = 9;
-const microphone = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg>';
 let active = null;
+const drafts = new Map();
 
 function node(tag, className, text) {
   const el = document.createElement(tag);
@@ -22,14 +23,6 @@ function iconButton(label, graphic, type = 'button') {
   return button;
 }
 
-function systemDictationHint() {
-  const platform = navigator.userAgentData?.platform || navigator.platform || '';
-  if (/Win/i.test(platform)) return tr('Нажмите Win + H и говорите.', 'Press Win + H and start speaking.');
-  if (isMacPlatform()) return tr('Нажмите клавишу микрофона или сочетание клавиш диктовки macOS.',
-    'Press the microphone key or your macOS dictation shortcut.');
-  return '';
-}
-
 function anchorRect(anchor) {
   const value = typeof anchor === 'function' ? anchor() : anchor;
   if (!value) return null;
@@ -42,14 +35,30 @@ function anchorRect(anchor) {
 }
 
 export function dismissQuickNoteCapture() {
-  active?.close(false);
+  active?.suspend();
 }
+
+export function forgetQuickNoteDrafts(spaceId, matches = () => true) {
+  if (active && (spaceId === undefined || active.spaceId === spaceId) && matches(active.noteId, active.rememberDraft)) active.close(false);
+  if (spaceId === undefined) { drafts.clear(); return; }
+  const space = drafts.get(spaceId);
+  if (!space) return;
+  for (const id of space.keys()) if (matches(id, true)) space.delete(id);
+  if (!space.size) drafts.delete(spaceId);
+}
+
+globalThis.addEventListener?.('pagehide', () => forgetQuickNoteDrafts());
 
 export function updateQuickNoteCapturePosition() {
   active?.position();
 }
 
-export function openQuickNoteCapture({title, anchor, onSave, onClose, focusTarget, onError}) {
+export function openQuickNoteCapture({spaceId, noteId, rememberDraft = false, title, anchor, onSave, onClose, focusTarget, onError, startDictation = false}) {
+  if (noteId && active?.noteId === noteId && active.spaceId === spaceId) {
+    active.focus();
+    if (startDictation) active.dictateIfEmpty();
+    return active.suspend;
+  }
   dismissQuickNoteCapture();
   const events = new AbortController(), {signal} = events;
   const panel = node('form', 'quick-capture');
@@ -64,6 +73,10 @@ export function openQuickNoteCapture({title, anchor, onSave, onClose, focusTarge
     panel.append(top);
   }
   const input = node('textarea', 'quick-capture-input');
+  const saved = drafts.get(spaceId);
+  const resumed = rememberDraft && saved?.has(noteId);
+  if (resumed) input.value = saved.get(noteId);
+  if (saved?.delete(noteId) && !saved.size) drafts.delete(spaceId);
   input.rows = 7;
   input.setAttribute('aria-label', label);
   input.placeholder = tr('Что нужно записать?', 'What do you want to capture?');
@@ -73,42 +86,36 @@ export function openQuickNoteCapture({title, anchor, onSave, onClose, focusTarge
   const error = node('p', 'quick-capture-error');
   error.setAttribute('role', 'alert');
   error.hidden = true;
-  const dictation = systemDictationHint();
-  if (dictation) {
-    const hint = node('p', 'quick-capture-dictation', dictation);
-    hint.id = 'quick-capture-dictation';
-    hint.hidden = true;
-    hint.setAttribute('role', 'status');
-    const mic = iconButton(tr('Системная диктовка', 'System dictation') + ' · ' + dictation, microphone);
-    mic.setAttribute('aria-expanded', 'false');
-    mic.setAttribute('aria-controls', hint.id);
-    mic.addEventListener('click', () => {
-      hint.hidden = !hint.hidden;
-      mic.setAttribute('aria-expanded', String(!hint.hidden));
-      input.focus({preventScroll:true});
-    }, {signal});
-    actions.append(mic);
-    panel.append(hint);
-  }
+  const save = iconButton(tr('Добавить запись', 'Add entry'), icon('check'), 'submit');
+  let busy = false, closed = false, width, height, lastPosition = '', voice;
+  function refreshSave() { save.disabled = busy || !!voice?.busy() || !input.value.trim(); }
+  voice = mountQuickNoteVoice({input, actions, signal, onStateChange:refreshSave, canStart:() => !busy});
+  if (voice) panel.append(voice.element);
   panel.append(error, actions);
 
   const key = shortcutLabel('Ctrl+Enter');
   actions.append(node('kbd', 'quick-capture-shortcut', key));
   if (!title) actions.append(cancel);
-  const save = iconButton(tr('Добавить запись', 'Add entry'), icon('check'), 'submit');
   save.classList.add('quick-capture-save');
   save.title += ' (' + key + ')';
   save.setAttribute('aria-keyshortcuts', shortcutAria('Control+Enter'));
-  save.disabled = true;
+  refreshSave();
   actions.append(save);
 
-  let busy = false, closed = false, width, height, lastPosition = '';
   const size = new ResizeObserver(measure);
-  active = {close, position};
+  function focus() { input.focus({preventScroll:true}); }
+  function suspend() { close(false, true); }
+  function dictateIfEmpty() {
+    if (!closed && !input.value.trim()) void voice?.start();
+  }
+  active = {spaceId, noteId, rememberDraft, close, suspend, position, focus, dictateIfEmpty};
   document.body.append(panel);
   size.observe(panel);
   measure();
-  if (!closed) input.focus({preventScroll:true});
+  if (!closed) {
+    focus();
+    if (resumed) input.setSelectionRange(input.value.length, input.value.length);
+  }
 
   function measure() {
     width = panel.offsetWidth;
@@ -119,7 +126,7 @@ export function openQuickNoteCapture({title, anchor, onSave, onClose, focusTarge
     if (closed) return;
     const rect = anchorRect(anchor);
     const outside = !rect || rect.right < 0 || rect.left > window.innerWidth || rect.bottom < 0 || rect.top > window.innerHeight;
-    if (outside && !busy && !input.value.trim()) { close(false); return; }
+    if (outside && !busy && !voice?.busy() && !input.value.trim()) { close(false); return; }
     if (!rect) return;
     const min = gap;
     const right = rect.right + gap, left = rect.left - width - gap;
@@ -134,12 +141,16 @@ export function openQuickNoteCapture({title, anchor, onSave, onClose, focusTarge
       lastPosition = transform;
     }
   }
-  function close(restoreFocus = true) {
+  function close(restoreFocus = true, keepDraft = false) {
     if (closed) return;
     closed = true;
     if (active?.close === close) active = null;
     events.abort();
     size.disconnect();
+    if (keepDraft && rememberDraft && spaceId && noteId && !busy && input.value.trim()) {
+      if (!drafts.has(spaceId)) drafts.set(spaceId, new Map());
+      drafts.get(spaceId).set(noteId, input.value);
+    }
     input.value = '';
     panel.remove();
     onClose?.();
@@ -148,12 +159,14 @@ export function openQuickNoteCapture({title, anchor, onSave, onClose, focusTarge
 
   input.addEventListener('input', () => {
     error.hidden = true;
-    save.disabled = busy || !input.value.trim();
+    refreshSave();
   }, {signal});
   cancel.addEventListener('click', () => close(), {signal});
   document.addEventListener('pointerdown', event => {
-    if (event.composedPath().includes(panel) || busy || input.value.trim()) return;
-    close(false);
+    const path = event.composedPath();
+    if (path.includes(panel) || (focusTarget?.tagName === 'BUTTON' && path.includes(focusTarget)) || busy) return;
+    if (rememberDraft || !input.value.trim()) suspend();
+    else voice?.cancel();
   }, {capture:true, signal});
   window.addEventListener('resize', measure, {signal});
   panel.addEventListener('keydown', event => {
@@ -170,7 +183,7 @@ export function openQuickNoteCapture({title, anchor, onSave, onClose, focusTarge
   }, {signal});
   panel.addEventListener('submit', async event => {
     event.preventDefault();
-    if (closed || busy || !input.value.trim()) return;
+    if (closed || busy || voice?.busy() || !input.value.trim()) return;
     busy = save.disabled = input.readOnly = true;
     panel.setAttribute('aria-busy', 'true');
     error.hidden = true;
@@ -185,11 +198,12 @@ export function openQuickNoteCapture({title, anchor, onSave, onClose, focusTarge
     } finally {
       if (!closed) {
         busy = input.readOnly = false;
-        save.disabled = !input.value.trim();
+        refreshSave();
         panel.removeAttribute('aria-busy');
         input.focus({preventScroll:true});
       }
     }
   }, {signal});
-  return close;
+  if (startDictation && !resumed) dictateIfEmpty();
+  return suspend;
 }

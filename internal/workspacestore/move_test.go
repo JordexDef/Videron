@@ -9,6 +9,33 @@ import (
 	"testing"
 )
 
+func TestDownloadFolderDoesNotIgnoreUserFiles(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		dir  bool
+	}{
+		{"notes.md", false}, {".notes", false}, {"desktop.ini", true},
+		{DownloadStagePrefix + "backup", true}, {DownloadStagePrefix + "123", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			base := t.TempDir()
+			path := filepath.Join(base, test.name)
+			var err error
+			if test.dir {
+				err = os.Mkdir(path, 0700)
+			} else {
+				err = os.WriteFile(path, nil, 0600)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if allowed, err := CanReceiveDownload(base); err != nil || allowed {
+				t.Fatal("folder considered empty", allowed, err)
+			}
+		})
+	}
+}
+
 func TestMoveWaitsForMissingCloudHistory(t *testing.T) {
 	store := historyStore(t)
 	from, to := t.TempDir(), t.TempDir()
@@ -54,7 +81,14 @@ func TestMoveWaitsForMissingCloudHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	metadata := filepath.Join(to, "desktop.ini")
+	if err := os.WriteFile(metadata, []byte("folder view"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err = move(); err != nil {
 		t.Fatal("retry after cloud delivery", err)
+	}
+	if raw, err := os.ReadFile(metadata); err != nil || string(raw) != "folder view" {
+		t.Fatal("move overwrote destination folder settings", err)
 	}
 }

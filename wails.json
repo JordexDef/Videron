@@ -3,10 +3,14 @@
   "outputfilename": "Videron",
   "frontend:dir": "frontend",
   "wailsjsdir": "build/generated",
+  "postBuildHooks": {
+    "darwin/*": "bash ../../tools/build-voice-runtime.sh ${bin}",
+    "linux/*": "bash ../../tools/build-voice-runtime.sh ${bin}"
+  },
   "info": {
     "companyName": "Videron",
     "productName": "Videron",
-    "productVersion": "0.52.0",
+    "productVersion": "0.53.0",
     "comments": "Videron"
   }
 }

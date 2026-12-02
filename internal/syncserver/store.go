@@ -32,6 +32,8 @@ type store struct {
 	lineage     string
 	main        string
 	files       map[string]string // public path -> hash of the actual bytes on this server
+	digestMu    sync.Mutex
+	unhashed    map[string]string // records found on open, public path -> disk name
 	indexJSON   []byte            // immutable snapshot, invalidated on every successful publication
 	indexEpoch  string            // new on every open; a restart invalidates client cursors
 	paths       []string          // append-only; reuses map keys for stable snapshot pagination
@@ -70,6 +72,68 @@ func (s *store) publicationError() error {
 		return s.retirement
 	}
 	return s.durability.retry(s.root)
+}
+
+// After a restart, discovering a project needs only its bootstrap. Hash the
+// historical bytes when first requested, keeping the metadata lock available
+// to discovery and event subscribers during disk IO.
+func (s *store) restoreDigest(path string) error {
+	s.mu.RLock()
+	missing := s.unhashed[path] != ""
+	s.mu.RUnlock()
+	if !missing {
+		return nil
+	}
+	s.digestMu.Lock()
+	defer s.digestMu.Unlock()
+	s.mu.RLock()
+	name := s.unhashed[path]
+	err := s.publicationError()
+	s.mu.RUnlock()
+	if err != nil || name == "" {
+		return err
+	}
+	digest, err := fileHash(s.root, name)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.files[path] = digest
+	delete(s.unhashed, path)
+	if len(s.unhashed) == 0 {
+		s.unhashed = nil
+	}
+	return nil
+}
+
+// Called with mu held. Paths in the captured range are immutable even if a
+// writer appends another revision while a cold page is being hashed.
+func (s *store) restorePage(start, end int) error {
+	if len(s.unhashed) == 0 {
+		return nil
+	}
+	var missing []string
+	for _, path := range s.paths[start:end] {
+		if s.files[path] == "" {
+			missing = append(missing, path)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	s.mu.Unlock()
+	var err error
+	for _, path := range missing {
+		if err = s.restoreDigest(path); err != nil {
+			break
+		}
+	}
+	s.mu.Lock()
+	if err != nil {
+		return err
+	}
+	return s.publicationError()
 }
 
 func (s *store) index(q url.Values) ([]byte, error) {
@@ -127,20 +191,22 @@ func (s *store) index(q url.Values) ([]byte, error) {
 		}
 		if offset != 0 || total > limit {
 			result.Offset, result.PageTotal = offset, total
-			start := begin + offset
-			result.Files = s.indexFiles(start, start+min(end-start, limit))
-			return json.Marshal(result)
+			begin += offset
+			end = begin + min(end-begin, limit)
 		}
 	}
-	if result.Base != "" {
-		result.Files = s.indexFiles(begin, end)
-		return json.Marshal(result)
-	}
-	if s.indexJSON != nil {
+	full := result.Base == "" && result.PageTotal == 0
+	if full && s.indexJSON != nil {
 		return s.indexJSON, nil
 	}
+	if err := s.restorePage(begin, end); err != nil {
+		return nil, err
+	}
+	if !full || end != len(s.paths) {
+		result.Files = s.indexFiles(begin, end)
+	}
 	data, err := json.Marshal(result)
-	if err == nil {
+	if err == nil && full && end == len(s.paths) && result.Cursor == s.cursor {
 		s.indexJSON = data
 	}
 	return data, err
@@ -238,11 +304,15 @@ func openStoreDirectory(parent *os.Root, dir string) (s *store, err error) {
 		if s.lineage == "" {
 			return nil, errors.New("space bootstrap is missing")
 		}
-		hash, err := fileHash(root, entry.Name())
-		if err != nil {
-			return nil, err
+		if !entry.Type().IsRegular() {
+			return nil, fmt.Errorf("unexpected file type: %s", entry.Name())
 		}
-		s.addIndexFile(".videron-sync/"+s.lineage+"/"+m[1]+"/"+m[2]+".json", hash)
+		if s.unhashed == nil {
+			s.unhashed = make(map[string]string)
+		}
+		path := ".videron-sync/" + s.lineage + "/" + m[1] + "/" + m[2] + ".json"
+		s.addIndexFile(path, "")
+		s.unhashed[path] = entry.Name()
 	}
 	return s, nil
 }

@@ -201,6 +201,15 @@ test('a free layout drag onto a different folder keeps membership and saves the 
   assert.equal(graph.nodes.get('other').x,150);
 });
 
+test('a free layout drop can still reach a grid underneath a deeper freeform area',()=>{
+  const {graph,point}=map([{id:'moving',x:-200,y:0},{id:'other',x:150,y:0,areaId:'child',pinned:true}],
+    [{id:'parent'},{id:'child',parentId:'parent'},{id:'grid',grid:{x:150,y:0,rows:1,cols:1,spacing:64}}]);
+  graph.setView({manualLayout:true});
+  graph.pointerDown(point(-200));
+  graph.pointerMove(point(150));
+  assert.equal(graph.drag.mapTarget?.group?.id,'grid');
+});
+
 test('libraries share free layout between spaces, preserve the links preference and default older saves to automatic layout',()=>{
   const library=newLibrary();
   library.spaces.demo={notes:[],areas:[]};
@@ -342,7 +351,7 @@ test('a narrow grid inside a normal folder lends its width only to horizontal co
   assert.equal(contourSupport(parent,1,0,0),300);
 });
 
-test('dragging one member stretches the contour around the moving note and its pinned neighbour before release',()=>{
+test('the contour follows the moving note until an open-map drop removes it from its area',()=>{
   const {graph,point,calls}=map(
     [{id:'fixed',x:-200,y:0,pinned:true,areaId:'a'},{id:'moving',x:-140,y:0,areaId:'a'}],
     [{id:'a',name:'Area'}]);
@@ -353,12 +362,11 @@ test('dragging one member stretches the contour around the moving note and its p
     graph.measureGroups();
     assert.ok(insideContour(area.hull,{x:x+graph.nodes.get('moving').r,y:0}));
     assert.ok(insideContour(area.hull,{x:-200-graph.nodes.get('fixed').r,y:0}));
-    assert.equal(graph.drag.mapTarget,null);
+    assert.equal(graph.drag.mapTarget.group,null);
   }
   graph.pointerUp(point(220));
-  assert.deepEqual(calls.drop,[]);
-  assert.deepEqual(calls.manual,[[[{id:'moving',x:-140,y:0}],[{id:'moving',x:220,y:0}]]]);
-  assert.equal(graph.nodes.get('moving').areaId,'a');
+  assert.deepEqual(calls.drop,[[['moving'],null,null,[{id:'moving',x:220,y:0}]]]);
+  assert.deepEqual(calls.manual,[]);
 });
 
 test('a dragged selection carries the child and parent outlines and cancellation restores both',()=>{
@@ -375,7 +383,7 @@ test('a dragged selection carries the child and parent outlines and cancellation
       assert.deepEqual([hull.x,hull.y,hull.r],[start[index].x+dx,start[index].y+dy,start[index].r]);
       assert.ok(!insideContour(hull,start[index]));
     }
-    assert.equal(graph.drag.mapTarget,null);
+    assert.equal(graph.drag.mapTarget.group,null);
   }
   graph.flushPositions();
   graph.cancelDrag();
@@ -385,6 +393,34 @@ test('a dragged selection carries the child and parent outlines and cancellation
   assert.deepEqual(calls.move,[]);
   assert.deepEqual(calls.manual,[]);
   assert.deepEqual(calls.drop,[]);
+});
+
+test('a distant open-map drop releases notes from a nested area and undo restores their membership and positions',()=>{
+  for (const manualLayout of [false,true]) {
+    const notes=[{id:'a',x:-220,y:0,areaId:'child',pinned:true},{id:'b',x:-150,y:20,areaId:'child'},
+      {id:'kept',x:50,y:-20,areaId:'parent',pinned:true}];
+    const areas=[{id:'parent'},{id:'child',parentId:'parent'}];
+    const {graph,point,space,calls}=map(notes,areas);
+    graph.setView({manualLayout});
+    graph.camera.zoom=.37;
+    graph.callbacks.onMapDrop=(ids,id,slot,positions)=>{
+      const change=placeAreaNotes(space,ids,id,slot,positions);
+      assert.ok(change.ok);
+      rememberMapAction(space,{kind:'placement',before:change.before,after:change.after});
+      graph.setData(notes,areas,new Set(ids));
+    };
+    const original=structuredClone(notes);
+    graph.changeSelection(new Set(['a','b']));
+    graph.pointerDown(point(-220*.37));
+    graph.pointerUp(point(430*.37,80*.37));
+    assert.deepEqual(notes.map(n=>n.areaId),[null,null,'parent']);
+    assert.ok(Math.abs(notes[0].x-430)<.001);
+    assert.ok(Math.abs(notes[1].x-notes[0].x-70)<.001);
+    assert.equal(notes[0].pinned,true);
+    assert.deepEqual(calls.manual,[]);
+    assert.ok(undoMapAction(space));
+    assert.deepEqual(notes,original);
+  }
 });
 
 test('a source outline following the pointer does not intercept a drop into its sibling',()=>{

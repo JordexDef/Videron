@@ -26,6 +26,7 @@ import { richBlocks, richBlockText, richFrameStyle, richPlain } from './board-ri
 import { canvasFindRecords, canvasFindSelection, canvasFindPainter, replaceCanvasMatches } from './canvas-note-find.js';
 import { taskMarker, taskStateOf } from './note-lists.js';
 import { taskTextContainer } from './task-preview.js';
+import { createSearchReveal } from './search-reveal.js';
 import { boardShapes as shapes } from './board-summary.js';
 export { boardSummary } from './board-summary.js';
 import { normalizeTable, tableNameAllocator, uniqueTableName, createWorkbook } from './table-engine.js';
@@ -1658,11 +1659,14 @@ export function mountBoard(container, options = {}) {
       if (view.richBody === item.body) return;
       view.richBody = item.body;
       const fragment = document.createDocumentFragment();
-      for (const block of item.body) {
+      view.previewBlocks = item.body.map(block => {
         if (fragment.hasChildNodes()) fragment.append('\n');
-        if (block.type === 'divider') fragment.append(document.createElement('hr'));
-        else taskTextContainer(fragment, taskStateOf(block)).append(richBlockText(block));
-      }
+        const node = document.createElement(block.type === 'divider' ? 'hr' : 'span');
+        if (block.type !== 'divider') node.textContent = block.type === 'code'
+          ? richBlockText(block).replace(/\r\n?/g,'\n') : richBlockText(block);
+        taskTextContainer(fragment, taskStateOf(block)).append(node);
+        return node;
+      });
       view.content.replaceChildren(fragment);
       return;
     }
@@ -3197,7 +3201,17 @@ export function mountBoard(container, options = {}) {
   resize.observe(stage);
   draw();
   fit();
-  const paintFind = canvasFindPainter(views,tableUI,rect => bringRichPointIntoView(rect,Math.min(100,stage.clientHeight/3)));
+  let previewBlocks;
+  const previewReveal = createSearchReveal({root:stage,
+    blockAt:index => previewBlocks?.[index] && {node:previewBlocks[index]},
+    focusBlock:() => stage.focus({preventScroll:true}), onSearchPoint:bringRichPointIntoView});
+  function showPreviewMatch(view,target,options) {
+    previewBlocks = view.previewBlocks;
+    previewReveal.reveal(target,options);
+    previewBlocks = null;
+    return previewReveal.clear;
+  }
+  const paintFind = canvasFindPainter(views,tableUI,rect => bringRichPointIntoView(rect,Math.min(100,stage.clientHeight/3)),showPreviewMatch);
   return {
     getDocument,
     findRecords: () => canvasFindRecords(elements),
@@ -3239,7 +3253,8 @@ export function mountBoard(container, options = {}) {
     revealTextBlock(id, target) {
       const item = elements.find(el => el.id === id);
       const view = views.get(id);
-      if (!item || !view || (!view.rich && target?.kind !== 'canvasLabel')) return false;
+      if (!item || !view || (!view.rich && !view.previewBlocks && target?.kind !== 'canvasLabel')) return false;
+      previewReveal.clear();
       setTool('select', false);
       selection = new Set([id]);
       updateUI();
@@ -3257,10 +3272,11 @@ export function mountBoard(container, options = {}) {
         }
         return true;
       }
-      if (target) {
+      if (view.previewBlocks && target?.kind === 'body') showPreviewMatch(view,target);
+      else if (target) {
         if (!view.rich.revealSearchMatch) return false;
         view.rich.revealSearchMatch(target);
-      } else view.rich.focus();
+      } else if (view.rich) view.rich.focus();
       return true;
     },
     refreshWorkbook,
@@ -3280,6 +3296,7 @@ export function mountBoard(container, options = {}) {
       if (dead) return;
       closeFileMenu?.(false);
       dead = true;
+      previewReveal.clear();
       cancelAnimationFrame(richLayoutFrame);
       tableUI.destroy();
       for (const view of views.values()) view.rich?.destroy();

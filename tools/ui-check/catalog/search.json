@@ -59,9 +59,36 @@
       "label": "Dismiss the search and resume its origin",
       "entry": "Escape in Search notes",
       "source": "frontend/search.js"
+    },
+    {
+      "id": "search.highlight",
+      "label": "Highlight workspace search results on the map",
+      "entry": "Show on map in Search notes",
+      "source": "frontend/app.js"
     }
   ],
   "scenarios": [
+    {
+      "id": "search.highlight-map",
+      "actions": ["search.map", "search.query", "search.area", "search.highlight", "search.dismiss"],
+      "steps": [
+        "Pan and zoom the map. Search for a missing term, then search for Contract and limit results to a parent area and its child.",
+        "Choose Show on map and compare painted bubbles with the original map. Select an unrelated note, zoom and press Escape.",
+        "Search for a single offscreen note. Select it on the map and use the close button."
+      ],
+      "expected": "The command is disabled for zero results. Only the two matching bubbles gain a highlight. Unrelated, out-of-scope and encrypted notes keep their usual appearance. The unrelated note remains selectable. Escape removes the marks and restores the original map position and zoom.",
+      "risk": "high"
+    },
+    {
+      "id": "search.highlight-editor",
+      "actions": ["search.editor", "search.query", "search.highlight", "search.dismiss"],
+      "steps": [
+        "Edit a draft, open workspace search and enter a query that matches 80 notes. Only a fraction of the list is mounted.",
+        "Highlight all matches on the map, reopen search, check the original query and dismiss it. Press Escape again."
+      ],
+      "expected": "All 80 results are marked. Reopening search preserves the query, and leaving the map highlights returns to the draft with its latest text.",
+      "risk": "high"
+    },
     {
       "id": "search.draft-return",
       "actions": [

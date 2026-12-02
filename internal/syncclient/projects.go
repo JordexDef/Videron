@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 	"unicode"
@@ -47,12 +46,7 @@ func (p *Profile) SameProject(other *Profile) bool {
 
 func readProjectJSON(res *http.Response, dst any) error {
 	defer res.Body.Close()
-	const maxSize = 4 << 20
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxSize+1))
-	if err != nil || len(data) > maxSize || json.Unmarshal(data, dst) != nil {
-		return ErrProtocol
-	}
-	return nil
+	return readResponseJSON(res.Body, 4<<20, dst)
 }
 
 func (p *Profile) ListProjects(ctx context.Context, c *http.Client) (ProjectList, error) {
@@ -157,7 +151,10 @@ func (p Profile) createProject(ctx context.Context, c *http.Client, want Project
 		return err
 	}
 	var project Project
-	if err = readProjectJSON(resp, &project); err != nil || project != want {
+	if err = readProjectJSON(resp, &project); err != nil {
+		return err
+	}
+	if project != want {
 		return ErrProtocol
 	}
 	return nil
@@ -221,7 +218,10 @@ func (p Profile) changeProject(ctx context.Context, c *http.Client, id, expected
 		return p, nil
 	}
 	var result Project
-	if readProjectJSON(resp, &result) != nil || result != (Project{ID: id, Name: name}) {
+	if err := readProjectJSON(resp, &result); err != nil {
+		return Profile{}, err
+	}
+	if result != (Project{ID: id, Name: name}) {
 		return Profile{}, ErrProtocol
 	}
 	p.ProjectName = name

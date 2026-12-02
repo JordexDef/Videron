@@ -59,6 +59,7 @@ export async function commitPreparedMerge(bridge,session,proposal,choices={}){
   session.records.acceptMerge(delta);
   session.head=delta.head;
   session.link.name=session.connection?.projectName||session.data.name;
+  return delta;
 }
 export async function commitIncoming(bridge,session,incoming,merged,openId){
   if(merged.conflicts.length)throw new Error('VD_UNRESOLVED');

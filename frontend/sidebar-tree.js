@@ -38,15 +38,53 @@ export function sidebarRows(areas, notes, collapsed, describeNote) {
 }
 
 const rowHeight=32, overscan=7;
+const treeKey=row=>row?.id==null?null:row.kind+':'+row.id;
 
 export function mountSidebarTree(host,createRow,onToggle) {
   const nav=host.closest('nav');
   let rows=[], first=-1,last=-1, tabIndex=0;
   const mounted=new Map(), siblingCounts=new Map();
+  let selected=new Set(), anchor=null, rangeBase=null;
   host.style.setProperty('--tree-row-height',rowHeight+'px');
   host.setAttribute('role','tree');
+  host.setAttribute('aria-multiselectable','true');
 
   function itemAt(i){return mounted.get(i)?.querySelector('[role=treeitem]')}
+  function paintSelection(i,node){
+    const key=treeKey(rows[i]);if(key===null)return;
+    const active=selected.has(key);
+    node.classList.toggle('tree-selected',active);
+    node.querySelector('[role=treeitem]').setAttribute('aria-selected',String(active));
+  }
+  function refreshSelection(){for(const [i,node] of mounted)paintSelection(i,node)}
+  function clearSelection(focused){selected.clear();anchor=treeKey(focused);rangeBase=null;refreshSelection()}
+  function select(index,{extend=false,add=false,from=index}={}){
+    const key=treeKey(rows[index]);if(key===null)return;
+    if(extend){
+      const found=anchor===null?-1:rows.findIndex(row=>treeKey(row)===anchor);
+      const start=found<0?from:found;
+      anchor=treeKey(rows[start]);
+      if(!add)rangeBase=null;
+      else rangeBase??=new Set(selected);
+      selected=new Set(rangeBase);
+      for(let i=Math.min(start,index);i<=Math.max(start,index);i++){
+        const member=treeKey(rows[i]);if(member!==null)selected.add(member);
+      }
+    }else{
+      anchor=key;rangeBase=null;
+      if(!add)selected.clear();
+      if(add && selected.has(key))selected.delete(key);else selected.add(key);
+    }
+    refreshSelection();
+  }
+  function selection(focused){
+    if(!selected.size)return anchor===null && focused?[focused]:[];
+    return rows.filter(row=>selected.has(treeKey(row)));
+  }
+  function contextSelection(row){
+    if(!selected.has(treeKey(row)))select(rows.indexOf(row));
+    return selection();
+  }
   function updateTabStop(i){
     itemAt(tabIndex)?.setAttribute('tabindex','-1');
     tabIndex=i;
@@ -79,6 +117,7 @@ export function mountSidebarTree(host,createRow,onToggle) {
         item.setAttribute('aria-posinset',String(rows[i].position));
         item.setAttribute('aria-setsize',String(siblingCounts.get(rows[i].parentId)));
         item.tabIndex=i===tabIndex?0:-1;
+        paintSelection(i,node);
         host.insertBefore(node,before);mounted.set(i,node);
       }else itemAt(i).tabIndex=i===tabIndex?0:-1;
       before=node;
@@ -94,46 +133,81 @@ export function mountSidebarTree(host,createRow,onToggle) {
     paint(true);updateTabStop(index);
     const item=itemAt(index);item?.focus({preventScroll:true});return !!item;
   }
-  function clear(){
+  function resetRows(){
     rows=[];mounted.clear();siblingCounts.clear();host.replaceChildren();host.style.height='0px';first=last=-1;tabIndex=0;
   }
+  function clear(){resetRows();clearSelection()}
   nav.addEventListener('scroll',()=>paint(),{passive:true});
   new ResizeObserver(()=>paint()).observe(nav);
   host.addEventListener('focusin',event=>{
     const row=event.target.closest('.sidebar-tree-row');
     if(row)updateTabStop(Number(row.dataset.index));
   });
+  // Capture before a note button opens its editor or a folder rebuilds the tree.
+  host.addEventListener('click',event=>{
+    const item=event.target.closest('[role=treeitem]');
+    if(!item)return;
+    const index=Number(item.closest('.sidebar-tree-row').dataset.index);
+    if(treeKey(rows[index])===null)return;
+    const add=event.ctrlKey || event.metaKey;
+    select(index,{extend:event.shiftKey,add});
+    if(add || event.shiftKey){
+      event.preventDefault();event.stopPropagation();item.focus({preventScroll:true});
+    }
+  },true);
   host.addEventListener('keydown',event=>{
-    if(!event.target.matches('[role=treeitem]') || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)return;
+    if(!event.target.matches('[role=treeitem]') || event.altKey || event.defaultPrevented || event.isComposing)return;
     const index=Number(event.target.closest('.sidebar-tree-row').dataset.index),row=rows[index];
     if(!row)return;
+    const add=event.ctrlKey || event.metaKey;
+    function goTo(next){
+      if(!add || event.shiftKey)select(next,{from:index,extend:event.shiftKey,add});
+      focusIndex(next);
+    }
+    if(add && !event.shiftKey && event.code==='KeyA'){
+      selected=new Set(rows.map(treeKey).filter(key=>key!==null));
+      anchor=treeKey(row);rangeBase=null;refreshSelection();
+      event.preventDefault();event.stopPropagation();return;
+    }
     switch(event.key){
-      case 'ArrowDown': focusIndex(Math.min(rows.length-1,index+1));break;
-      case 'ArrowUp': focusIndex(Math.max(0,index-1));break;
-      case 'Home': focusIndex(0);break;
-      case 'End': focusIndex(rows.length-1);break;
+      case 'ArrowDown': goTo(Math.min(rows.length-1,index+1));break;
+      case 'ArrowUp': goTo(Math.max(0,index-1));break;
+      case 'Home': goTo(0);break;
+      case 'End': goTo(rows.length-1);break;
+      case ' ': if(treeKey(row)===null)return;select(index,{extend:event.shiftKey,add:!event.shiftKey||add});break;
+      case 'Escape': if(!selected.size || add || event.shiftKey)return;clearSelection(row);break;
       case 'ArrowRight':
+        if(add || event.shiftKey)return;
         if(row.branch && !row.expanded)onToggle(row);
-        else if(row.expanded)focusIndex(index+1);
+        else if(row.expanded)goTo(index+1);
         break;
       case 'ArrowLeft':
+        if(add || event.shiftKey)return;
         if(row.expanded)onToggle(row);
-        else if(row.parentId!==null)focusIndex(rows.findIndex(x=>x.kind==='area' && x.id===row.parentId));
+        else if(row.parentId!==null)goTo(rows.findIndex(x=>x.kind==='area' && x.id===row.parentId));
         break;
       default:return;
     }
     event.preventDefault();event.stopPropagation();
   });
-  return {clear,update(next,label){
-    const focus=host.contains(document.activeElement),previous=rows[tabIndex];
-    clear();rows=next;host.setAttribute('aria-label',label);
+  return {clear,clearSelection,selection,contextSelection,update(next,label){
+    const focus=host.contains(document.activeElement), previous=rows[tabIndex], previousIndex=tabIndex;
+    resetRows();rows=next;host.setAttribute('aria-label',label);
     // Screen readers cannot infer sibling positions from the mounted window.
+    const visibleKeys=selected.size || anchor!==null || rangeBase?.size?new Set():null;
     for(const row of rows){
+      visibleKeys?.add(treeKey(row));
       row.position=(siblingCounts.get(row.parentId)||0)+1;
       siblingCounts.set(row.parentId,row.position);
     }
+    for(const key of selected)if(!visibleKeys.has(key))selected.delete(key);
+    if(rangeBase)for(const key of rangeBase)if(!visibleKeys.has(key))rangeBase.delete(key);
+    if(anchor!==null && !visibleKeys.has(anchor))anchor=null;
     host.style.height=rows.length*rowHeight+'px';
-    if(previous)tabIndex=Math.max(0,rows.findIndex(row=>row.kind===previous.kind && row.id===previous.id));
+    if(previous){
+      const i=rows.findIndex(row=>row.kind===previous.kind && row.id===previous.id);
+      tabIndex=i>=0?i:Math.max(0,Math.min(previousIndex,rows.length-1));
+    }
     paint(true);
     if(focus)focusIndex(tabIndex);
   },focusNote(id){return focusIndex(rows.findIndex(row=>row.kind==='note' && row.id===id))}};

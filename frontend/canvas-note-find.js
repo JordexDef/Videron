@@ -93,7 +93,7 @@ export function canvasFindSelection(elements, selected, views) {
 }
 
 // Keep search decoration outside the board document and its undo history.
-export function canvasFindPainter(views, tableUI, panTo) {
+export function canvasFindPainter(views, tableUI, panTo, showPreviewMatch) {
   let decorated = [], clearActive, previous;
   return function paint(matches, active, reveal) {
     clearActive?.(); clearActive = null;
@@ -120,9 +120,13 @@ export function canvasFindPainter(views, tableUI, panTo) {
     let marker = view.wrap, cleanup;
     if (kind === 'cell') {
       marker = (reveal ? tableUI.revealSearchCell(id,key,true) : view.content.querySelector('[data-vt-addr="'+key+'"]')) || marker;
-    } else if (kind === 'body' && view.rich) {
-      view.rich.revealSearchMatch({kind:'body',ranges:[{index:Number(key),start:from,end:to}]},{persistent:true,scrollTo:reveal});
-      cleanup = () => view.rich.clearSearchMatch();
+    } else if (kind === 'body' && (view.rich || view.previewBlocks)) {
+      const target = {kind:'body',ranges:[{index:Number(key),start:from,end:to}]};
+      const options = {persistent:true,scrollTo:reveal};
+      if (view.rich) {
+        view.rich.revealSearchMatch(target,options);
+        cleanup = () => view.rich.clearSearchMatch();
+      } else cleanup = showPreviewMatch(view,target,options);
     } else if (kind === 'label' && view.caption) {
       view.caption.highlight(from,to,true);
       marker = view.wrap.querySelector('.vb-find-mark') || view.wrap;
@@ -137,7 +141,7 @@ export function canvasFindPainter(views, tableUI, panTo) {
       marker = mark; cleanup = () => mirror.remove();
     }
     marker.classList.add('vb-find-active');
-    if (reveal && !(kind === 'body' && view.rich)) panTo(marker.getBoundingClientRect());
+    if (reveal && !(kind === 'body' && (view.rich || view.previewBlocks))) panTo(marker.getBoundingClientRect());
     clearActive = () => {marker.classList.remove('vb-find-active'); cleanup?.();};
   };
 }

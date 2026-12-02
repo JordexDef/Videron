@@ -96,7 +96,7 @@ export function mountStageControls({canvas, onEdit, onInsert}) {
       const bounds=titles.get(group.id)||header;
       const bridge=position.x>=bounds.r?'left':position.x+size<=bounds.l?'right':'bottom';
       if(button.dataset.bridge!==bridge)button.dataset.bridge=bridge;
-      button.classList.toggle('is-active', graph.hoverGridArea === group || graph.hoverGrid === group || (!group.name && graph.selectedGridId===group.id));
+      button.classList.toggle('is-active', graph.hoverGridArea === group || graph.hoverGrid === group || (!group.name && graph.selectedAreaId===group.id));
     }
     for (const [id,button] of buttons) {
       if (visible.has(id)) continue;

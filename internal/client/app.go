@@ -13,6 +13,7 @@ import (
 	"videron/internal/library"
 	"videron/internal/notesession"
 	"videron/internal/syncworkspace"
+	"videron/internal/voicetranscribe"
 )
 
 type App struct {
@@ -31,6 +32,9 @@ type App struct {
 	sessionLockPending   atomic.Bool
 	sessionLockListening atomic.Bool
 	noteExportGeneration atomic.Uint64
+	voice                voicetranscribe.Engine
+	voiceStream          voicetranscribe.StreamEngine
+	nativeMicrophone     desktop.NativeMicrophone
 	stopSessionMonitor   func()
 }
 
@@ -87,6 +91,9 @@ func (a *App) sessionLocked(ctx context.Context) {
 	if a.sessionLockListening.Load() {
 		go a.emit(ctx, "videron:session-lock")
 	}
+	a.nativeMicrophone.Cancel()
+	a.voice.Cancel()
+	a.voiceStream.Reset()
 	// Show the lock screen immediately even if the storage mutex is busy.
 	a.ForgetRememberedNotes()
 	a.ForgetSuspendedFolderKeys()
@@ -103,6 +110,9 @@ func (a *App) ConsumeSessionLock() bool {
 func (a *App) shutdown(context.Context) {
 	// Revoke immediately even if a storage operation holds the library mutex.
 	a.ResetAgentConnections()
+	a.nativeMicrophone.Cancel()
+	a.voice.Cancel()
+	a.voiceStream.Reset()
 	a.sessionLockListening.Store(false)
 	a.mu.Lock()
 	stop := a.stopSessionMonitor
@@ -121,6 +131,9 @@ func (a *App) revokeWorkspaceGrants() {
 	// a reload that fails or discovers an externally replaced catalog.
 	a.ResetAgentConnections()
 	a.noteExportGeneration.Add(1)
+	a.nativeMicrophone.Cancel()
+	a.voice.Cancel()
+	a.voiceStream.Reset()
 	// A pending connection carries a verified server credential. Expire it
 	// together with the vault session, including verifications still in flight.
 	a.serverTickets.Reset()

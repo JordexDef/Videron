@@ -56,6 +56,18 @@ test('export allocates portable and independent paths for folders and conflictin
   assert.equal(parseImportedNotes({files:bundle.files})[4].title, notes[4].title);
 });
 
+test('Markdown round-trip keeps literal punctuation and brackets in link labels and image captions', () => {
+  const text = 'Cost < $10 at 5% off';
+  const href = 'https://example.com/offer';
+  const body = [{type:'paragraph', runs:[{text,bold:true}]},{type:'paragraph', runs:[{text:'Price [USD]',italic:true,href}]},
+    {type:'image',src:png,alt:'Receipt [June]'}];
+  const bundle = buildMarkdownExport({areas:[], notes:[note('a','Offer',{body})]});
+  const [restored] = parseImportedNotes({files:bundle.files.filter(file=>file.text),images:bundle.files.filter(file=>file.src)});
+  assert.deepEqual(restored.body[0],body[0]);
+  assert.deepEqual(restored.body[1].runs,body[1].runs);
+  assert.deepEqual(restored.body[2],body[2]);
+});
+
 test('individually sealed records and credential secrets stay out of the manifest', () => {
   const publicNote = note('public', 'Public', {links:['locked', 'missing'], body:[
     {type:'credentials', entries:[{resource:'private-service', login:'private-login', password:'private-pass'}]},

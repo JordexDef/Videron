@@ -65,7 +65,7 @@ jobs:
       - name: Install desktop build and test dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config dbus-daemon xauth xdotool xvfb
+          sudo apt-get install -y --no-install-recommends cmake libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config dbus-daemon xauth xdotool xvfb
       - name: Test and build the desktop app and sync server
         run: |
           go test -tags webkit2_41 ./...
@@ -79,15 +79,17 @@ jobs:
           server="$out/Videron-Sync-$VERSION-linux-$ARCH.tar.gz"
           install -m755 deploy/linux/install.sh "$RUNNER_TEMP/server/"
           install -m644 docs/server-setup{,.ru}.md "$RUNNER_TEMP/server/"
-          tar -czf "$desktop" -C "$out" Videron
+          tar -czf "$desktop" -C "$out" Videron videron-voice
           tar -czf "$server" -C "$RUNNER_TEMP/server" videron-sync install.sh server-setup.md server-setup.ru.md
           mkdir "$RUNNER_TEMP/verify"
           cd "$RUNNER_TEMP/verify"
           tar -xzf "$desktop"
           tar -xzf "$server"
           cmp Videron "$out/Videron"
+          cmp videron-voice/whisper-cli "$out/videron-voice/whisper-cli"
           cmp videron-sync "$RUNNER_TEMP/server/videron-sync"
           test -x Videron && test -x videron-sync
+          ./videron-voice/whisper-cli --help >/dev/null 2>&1
           ./install.sh --help
           ./videron-sync -help
       - name: Open the packaged app and save a note on an isolated display

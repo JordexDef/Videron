@@ -75,3 +75,13 @@ test('a deformed area and a slot grid display the measured portion of their real
   drawAreaMetric(ctx, {grid:{}, gridBounds:{left:0,top:0,right:20,bottom:10}}, {ratio:.25}, view);
   assert.deepEqual(paths, [[10,0],[20,0],[20,5]]);
 });
+
+test('a progress arc stays on the displayed folder outline while a note is dragged outside', () => {
+  const arcs = [];
+  const ctx = {save(){}, restore(){}, beginPath(){}, stroke(){}, arc(...args){arcs.push(args);}};
+  const area = {hull:{x:90,y:80,r:60}};
+  const view = {ox:10,oy:20,zoom:2,dropHulls:new Map([[area,{x:5,y:6,r:12}]])};
+  drawAreaMetric(ctx, area, {ratio:.5}, view);
+  drawAreaMetric(ctx, area, {ratio:.5}, {...view,dropHulls:null});
+  assert.deepEqual(arcs.map(arc=>arc.slice(0,3)), [[20,32,24],[190,180,120]]);
+});

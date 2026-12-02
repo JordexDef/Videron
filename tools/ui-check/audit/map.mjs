@@ -280,7 +280,90 @@ export const cases = {
     assert.equal(await p.locator('#actual-size').innerText(), zoom);
     assert.equal(await focused(p), 'Leaf');
   },
-  async 'map.tree-virtual'({ page: p, seed }) {
+  async 'map.arrange-import'({ page: p, primary, seed }) {
+    const bookmarks = [
+      note('Index', -3, 0, { areaId: 'import', pinned: false, links: ['Bookmark'] }),
+      note('Bookmark', 0, 1, { areaId: 'design', pinned: false }),
+      note('Nested', 2, -1, { areaId: 'sketches', pinned: false, links: ['Outside'] }),
+      note('Reading', 1, 2, { areaId: 'reading', pinned: false })
+    ];
+    const fixed = [
+      note('Pinned', 780, 340, { areaId: 'import' }),
+      note('Outside', 1100, 200, { pinned: false })
+    ];
+    const notes = [...bookmarks, ...fixed];
+    const areas = [
+      area('import', { name: 'Импорт · Crate', color: '#a7b9cf' }),
+      area('design', { parentId: 'import' }),
+      area('sketches', { parentId: 'design' }),
+      area('reading', { parentId: 'import' })
+    ];
+    await setup(seed, notes, areas);
+    const positions = records => records.map(({ id, x, y }) => [id, x, y]);
+    const oldPositions = positions(notes);
+    const folderTree = records => records.map(item => [item.id, item.parentId ?? null, item.name]);
+    const contents = records => records.map(item => [item.id, item.areaId ?? null, item.pinned, item.body, item.links]);
+    await folder(p, 'import').click({ button: 'right' });
+    await menu(p, 'Arrange on map');
+    await saved(p, space => {
+      assert.deepEqual(contents(space.notes), contents(notes));
+      assert.deepEqual(folderTree(space.areas), folderTree(areas));
+      const points = positions(space.notes);
+      assert.deepEqual(points.slice(bookmarks.length), positions(fixed));
+      for (const [index, [, x, y]] of points.slice(0, bookmarks.length).entries()) {
+        for (const [, otherX, otherY] of points.slice(index + 1, bookmarks.length)) {
+          assert.ok(Math.hypot(x - otherX, y - otherY) > 40, 'Imported bubbles still overlap');
+        }
+      }
+    });
+    await press(p, primary + '+z');
+    await saved(p, space => assert.deepEqual(positions(space.notes), oldPositions));
+    await p.reload();
+    await folder(p, 'import').waitFor();
+    await saved(p, space => {
+      assert.deepEqual(positions(space.notes), oldPositions);
+      assert.deepEqual(contents(space.notes), contents(notes));
+      assert.deepEqual(folderTree(space.areas), folderTree(areas));
+    });
+  },
+  async 'map.tree-multiselect'({page:p,primary,seed}) {
+    const notes=[note('A',0,0,{areaId:'Source'}),note('B',90,0,{areaId:'Source'}),note('C',180,0,{areaId:'Source'}),
+      note('Keep',320,0,{areaId:'Destination'}),note('Loose',420,30)];
+    await setup(seed,notes,[area('Source'),area('Destination')]);
+    const selected=()=>p.locator('#areas [role=treeitem][aria-selected=true]').allTextContents();
+    await folder(p,'Source').click({modifiers:[primary]});
+    await tree(p,'B').click({modifiers:['Shift']});
+    assert.deepEqual(await selected(),['Source','A','B']);
+    assert.equal(await p.locator('.vd-editor').count(),0);
+    await press(p,'Shift+ArrowUp');
+    assert.deepEqual(await selected(),['Source','A']);
+    await press(p,'Shift+ArrowDown');
+    assert.deepEqual(await selected(),['Source','A','B']);
+    await folder(p,'Source').click({modifiers:[primary]});
+    assert.deepEqual(await selected(),['A','B']);
+    await tree(p,'A').dragTo(folder(p,'Destination'));
+    await saved(p,s=>assert.deepEqual(s.notes.filter(n=>n.areaId==='Destination').map(n=>n.id),['A','B','Keep']));
+    await press(p,primary+'+z');
+    await saved(p,s=>assert.deepEqual(s.notes.filter(n=>n.areaId==='Source').map(n=>n.id),['A','B','C']));
+    await tree(p,'A').focus();await press(p,'Escape');await press(p,'Delete');
+    assert.deepEqual(await selected(),[]);
+    assert.equal(await p.getByRole('dialog').count(),0);
+    await folder(p,'Source').click({modifiers:[primary]});
+    await tree(p,'Loose').click({modifiers:[primary]});
+    assert.deepEqual(await selected(),['Source','Loose']);
+    await press(p,'Delete');await confirm(p,'Delete');
+    await saved(p,s=>{
+      assert.ok(!s.areas.some(a=>a.id==='Source'));
+      assert.deepEqual(sorted(s),['A','B','C','Keep']);
+      assert.ok(s.notes.filter(n=>['A','B','C'].includes(n.id)).every(n=>!n.areaId));
+    });
+    await press(p,primary+'+z');
+    await saved(p,s=>{
+      assert.deepEqual(s.notes.filter(n=>n.areaId==='Source').map(n=>n.id),['A','B','C']);
+      assert.ok(s.notes.some(n=>n.id==='Loose'));
+    });
+  },
+  async 'map.tree-virtual'({ page: p, primary, seed }) {
     const ids = Array.from({ length: 140 }, (_, i) => 'Note ' + String(i).padStart(3, '0'));
     await setup(
       seed,
@@ -294,6 +377,14 @@ export const cases = {
     assert.equal(await p.locator('.ve-title').inputValue(), ids.at(-1));
     await back(p);
     assert.equal(await focused(p), ids.at(-1));
+    await press(p,'Home');
+    await press(p,'Shift+End');
+    assert.equal(await focused(p),ids.at(-1));
+    assert.ok(await p.locator('#areas [aria-selected=true]').count()<ids.length);
+    await press(p,'Delete');await confirm(p,'Delete');
+    await saved(p,s=>assert.equal(s.notes.length,0));
+    await press(p,primary+'+z');
+    await saved(p,s=>assert.deepEqual(s.notes.map(n=>n.id),ids));
   },
   async 'map.empty-grid'({ page: p, primary, seed }) {
     await setup(seed, [note('Keep')]);
@@ -325,10 +416,20 @@ export const cases = {
       assert.deepEqual([a.name, a.grid.cols, a.grid.rows], ['', 2, 2]);
     });
   },
+  async 'map.unnamed-grid-navigation'({ page:p, seed }) {
+    await setup(seed,[],[area('Top'),{...grid(),name:'',parentId:'Top'},area('Leaf',{parentId:'Grid',anchor:{x:100,y:40}})]);
+    await folder(p,'Top').click();
+    await button(p.locator('#list-stage'),'Grid').click();
+    assert.equal(await p.locator('.area-breadcrumbs strong').innerText(),'Grid');
+    await button(p.locator('#list-stage'),'Leaf').click();
+    await button(p.locator('.area-breadcrumbs'),'Grid').click();
+    assert.equal(await p.locator('.area-breadcrumbs strong').innerText(),'Grid');
+  },
   async 'map.nested-promotion'({ page: p, primary, seed }) {
     await setup(
       seed,
-      [note('Leaf', 0, 0, { areaId: 'Middle', links: ['Peer'] }), note('Peer', 200)],
+      [note('Leaf', 0, 0, { areaId: 'Middle', links: ['Peer'] }), note('Peer', 200),
+        note('Nested note', 100, 60, {areaId:'Inner'})],
       [area('Top'), area('Middle', { parentId: 'Top' }), area('Inner', { parentId: 'Middle' })]
     );
     await folder(p, 'Middle').focus();
@@ -694,6 +795,34 @@ export const cases = {
     await eventually(()=>peer.record('draft'),n=>assert.deepEqual([n.x,n.y],[-45,110]));
     await press(p,primary+'+z');
     await eventually(()=>peer.record('draft'),n=>assert.deepEqual([n.x,n.y],[-70,110]));
+  },
+  async 'map.empty-area-lifecycle'({page:p,primary,seed}) {
+    const areas=[area('Legacy'),area('OldLeaf',{parentId:'Legacy'}),area('Parent'),area('Leaf',{parentId:'Parent'}),
+      area('Waiting',{anchor:{x:-230,y:80}}),area('Waiting2',{anchor:{x:-85,y:80}}),
+      grid({x:210,y:120})];
+    await setup(seed,[note('Only',90,-70,{areaId:'Leaf'})],areas);
+    assert.equal(await folder(p,'Legacy').count(),0);
+    await folder(p,'Waiting').waitFor();
+    await tree(p,'Only').click({button:'right'});
+    await menu(p,'Move out of area');
+    await folder(p,'Parent').waitFor({state:'detached'});
+    assert.equal(await folder(p,'Leaf').count(),0);
+    await onMap(p).focus();await press(p,primary+'+z');
+    await folder(p,'Leaf').waitFor();
+    await saved(p,s=>assert.equal(s.notes[0].areaId,'Leaf'));
+    // Enclose both unused, deliberately created drop targets without touching a note.
+    await drag(p,-281,27,250,110);
+    await press(p,'Delete');
+    await saved(p,s=>{
+      assert.ok(!s.areas.some(a=>a.id==='Waiting'||a.id==='Waiting2'));
+      assert.equal(s.notes[0].areaId,'Leaf');
+    });
+    await press(p,primary+'+z');await folder(p,'Waiting2').waitFor();
+    // A click inside an empty contour selects it without opening the folder.
+    await clickAt(p,-230,80);await press(p,'Delete');
+    await folder(p,'Waiting').waitFor({state:'detached'});
+    await folder(p,'Waiting2').waitFor();await folder(p,'Grid').waitFor();
+    await press(p,primary+'+z');await folder(p,'Waiting').waitFor();
   },
   async 'map.camera-return'({ page: p, primary, seed }) {
     await setup(seed, [note('Keep', 200)]);

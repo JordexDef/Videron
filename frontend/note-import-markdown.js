@@ -130,25 +130,35 @@ function splitFrontMatter(lines) {
 
 // Only file references, basic formatting and normal web URLs become native
 // note content. Anything else remains literal source text.
-const inlinePattern = /\\(?<escape>[\\`*_{}\[\]()#+.!|>~-])|(?<code>(?<!`)`+[^`\n]+`+)|(?<wikiImage>!)?\[\[(?<wiki>[^[\]\n]{1,2048})\]\]|(?<image>!)?\[(?<label>[^[\]\n]{0,1024})\]\((?<target><[^>\n]{1,2048}>[^\n()]*|[^()\n]*(?:\([^()\n]*\)[^()\n]*){0,4})\)/gu;
+const inlinePattern = /\\(?<escape>[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])|(?<code>(?<!`)`+[^`\n]+`+)|(?<wikiImage>!)?\[\[(?<wiki>[^[\]\n]{1,2048})\]\]|(?<image>!)?\[(?<label>(?:\\[^\n]|[^\\[\]\n]){0,1024})\]\((?<target><[^>\n]{1,2048}>[^\n()]*|[^()\n]*(?:\([^()\n]*\)[^()\n]*){0,4})\)/gu;
 const emphasis = /\*\*\*([^*\n]+)\*\*\*|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*|(?<![\p{L}\p{N}])_([^_\n]+)_(?![\p{L}\p{N}])/gu;
 
-function readEmphasis(text, runs) {
+const escapedPunctuation = /\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/g;
+
+function readEmphasis(text, runs, href) {
+  // Mask the escaped pairs at their original offsets so a literal * or _
+  // inside a formatted run cannot end it. Keep the original text for display.
+  const masked = text.replace(escapedPunctuation, '::');
+  const append = (value, marks = {}) => {
+    const plain = value.replace(escapedPunctuation, (raw, ch) => ch === '#' && !href ? raw : ch);
+    runs.push(href ? {text:plain, ...marks, href} : {text:plain, ...marks});
+  };
   let start = 0;
-  for (const m of text.matchAll(emphasis)) {
-    if (start < m.index) runs.push({text:text.slice(start, m.index)});
+  for (const m of masked.matchAll(emphasis)) {
+    if (start < m.index) append(text.slice(start, m.index));
     const [, both, strong, strongUnder, italic, italicUnder] = m;
     const value = both ?? strong ?? strongUnder ?? italic ?? italicUnder;
-    if (!value.trim() || value.trim() !== value) runs.push({text:m[0]});
+    const end = m.index + m[0].length;
+    if (!value.trim() || value.trim() !== value) append(text.slice(m.index,end));
     else {
-      const run = {text:value};
-      if (both || strong || strongUnder) run.bold = true;
-      if (both || italic || italicUnder) run.italic = true;
-      runs.push(run);
+      const width = (m[0].length - value.length) / 2, marks = {};
+      if (both || strong || strongUnder) marks.bold = true;
+      if (both || italic || italicUnder) marks.italic = true;
+      append(text.slice(m.index + width, end - width), marks);
     }
     start = m.index + m[0].length;
   }
-  if (start < text.length) runs.push({text:text.slice(start)});
+  if (start < text.length) append(text.slice(start));
 }
 
 function markdownAddress(target) {
@@ -170,11 +180,14 @@ function addTextBlocks(body, text, style, scope) {
     runs = [];
   };
   for (const m of text.matchAll(inlinePattern)) {
+    if (m.groups.escape) continue;
     if (start < m.index) readEmphasis(text.slice(start, m.index), runs);
     start = m.index + m[0].length;
-    const {escape, code, wiki, wikiImage, label, image, target} = m.groups;
-    if (escape || code) { runs.push({text:escape === '#' ? m[0] : escape || code}); continue; }
-    const [destination, display] = wiki === undefined ? [markdownAddress(target), label] : wiki.split('|', 2);
+    const {code, wiki, wikiImage, label, image, target} = m.groups;
+    if (code) { runs.push({text:code}); continue; }
+    const [destination, display] = wiki === undefined
+      ? [markdownAddress(target), label.replace(escapedPunctuation, '$1')]
+      : wiki.split('|', 2);
     const href = !wikiImage && !image && externalURL(destination);
     const note = !href && !image && resolveReference(destination, scope.path, scope.notes, wiki !== undefined, true);
     if (wikiImage || image) {
@@ -189,7 +202,9 @@ function addTextBlocks(body, text, style, scope) {
       if (!note) scope.omittedImages++;
     }
     if (note && note.path !== scope.path) scope.links.add(note.path);
-    if (href) runs.push({text:display || destination, href});
+    if (href && label) readEmphasis(label, runs, href);
+    else if (href) runs.push({text:display || destination, href});
+    else if (note && !image && label) readEmphasis(label, runs);
     else if (note && !wikiImage) runs.push({text:display || destination});
     else runs.push({text:m[0]});
   }

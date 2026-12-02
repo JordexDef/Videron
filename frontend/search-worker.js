@@ -83,13 +83,16 @@ export function findNotes(notes, options, preview = searchPreview) {
   return {matches}
 }
 export function installSearchWorker(find, preview) {
-  let notes = []
+  let notes = new Map()
   self.onmessage = ({data}) => {
-    if (data.notes) notes = data.notes
+    if (data.notes) notes = new Map(data.notes.map(note=>[note.id,note]))
+    for (const id of data.remove || []) notes.delete(id)
+    for (const note of data.upsert || []) notes.set(note.id,note)
+    if (data.order) notes = new Map(data.order.map(id=>[id,notes.get(id)]))
     if (!data.options) return
     let response
     try {
-      response = find(notes,data.options,preview)
+      response = find(notes.values(),data.options,preview)
     } catch (error) {
       // Some engines compile on the first match, after new RegExp succeeded.
       // A rejected pattern should leave the loaded workspace available for retry.

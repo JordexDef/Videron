@@ -97,7 +97,10 @@
     <main>
       <header class="topbar">
         <div class="crumbs"><button id="sidebar-toggle" class="icon-button" aria-controls="sidebar" aria-expanded="true"><i data-i="panelClose"></i></button><span class="crumb-divider"></span><span id="crumb-space"></span><i data-i="chevron"></i><strong id="crumb-page"></strong></div>
-        <button id="search" class="search-button" aria-keyshortcuts="Control+K Control+Shift+F" title="Поиск по заметкам (Ctrl+K / Ctrl+Shift+F)" data-en-title="Search notes (Ctrl+K / Ctrl+Shift+F)"><i data-i="search"></i><span data-en="Search notes">Поиск по заметкам</span><kbd>Ctrl K</kbd></button>
+        <div class="workspace-search">
+          <button id="search" class="search-button" aria-keyshortcuts="Control+K Control+Shift+F" title="Поиск по заметкам (Ctrl+K / Ctrl+Shift+F)" data-en-title="Search notes (Ctrl+K / Ctrl+Shift+F)"><i data-i="search"></i><span id="search-label" data-en="Search notes">Поиск по заметкам</span><span id="map-search-query" hidden></span><span id="map-search-count" role="status" hidden></span><kbd>Ctrl K</kbd></button>
+          <button id="clear-map-search" class="icon-button" type="button" aria-keyshortcuts="Escape" title="Снять подсветку (Esc)" data-en-title="Clear highlights (Esc)" aria-label="Снять подсветку" data-en-aria="Clear highlights" hidden><i data-i="x"></i></button>
+        </div>
       </header>
       <section id="space-welcome" aria-labelledby="welcome-title" hidden>
         <i data-i="layers"></i>

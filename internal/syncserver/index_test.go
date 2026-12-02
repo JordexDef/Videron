@@ -9,9 +9,152 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
+
+func TestColdProjectDiscoveryReadsOnlyBootstrap(t *testing.T) {
+	root := testRoot(t)
+	lineage := strings.Repeat("a", 64)
+	id := strings.Repeat("b", 64)
+	firstName := "objects-" + strings.Repeat("0", 64) + ".json"
+	record := ".videron-sync/" + lineage + "/objects/" + id + ".json"
+	name := "objects-" + id + ".json"
+	const content = "archived note"
+	if err := root.Mkdir("space", 0700); err != nil {
+		t.Fatal(err)
+	}
+	for file, value := range map[string]string{"main-" + lineage: "bootstrap", firstName: "first", name: content} {
+		if err := root.WriteFile("space/"+file, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := openTestStore(t, root)
+	index := func(query url.Values) []byte {
+		t.Helper()
+		raw, err := s.index(query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	var summary struct{ Lineage, Main, IndexCursor string }
+	if err := json.Unmarshal(index(url.Values{"view": {"summary"}}), &summary); err != nil ||
+		summary.Lineage != lineage || summary.Main != fmt.Sprintf("%x", sha256.Sum256([]byte("bootstrap"))) {
+		t.Fatal("discovery lost bootstrap identity", summary, err)
+	}
+	if s.files[record] != "" {
+		t.Fatal("discovery hashed the history before anyone asked for its records")
+	}
+	// A temporarily unavailable record must never appear with a fabricated
+	// digest. Retry on the same open project when storage is available again.
+	if err := s.root.Rename(name, "temporarily-offline"); err != nil {
+		t.Fatal(err)
+	}
+	var page struct {
+		Files     map[string]string
+		PageTotal int
+	}
+	if err := json.Unmarshal(index(url.Values{"limit": {"1"}}), &page); err != nil || page.PageTotal != 2 ||
+		len(page.Files) != 1 || page.Files[".videron-sync/"+lineage+"/objects/"+strings.TrimPrefix(firstName, "objects-")] != fmt.Sprintf("%x", sha256.Sum256([]byte("first"))) {
+		t.Fatal("first page unnecessarily depended on a later record", page, err)
+	}
+	if _, err := s.index(nil); !os.IsNotExist(err) {
+		t.Fatal("missing archive record reported as available", err)
+	}
+	if err := s.root.Rename("temporarily-offline", name); err != nil {
+		t.Fatal(err)
+	}
+	var full struct {
+		Files       map[string]string
+		IndexCursor string
+	}
+	if err := json.Unmarshal(index(nil), &full); err != nil || full.IndexCursor != summary.IndexCursor ||
+		full.Files[record] != fmt.Sprintf("%x", sha256.Sum256([]byte(content))) {
+		t.Fatal("cold index did not recover its original cursor and digest", full, err)
+	}
+	for _, method := range []string{http.MethodPut, http.MethodGet} {
+		cold := openTestStore(t, root)
+		req := httptest.NewRequest(method, "/v1/file?path="+url.QueryEscape(record), strings.NewReader("different"))
+		req.Header.Set("Authorization", "Bearer local")
+		if method == http.MethodPut {
+			req.Header.Set("If-None-Match", "*")
+		}
+		w := httptest.NewRecorder()
+		(&service{store: cold, token: "local"}).ServeHTTP(w, req)
+		if method == http.MethodPut && w.Code != http.StatusPreconditionFailed ||
+			method == http.MethodGet && (w.Code != http.StatusOK || w.Body.String() != content || w.Header().Get("ETag") != fmt.Sprintf("%q", full.Files[record])) {
+			t.Fatalf("cold %s: %d %s", method, w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestColdIndexKeepsItsCursorDuringPublication(t *testing.T) {
+	root := testRoot(t)
+	lineage := strings.Repeat("a", 64)
+	if err := root.Mkdir("space", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.WriteFile("space/main-"+lineage, []byte("bootstrap"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	const initial = 32
+	for i := range initial {
+		if err := root.WriteFile(fmt.Sprintf("space/objects-%064x.json", i), []byte("existing object"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := openTestStore(t, root)
+	h := service{store: s, token: "local"}
+	index := func() int {
+		raw, err := s.index(nil)
+		if err != nil {
+			t.Error(err)
+			return 0
+		}
+		var page struct {
+			IndexCursor string
+			Files       map[string]string
+		}
+		if err := json.Unmarshal(raw, &page); err != nil {
+			t.Error(err)
+			return 0
+		}
+		if want := s.indexEpoch + "." + strconv.Itoa(len(page.Files)); page.IndexCursor != want {
+			t.Errorf("index contained records outside its cursor: got %s, want %s", page.IndexCursor, want)
+		}
+		for path, digest := range page.Files {
+			if !hexID.MatchString(digest) {
+				t.Errorf("missing digest for %s", path)
+			}
+		}
+		return len(page.Files)
+	}
+	var clients sync.WaitGroup
+	for range 4 {
+		clients.Go(func() { index() })
+	}
+	for i := range 4 {
+		clients.Go(func() {
+			record := fmt.Sprintf(".videron-sync/%s/revisions/%064x.json", lineage, i)
+			r := httptest.NewRequest(http.MethodPut, "/v1/file?path="+url.QueryEscape(record), strings.NewReader("revision"))
+			r.Header.Set("If-None-Match", "*")
+			r.Header.Set("Authorization", "Bearer local")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != http.StatusNoContent {
+				t.Errorf("publish: %d %s", w.Code, w.Body.String())
+			}
+		})
+	}
+	clients.Wait()
+	if total := index(); total != initial+4 {
+		t.Fatalf("latest index cached an older snapshot: %d records", total)
+	}
+}
 
 func TestIndexDeltaHTTP(t *testing.T) {
 	s := openTestStore(t, testRoot(t))

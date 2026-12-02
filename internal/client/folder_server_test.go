@@ -575,8 +575,26 @@ func TestRejoinWorkingFolder(t *testing.T) {
 			if err := a.ConnectSpaceServer(original, server.Code); err != nil {
 				t.Fatal(err)
 			}
+			metadataPath := filepath.Join(copyDir, ".DS_Store")
+			if err := os.WriteFile(metadataPath, []byte("finder settings"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			interruptedStage, err := os.MkdirTemp(copyDir, workspacestore.DownloadStagePrefix)
+			if err != nil {
+				t.Fatal(err)
+			}
+			inProgress := filepath.Join(interruptedStage, ".videron-download-123.tmp")
+			if err := os.WriteFile(inProgress, []byte("partial download"), 0600); err != nil {
+				t.Fatal(err)
+			}
 			if err := b.JoinSpaceServer(server.Code, copyDir); err != nil {
 				t.Fatal(err)
+			}
+			if got := string(stored(t, metadataPath)); got != "finder settings" {
+				t.Fatal("download changed existing folder metadata", got)
+			}
+			if got := string(stored(t, inProgress)); got != "partial download" {
+				t.Fatal("download disturbed another staging directory", got)
 			}
 			if _, err := b.OpenFolderSpace(copyDir, tc.password); err != nil {
 				t.Fatal(err)

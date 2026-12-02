@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paintNoteBody } from '../frontend/map-note-paint.js';
+import { paintNoteBody, paintSearchMatches } from '../frontend/map-note-paint.js';
+import { geometryFor } from '../frontend/icons/node-art.js';
 import { darkMap, lightMap } from '../frontend/map-palette.js';
 import { Graph } from '../frontend/graph.js';
 
@@ -81,6 +82,46 @@ test('wide group drag keeps the grabbed caption and restores all selected captio
   graph.draw();
   assert.deepEqual(captions,['a','b']);
   assert.equal(strokes.filter(s=>s==='rgba(237,237,237,.66)').length,2);
+});
+
+test('search rings follow the visible shape and stay legible at grid overview zoom in both themes', () => {
+  const square={screenX:30,screenY:36,r:10,geometry:geometryFor('square'),seated:true};
+  const dot={screenX:20,screenY:36,r:10};
+  const nodes=new Map([['square',square],['dot',dot],['other',dot],
+    ['clipped',{...dot,screenX:270}],['locked',{...dot,protectedNote:true}]]);
+  const ids=new Set(['square','dot','clipped','locked','removed']);
+  for (const palette of [darkMap,lightMap]) {
+    const {ctx,strokes,bodies}=canvasProbe(), circles=[];
+    let polygons=0;
+    Object.assign(ctx,{save(){},restore(){},closePath(){polygons++},arc(x,y,r){circles.push([x,y,r])}});
+    paintSearchMatches(ctx,ids,nodes,{zoom:.035,width:100,height:100},palette);
+    assert.deepEqual(strokes,[palette.searchMatch,palette.searchMatch]);
+    assert.equal(polygons,1);
+    assert.deepEqual(circles,[[20,36,3]]);
+    assert.deepEqual(bodies,[]);
+  }
+});
+
+test('showing search matches adds an outline while preserving selection, camera, links and note colours', () => {
+  const {ctx,strokes,bodies}=canvasProbe();
+  Object.assign(ctx,{save(){},restore(){}});
+  const nodes=['a','b'].map((id,i)=>({id,x:i*65,y:0,r:9,heat:0,tint:'95,110,120'}));
+  const graph=Object.assign(Object.create(Graph.prototype),{
+    ctx,width:200,height:120,dpr:1,camera:{x:0,y:0,zoom:1},selectedIds:new Set(['a']),
+    view:{labels:false,links:true},nodes:new Map(nodes.map(n=>[n.id,n])),
+    edges:[{a:nodes[0],b:nodes[1],manual:true}],groups:[],callbacks:{},
+    repaint(){},measureGroups(){},drawLabels(){}
+  });
+  graph.draw();
+  const normalStrokes=strokes.splice(0),normalBodies=bodies.splice(0);
+  graph.setSearchMatches(['b']);graph.draw();
+  assert.deepEqual(strokes.splice(0),[...normalStrokes,darkMap.searchMatch]);
+  assert.deepEqual(bodies.splice(0),normalBodies);
+  graph.setSearchMatches(null);graph.draw();
+  assert.deepEqual(strokes,normalStrokes);
+  assert.deepEqual(bodies,normalBodies);
+  assert.deepEqual([...graph.selectedIds],['a']);
+  assert.deepEqual(graph.camera,{x:0,y:0,zoom:1});
 });
 
 test('free layout suppresses both manual and shared-tag lines while preserving the route overlay',()=>{

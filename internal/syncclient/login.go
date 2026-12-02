@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"time"
 
@@ -59,10 +58,8 @@ func postLogin(ctx context.Context, c *http.Client, address, route string, body 
 	if resp.TLS == nil || len(resp.TLS.PeerCertificates) == 0 {
 		return "", ErrCert
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 8193))
-	defer clear(data)
-	if err != nil || len(data) > 8192 || json.Unmarshal(data, result) != nil {
-		return "", ErrProtocol
+	if err = readResponseJSON(resp.Body, 8192, result); err != nil {
+		return "", err
 	}
 	hash := sha256.Sum256(resp.TLS.PeerCertificates[0].Raw)
 	return hex.EncodeToString(hash[:]), nil

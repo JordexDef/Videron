@@ -2,6 +2,7 @@ import { tr, getLanguage } from './i18n.js'
 import { mountAgentTaskList } from './agent-task-list.js'
 import { isLightTheme } from './theme.js'
 import { areaTreeRows, planAreaNotes } from './areas.js'
+import { visibleWorkspaceAreas } from './area-visibility.js'
 import { fullGridIds } from './area-grid.js'
 import { mountBoard, normalizeBoard, boardSummary, emptyBoard } from './board.js'
 import { openBoardFiles } from './board-files.js'
@@ -224,13 +225,8 @@ function noteDetails({root,note,notes,areas,current,update,openNote,openTag}) {
   const areaSelect=el('select','ve-input')
   const areaSpace={areas,notes:notes.some(n=>n.id===note.id)?notes:[...notes,note]}
   const gridOptions=[]
+  let previousArea
   areaSelect.setAttribute('aria-label',tr('Область заметки','Note area'))
-  areaSelect.add(option('',tr('Без области','No area')))
-  for(const {area,pathLabel} of areaTreeRows(areas)){
-    const choice=option(area.id,pathLabel)
-    areaSelect.add(choice)
-    if(area.grid)gridOptions.push({area,choice,pathLabel})
-  }
   areaSelect.onchange=()=>{
     const id=areaSelect.value||null, plan=planAreaNotes(areaSpace,[note.id],id)
     if(!plan.ok){sync();return}
@@ -264,6 +260,16 @@ function noteDetails({root,note,notes,areas,current,update,openNote,openTag}) {
   function sync(){
     if(!expanded)return
     const {areaId,pinned,links}=current()
+    if(!areaSelect.length || areaId!==previousArea){
+      areaSelect.replaceChildren(option('',tr('Без области','No area')))
+      gridOptions.length=0
+      for(const {area,pathLabel} of areaTreeRows(visibleWorkspaceAreas(areaSpace))){
+        const choice=option(area.id,pathLabel)
+        areaSelect.add(choice)
+        if(area.grid)gridOptions.push({area,choice,pathLabel})
+      }
+      previousArea=areaId
+    }
     areaSelect.value=areaId||''
     const full=gridOptions.length && fullGridIds(areaSpace,[note.id])
     for(const {area,choice,pathLabel} of gridOptions){
@@ -1883,12 +1889,17 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
   }
   focus()
   function revealSearchMatch(target){
-    if(target?.kind==='tableCell'){
+    if(target && Number.isInteger(target.index)){
       details.uncoverNote()
       const view=inlineRows.get(blockRefs[target.index])
       if(!view)return
       view.mount()
       activateInline(view)
+      if(target.kind!=='tableCell'){
+        view.row.scrollIntoView({block:'nearest'})
+        view.revealTextBlock?.(target.id,target.match ?? target)
+        return
+      }
       const cell=view.revealTableCell(target.id,target.address)
       if(cell){
         const bounds=scroll.getBoundingClientRect(), box=cell.getBoundingClientRect()

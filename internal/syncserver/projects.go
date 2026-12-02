@@ -86,6 +86,9 @@ func (c *projectCatalog) readNames() error {
 	if err != nil {
 		return err
 	}
+	if err := recoverProjectCreations(c.root, entries); err != nil {
+		return err
+	}
 	// A visible tombstone from an interrupted process must be durable before
 	// it can authorize the removal of project contents.
 	if err := syncDirectory(c.root, "."); err != nil {

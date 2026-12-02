@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { preferredFragment, readingCandidate, readingFragments } from '../frontend/map-reading.js';
+import { mountMapReading, preferredFragment, readingCandidate, readingFragments } from '../frontend/map-reading.js';
 
 const paragraph = text => ({type:'paragraph', runs:[{text}]});
 
@@ -72,4 +72,81 @@ test('reading activates when zooming toward a note, respects hysteresis, and han
   graph.view.reading = false;
   assert.equal(choose(null,'b',true),undefined);
   assert.equal(choose(null,null,false,'a'),'a');
+});
+
+test('quick-note excerpts require the pointer over the note and enough zoom', () => {
+  const node = {id:'quick', x:0, y:0, r:22, quickEntry:true};
+  const graph = {nodes:new Map([[node.id,node]]), camera:{x:0,y:0}, width:500,height:400, zoom:2.19, view:{}};
+  const center = {x:250,y:200};
+  const choose = (pointer, previous, hold, forced) => readingCandidate(graph,pointer,previous,hold,forced)?.id;
+  assert.equal(choose(center), undefined);
+  graph.hover = node.id;
+  assert.equal(choose(null), undefined);
+  assert.equal(choose({x:300,y:200},node.id), undefined);
+  assert.equal(choose(center), node.id);
+  graph.zoom = 1.7;
+  assert.equal(choose(center), undefined);
+  assert.equal(choose(center,node.id), node.id);
+  graph.zoom = 1.61;
+  assert.equal(choose(center,node.id,true), undefined);
+  assert.equal(choose(null,null,false,node.id), node.id);
+});
+
+test('a restored or switched map waits for a new reading gesture', t => {
+  function element() {
+    return {
+      children:[], listeners:new Map(), style:{},
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; },
+      addEventListener(type, listener) { this.listeners.set(type, listener); },
+      setAttribute() {}, removeAttribute() {}, matches:() => false, contains:() => false,
+    };
+  }
+  const savedDocument = globalThis.document, savedObserver = globalThis.ResizeObserver;
+  globalThis.document = {createElement:element};
+  globalThis.ResizeObserver = class { observe() {} };
+  t.after(() => {
+    if (savedDocument === undefined) delete globalThis.document;
+    else globalThis.document = savedDocument;
+    if (savedObserver === undefined) delete globalThis.ResizeObserver;
+    else globalThis.ResizeObserver = savedObserver;
+  });
+  const stage = element(), canvas = element();
+  const note = {title:'Quick note', body:[paragraph('A saved excerpt')]};
+  const graph = {
+    canvas, nodes:new Map([['quick', {id:'quick', x:0, y:0, r:22, quickEntry:true}]]),
+    camera:{x:0, y:0}, width:500, height:400, zoom:2.19, view:{reading:true},
+    local:({clientX, clientY}) => ({x:clientX, y:clientY}), repaint() {},
+  };
+  const reading = mountMapReading({stage, getNote:() => note});
+  const [card] = stage.children;
+  function move(movementX, hover) {
+    graph.hover = hover;
+    stage.listeners.get('pointermove')({type:'pointermove', target:canvas, movementX, clientX:hover ? 250 : 5, clientY:200});
+    reading.sync(graph);
+  }
+  reading.sync(graph);
+  assert.equal(card.hidden, true);
+  move(0, 'quick');
+  assert.equal(card.hidden, true);
+  move(50, null);
+  assert.equal(card.hidden, true);
+  move(50, 'quick');
+  assert.equal(card.hidden, false);
+
+  card.listeners.get('pointerenter')();
+  graph.hover = null;
+  reading.sync(graph);
+  assert.equal(card.hidden, false);
+  card.contains = () => true; // A clicked page button can still have focus.
+  card.listeners.get('pointerleave')();
+  reading.sync(graph);
+  assert.equal(card.hidden, true);
+
+  reading.hide();
+  graph.zoom = 2.34;
+  reading.sync(graph);
+  assert.equal(card.hidden, true);
+  reading.present(graph, 'quick');
+  assert.equal(card.hidden, false);
 });

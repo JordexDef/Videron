@@ -74,6 +74,12 @@ main{min-width:0;min-height:0;display:flex;flex-direction:column}
 .search-button .ico{width:14px;height:14px}
 kbd{font:10px var(--mono);border:1px solid var(--control-line,#434343);border-radius:3px;padding:1px 4px;color:var(--fg-muted,#a4a4a4)}
 .search-button kbd{margin-left:auto}
+.workspace-search{position:relative;min-width:0}
+.workspace-search:has(#clear-map-search:not([hidden])) .search-button{padding-right:35px}
+.workspace-search:has(#clear-map-search:not([hidden])) kbd{display:none}
+.workspace-search #map-search-query{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+#map-search-count{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+#clear-map-search{position:absolute;right:3px;top:3px;height:27px;width:27px}
 .page{position:relative;display:flex;flex:1;min-height:0;flex-direction:column}
 .surface-actions{position:absolute;inset:18px 22px auto;z-index:2;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
 .surface-actions>button,.create-control button{pointer-events:auto;box-shadow:0 2px 12px var(--shadow-subtle,#0003)}

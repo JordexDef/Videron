@@ -87,7 +87,19 @@ async function findOnPeer(page,word,expected='Notes found · 1'){
   await page.locator('#search').click();
   const query=page.getByPlaceholder('Title, text, or #tag');
   await query.fill(word);
-  await page.getByText(expected,{exact:true}).waitFor({timeout:40000});
+  try {
+    await page.waitForFunction(wanted=>document.querySelector('.vs-status[data-state="ready"]')?.textContent===wanted &&
+      !document.querySelector('.vs-results')?.inert,expected,{timeout:40000});
+  } catch (error) {
+    const observed=await page.evaluate(()=>({
+      project:document.querySelector('#space-name')?.textContent,
+      query:document.querySelector('.vs-shade input')?.value,
+      result:document.querySelector('.vs-status')?.textContent,
+      status:document.querySelector('#status')?.innerText,
+      review:document.querySelector('#sync-review:not([hidden])')?.textContent
+    }));
+    throw new Error('Peer search did not settle: '+JSON.stringify(observed),{cause:error});
+  }
   await query.press('Escape');
 }
 async function join({page,folder},address){

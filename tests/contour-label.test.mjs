@@ -13,6 +13,19 @@ test('area names follow the actual compressed rim and switch sides when a neighb
   assert.equal(at([{gridBounds:{left:-90,top:49,right:90,bottom:70}}]).y,16);
 });
 
+test('while aiming a drop, a folder name follows the original rim and avoids the original neighbouring rim', () => {
+  const area = {depth:0, hull:{x:400,y:80,r:45}};
+  const neighbour = {hull:{x:600,y:120,r:20}};
+  const frozen = {x:0,y:0,r:30}, occupied = {x:0,y:44,r:12};
+  const view = {ox:100,oy:100,zoom:1,dropHulls:new Map([[area,frozen],[neighbour,occupied]])};
+  const position = contourLabelPositions(area, [area,neighbour], view, 50).next().value;
+  assert.equal(position.x,100);
+  assert.equal(position.y,56);
+  const released = contourLabelPositions(area,[area,neighbour],{...view,dropHulls:null},50).next().value;
+  assert.equal(released.x,500);
+  assert.equal(released.y,239);
+});
+
 test('moving a note reuses its measured title and renaming it refreshes the displayed text', () => {
   const measured=[], painted=[];
   const ctx={measureText(text){measured.push(text);return {width:92}},strokeText(){},fillText(text){painted.push(text)}};

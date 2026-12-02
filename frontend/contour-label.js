@@ -1,7 +1,7 @@
 // Anchor the text to the actual silhouette. The preferred side can be occupied
 // by another folder after the two contours compress.
 export function* contourLabelPositions(area, neighbours, view, textWidth) {
-  const {ox,oy,zoom} = view, hull = area.hull;
+  const {ox,oy,zoom,dropHulls} = view, hull = dropHulls?.get(area) ?? area.hull;
   const vertical = area.depth % 2 ? -.25 : .25;
   for (const turn of [vertical,-vertical,vertical/2,vertical*1.5,-vertical/2,-vertical*1.5,0,.5]) {
     const angle = turn * Math.PI * 2, dx = Math.cos(angle), dy = Math.sin(angle);
@@ -17,7 +17,7 @@ export function* contourLabelPositions(area, neighbours, view, textWidth) {
       if (other === area) return false;
       const box = other.gridBounds;
       if (box) return left < box.right && right > box.left && top < box.bottom && bottom > box.top;
-      const h = other.hull;
+      const h = dropHulls?.get(other) ?? other.hull;
       // Its enclosing circle is a cheap conservative test for this small label.
       const sx = Math.max(left-h.x, 0, h.x-right), sy = Math.max(top-h.y, 0, h.y-bottom);
       return sx*sx + sy*sy <= h.r*h.r;

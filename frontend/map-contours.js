@@ -6,10 +6,12 @@ export const contourGap = 8;
 // A folder owns discs (notes and child contours). Its natural outline is a circle.
 // Contact with another folder can use the free margin, but cannot cut into its contents.
 export function measureContour(group) {
-  const parts = [...group.nodes.map(n => ({x:n.x, y:n.y, r:n.r, weight:1})),
-    ...group.children.map(({hull,count,gridBounds}) => ({
-      x:hull.x, y:hull.y, r:hull.r, weight:Math.max(1,count), box:gridBounds
-    }))];
+  const parts = group.nodes.map(n => ({x:n.x, y:n.y, r:n.r, weight:1}));
+  for (const {hull,count,gridBounds,containerOnly} of group.children) {
+    if (containerOnly) {
+      for (const part of hull.parts) parts.push(part);
+    } else parts.push({x:hull.x, y:hull.y, r:hull.r, weight:Math.max(1,count), box:gridBounds});
+  }
   if (!parts.length) return {...group.emptyAnchor, r:42, parts:[]};
   let x = 0, y = 0, weight = 0;
   for (const part of parts) {
@@ -130,7 +132,8 @@ function boundary(group) {
 export function shapeSiblingContours(groups) {
   const families = new Map();
   for (const group of groups) {
-    const key = group.parentId || null;
+    if (group.containerOnly) continue;
+    const {contourParentId:key = group.parentId ?? null} = group;
     if (!families.has(key)) families.set(key,[]);
     const {hull} = group;
     if (hull.cuts) { delete hull.cuts; delete hull.points; }
@@ -152,7 +155,7 @@ export function shapeSiblingContours(groups) {
       }
     }
   }
-  for (const group of groups) if (!group.grid) boundary(group);
+  for (const group of groups) if (!group.grid && !group.containerOnly) boundary(group);
 }
 
 export function insideContour(hull,p) {
@@ -164,6 +167,18 @@ export function insideContour(hull,p) {
   const i = Math.min(points.length-1, Math.floor((angle<0?angle+TAU:angle)*points.length/TAU));
   const a = points[i], b = points[(i+1)%points.length];
   return (b.x-a.x)*(p.y-a.y) >= (b.y-a.y)*(p.x-a.x) - 1e-6;
+}
+
+// Measure against the same sampled edge that is drawn for a compressed folder.
+export function hitsContourEdge(hull,p,tolerance) {
+  const dx=p.x-hull.x,dy=p.y-hull.y,d=Math.hypot(dx,dy);
+  if (d>hull.r+tolerance) return false;
+  if (!hull.points) return Math.abs(d-hull.r)<=tolerance;
+  const angle=Math.atan2(dy,dx),points=hull.points;
+  const i=Math.min(points.length-1,Math.floor((angle<0?angle+TAU:angle)*points.length/TAU));
+  const a=points[i],b=points[(i+1)%points.length],ex=b.x-a.x,ey=b.y-a.y;
+  const t=Math.max(0,Math.min(1,((p.x-a.x)*ex+(p.y-a.y)*ey)/(ex*ex+ey*ey || 1)));
+  return Math.hypot(p.x-a.x-t*ex,p.y-a.y-t*ey)<=tolerance;
 }
 
 export function traceContour(c,hull,ox,oy,z) {

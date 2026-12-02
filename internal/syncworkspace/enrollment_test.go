@@ -137,7 +137,7 @@ func TestEncryptedSyncUploadBodies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Connect(f.dir, verified, f.access, f.access, f.read); err != nil {
+	if err := Connect(f.dir, verified, f.access); err != nil {
 		t.Fatal(err)
 	}
 	p, err := LoadProfile(f.dir)
@@ -208,7 +208,7 @@ func TestEncryptedSyncUploadBodies(t *testing.T) {
 	if fresh == cache || fresh.Cursor() != "" {
 		t.Fatal("reopened folder retained the old connection index")
 	}
-	if _, err := Sync(f.dir, f.access, f.read); err != nil {
+	if _, err := Sync(f.dir, f.access); err != nil {
 		t.Fatal("could not sync the reopened copy", err)
 	}
 	if f.connection.index != fresh || fresh.Cursor() == "" {

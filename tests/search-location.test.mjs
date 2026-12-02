@@ -44,10 +44,14 @@ test('canvas search locates a caption or plain label after other board content',
 test('canvas search maps a match in formatted text and code to the right text area', () => {
   const body = [paragraph('📁 ', 'пример'), {type:'code', text:'{"name": "example"}'}]
   const text = '📁 пример\n{"name": "example"}'
-  const elements = [{type:'ellipse'}, {type:'rect',label:'В начало'}, {type:'text',id:'box',body,text}]
+  const elements = [{type:'ellipse'}, {type:'rect',id:'heading',label:'В начало'}, {type:'text',id:'box',body,text}]
   const n = note('В начало\n' + text, [], {type:'canvas',board:{elements}})
   assert.deepEqual(hit(n,'пример'), {kind:'canvasText',id:'box',match:{kind:'body',ranges:[{index:0,start:3,end:9}]}})
   assert.deepEqual(hit(n,'example'), {kind:'canvasText',id:'box',match:{kind:'body',ranges:[{index:1,start:10,end:17}]}})
+  const drawing={type:'drawing',board:{elements}}
+  const inline=note('Intro\n'+n.plain,[paragraph('Intro'),drawing])
+  assert.deepEqual(hit(inline,'начало'),{kind:'canvasLabel',id:'heading',index:1,start:2,end:8})
+  assert.deepEqual(hit(inline,'example'),{...hit(n,'example'),index:1})
 })
 
 test('an excerpt near the bottom of a code block maps to the original offsets after rich text and nested tables', () => {
@@ -73,6 +77,15 @@ test('global regex positions map across formatting runs and block separators', (
   ]})
   assert.deepEqual(hit(n, '(?=red)', {regex:true}), {kind:'body', ranges:[{index:0,start:8,end:8}]})
   assert.deepEqual(hit(n, '\n'), {kind:'body', ranges:[{index:0,start:11,end:11}]})
+})
+
+test('opening a global result in CRLF code lands on the textarea characters', () => {
+  const code='a\r\nb\r\n🚀 target', n=note(code,[{type:'code',text:code}])
+  const ranges=(query,flags)=>hit(n,query,flags).ranges
+  assert.deepEqual(ranges('target'),[{index:0,start:7,end:13}])
+  for(const query of ['\\r','\\n','\\r\\n'])
+    assert.deepEqual(ranges(query,{regex:true}),[{index:0,start:1,end:2}])
+  assert.deepEqual(ranges('(?=\\n)',{regex:true}),[{index:0,start:1,end:1}])
 })
 
 test('a visual divider preserves search offsets in ordinary notes and canvas text', () => {

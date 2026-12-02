@@ -52,6 +52,7 @@ func main() {
 		},
 	}
 	desktop.RememberWindow(config)
+	desktop.EnableMicrophone()
 	if err := wails.Run(config); err != nil {
 		log.Fatal(err)
 	}

@@ -484,10 +484,11 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
     if (finished) return Promise.resolve(true)
     if (closePending) return closePending
     closePending = (async () => {
-      running?.abort(); commitTitle(); releaseTable(); flush()
+      running?.abort(); commitTitle(); grid?.cancelOperation(); flush()
       const remember = historySession && (() =>
         historySession.save(captureDataHistory(tableState ?? view.state,source)))
-      if (!await finishNoteSession(root,beforeClose,remember)) {showText(); return false}
+      if (!await finishNoteSession(root,beforeClose,remember)) return false
+      releaseTable()
       finished = true; clearTimeout(flashTimer)
       window.removeEventListener('videron:themechange',applyTheme)
       titleReveal.clear(); tagNav.destroy(); view?.destroy(); tableState = null; root.remove()

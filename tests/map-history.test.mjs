@@ -2,11 +2,100 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { moveAreaGrid, placeAreaNotes, releaseGridNotes } from '../frontend/areas.js';
 import { deleteNote } from '../frontend/note-deletion.js';
-import { deleteAreaWithHistory, deleteMapInk, editMapInk, lastMapAction, rememberMapAction, resizeGridWithHistory, undoMapAction } from '../frontend/map-history.js';
+import { applyImportLayout, deleteAreaWithHistory, deleteMapInk, editMapInk, lastMapAction, rememberMapAction, resizeGridWithHistory, trackMapLayoutMotion, undoMapAction } from '../frontend/map-history.js';
 import { commitPreparedMerge } from '../frontend/workspace-reconcile.js';
 import { WorkspaceRecords } from '../frontend/workspace-records.js';
 
 const note = (id, areaId, x) => ({id,areaId,x,y:24,title:id,links:[]});
+
+function importLayoutFixture() {
+  const data = {name:'Shared', areas:[{id:'root'},{id:'folder',parentId:'root'}],
+    notes:[note('a','root',12),note('b','folder',40),note('outside',null,48)]};
+  const before = data.notes.slice(0,2).map(({id,x,y}) => ({id,x,y}));
+  const after = before.map(p => ({...p,x:p.x+60,y:p.y+80}));
+  return {data, plan:{before,after}};
+}
+
+for (const physics of [false,true]) {
+  test(`undoing a whole import layout restores exact coordinates with physics ${physics ? 'on' : 'off'}`,async()=>{
+    const {data,plan} = importLayoutFixture();
+    const prior = structuredClone(data), arranged = applyImportLayout(data,plan);
+    assert.equal(arranged.kind,'import-layout');
+    assert.deepEqual(data.notes.slice(0,2).map(({id,x,y}) => ({id,x,y})),plan.after);
+    if (physics) for (let i=0; i<3; i++) for (const n of data.notes) {
+      const next = {x:n.x+0.25,y:n.y-1};
+      trackMapLayoutMotion(data,n,next);
+      Object.assign(n,next);
+    }
+    const session={folder:'shared',data,link:{},records:new WorkspaceRecords(data)};
+    const upsert=[{...data.notes[0],title:'Edited on B',links:['outside']}];
+    await commitPreparedMerge({CommitFolderMergeChoices:async()=>({head:'other',lists:{notes:{upsert}}})},session,{token:'pair'});
+    prior.notes[0] = {...prior.notes[0],title:'Edited on B',links:['outside']};
+    prior.notes[2] = structuredClone(data.notes[2]);
+    assert.equal(undoMapAction(data),arranged);
+    assert.deepEqual(data,prior);
+    assert.equal(undoMapAction(data),null);
+  });
+}
+
+test('rearrangement undo leaves a conflicting peer move or membership change intact for the whole selection', async()=>{
+  for (const patch of [{x:-923},{areaId:'root'},{slot:0},{pinned:true},{mapGroupId:'g'}]) {
+    const {data,plan} = importLayoutFixture();
+    editMapInk(data,'stroke',null,{id:'stroke',type:'pen'});
+    applyImportLayout(data,plan);
+    const session={folder:'shared',data,link:{},records:new WorkspaceRecords(data)};
+    const upsert=[{...data.notes[1],...patch}];
+    await commitPreparedMerge({CommitFolderMergeChoices:async()=>({head:'other',lists:{notes:{upsert}}})},session,{token:'pair'});
+    if (Object.hasOwn(patch,'x')) {
+      const n=data.notes[1], next={x:n.x+1,y:n.y};
+      trackMapLayoutMotion(data,n,next);
+      Object.assign(n,next);
+    }
+    const revised = structuredClone(data);
+    assert.equal(undoMapAction(data),null);
+    assert.deepEqual(data,revised);
+    assert.equal(undoMapAction(data)?.kind,'ink');
+  }
+});
+
+test('a stale or empty import layout changes no coordinates and adds no history',()=>{
+  const {data,plan}=importLayoutFixture();
+  data.notes[1].x++;
+  const revised=structuredClone(data);
+  assert.equal(applyImportLayout(data,plan),null);
+  assert.equal(applyImportLayout(data,null),null);
+  assert.deepEqual(data,revised);
+  assert.equal(lastMapAction(data),undefined);
+});
+
+test('a later manual drag and a second arrangement can be undone in sequence',()=>{
+  const {data,plan}=importLayoutFixture(), original=structuredClone(data);
+  applyImportLayout(data,plan);
+  const a=data.notes[0], before=[{id:a.id,x:a.x,y:a.y}];
+  const after=[{id:a.id,x:a.x+4,y:a.y-6}];
+  rememberMapAction(data,{kind:'positions',before,after});
+  Object.assign(a,{x:after[0].x,y:after[0].y});
+  const second={before:after,after:[{id:a.id,x:2,y:3}]};
+  applyImportLayout(data,second);
+  trackMapLayoutMotion(data,a,{x:10,y:20});
+  Object.assign(a,{x:10,y:20});
+  for (const kind of ['import-layout','positions','import-layout']) assert.equal(undoMapAction(data)?.kind,kind);
+  assert.deepEqual(data,original);
+});
+
+test('a note restored by a peer does not block undoing an earlier deletion', () => {
+  const space = {areas:[], notes:[note('one',null,0),note('two',null,50)]};
+  for (const id of ['one','two']) {
+    deleteNote(space,id);
+    rememberMapAction(space,{kind:'deletion',ids:[id]});
+  }
+  const peer = {...note('two',null,90),title:'Restored on B'};
+  space.notes.push(peer);
+  assert.equal(undoMapAction(space),null);
+  assert.equal(undoMapAction(space)?.kind,'deletion');
+  assert.deepEqual(space.notes.map(n=>n.id),['one','two']);
+  assert.equal(space.notes[1],peer);
+});
 
 for (const kind of ['positions','grid','folder']) {
   test(`undo after synchronization preserves a newer ${kind} change and still allows the preceding action`,async()=>{

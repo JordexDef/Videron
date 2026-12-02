@@ -8,7 +8,7 @@
 
 ## Установка на Linux
 
-Подойдёт VPS или домашняя виртуальная машина с Linux и systemd, например Debian или Ubuntu Server. Узнайте архитектуру командой `uname -m`. Скачайте подходящий архив, распакуйте его на сервере и перейдите в каталог с файлами `install.sh` и `videron-sync`. [Linux x86_64](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-Sync-0.52.0-linux-amd64.tar.gz) · [Linux aarch64](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-Sync-0.52.0-linux-arm64.tar.gz)
+Подойдёт VPS или домашняя виртуальная машина с Linux и systemd, например Debian или Ubuntu Server. Узнайте архитектуру командой `uname -m`. Скачайте подходящий архив, распакуйте его на сервере и перейдите в каталог с файлами `install.sh` и `videron-sync`. [Linux x86_64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-linux-amd64.tar.gz) · [Linux aarch64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-linux-arm64.tar.gz)
 
 Запустите установщик с адресом, по которому компьютеры будут подключаться к серверу. Замените домен в примере своим доменом или публичным IP.
 
@@ -22,14 +22,14 @@ sudo ./install.sh sync.example.net
 
 ## Запуск на Windows и macOS
 
-**Windows.** Скачайте серверный EXE для своего процессора. Переименуйте его в `videron-sync.exe` и откройте PowerShell в этой папке. [Windows x64](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-Sync-0.52.0-windows-amd64.exe) · [Windows ARM64](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-Sync-0.52.0-windows-arm64.exe)
+**Windows.** Скачайте серверный EXE для своего процессора. Переименуйте его в `videron-sync.exe` и откройте PowerShell в этой папке. [Windows x64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-windows-amd64.exe) · [Windows ARM64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-windows-arm64.exe)
 
 ```powershell
 .\videron-sync.exe -set-password
 .\videron-sync.exe -public sync.example.net
 ```
 
-**macOS.** Распакуйте архив сервера и откройте Терминал в папке с файлом `videron-sync`. Один архив подходит для Mac с Apple silicon и Intel. [Скачать для macOS](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-Sync-0.52.0-macOS-universal.tar.gz)
+**macOS.** Распакуйте архив сервера и откройте Терминал в папке с файлом `videron-sync`. Один архив подходит для Mac с Apple silicon и Intel. [Скачать для macOS](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-macOS-universal.tar.gz)
 
 ```sh
 ./videron-sync -set-password
@@ -61,9 +61,9 @@ sudo ./install.sh --landing=off sync.example.net
 
 ## Дома через Cloudflare Tunnel
 
-Этот способ подходит, когда провайдер выдаёт частный IP. На компьютере с Videron Sync запустите коннектор `cloudflared`. Добавьте к туннелю публичное имя, например `sync.example.net`, с типом службы **TCP** и назначением `tcp://127.0.0.1:8743`. Если коннектор работает на другой машине, укажите LAN-адрес сервера и разрешите доступ с коннектора. Для локально управляемого туннеля создайте маршрут DNS командой `cloudflared tunnel route dns ИМЯ_ТУННЕЛЯ sync.example.net`. [Настройка локального туннеля](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/create-local-tunnel/)
+Этот способ подходит, когда провайдер выдаёт частный IP. На компьютере с Videron Sync запустите коннектор `cloudflared`. Добавьте к туннелю публичное имя, например `sync.example.net`, с типом службы **TCP** и назначением `tcp://127.0.0.1:8743`. Если коннектор работает на другой машине, укажите LAN-адрес сервера и разрешите доступ с коннектора. Для локально управляемого туннеля создайте маршрут DNS командой `cloudflared tunnel route dns ИМЯ_ТУННЕЛЯ sync.example.net`. [Настройка локального туннеля (на английском)](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/create-local-tunnel/)
 
-На клиентских компьютерах достаточно Videron. Введите публичное имя и пароль сервера. Videron подключится к туннелю по HTTPS/WebSocket на порту 443 и внутри него проверит сертификат Videron Sync. Этот режим рассчитан на маршрут TCP с паролем Videron. Интерактивный вход Cloudflare Access перед туннелем потребует отдельного клиента. [Типы служб Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/routing-to-tunnel/protocols/)
+На клиентских компьютерах достаточно Videron. Введите публичное имя и пароль сервера. Videron подключится к туннелю по HTTPS/WebSocket на порту 443 и внутри него проверит сертификат Videron Sync. Этот режим рассчитан на маршрут TCP с паролем Videron. Интерактивный вход Cloudflare Access перед туннелем потребует отдельного клиента. [Типы служб Cloudflare Tunnel (на английском)](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/routing-to-tunnel/protocols/)
 
 ### Открытие адреса туннеля в браузере
 
@@ -92,7 +92,7 @@ Environment=VIDERON_WEB_LISTEN=127.0.0.1:8744
 
 ### Переименование и удаление проекта
 
-В клиенте и на сервере версии 0.47 и новее откройте **Свой сервер → Проекты и папка…**. Выберите проект и нажмите **Переименовать**. Новое имя появится на подключённых компьютерах при очередном обмене. Путь к рабочей папке и пароль зашифрованного пространства сохраняются.
+Если и приложение, и сервер обновлены до 0.47 или новее, откройте в приложении **Свой сервер → Проекты и папка…**. Выберите проект и нажмите **Переименовать**. Новое имя появится на подключённых компьютерах при очередном обмене. Путь к рабочей папке и пароль зашифрованного пространства сохраняются.
 
 Действие **Удалить с сервера…** запрашивает подтверждение с названием проекта и удаляет его заметки и историю с сервера для всех пользователей. На компьютерах, которые успели скачать проект, остаются локальные копии. При следующем подключении синхронизация этих копий прекратится, а сделанные без сети правки сохранятся на соответствующем компьютере. Управлять проектами может любой пользователь с доступом к каталогу этого сервера.
 

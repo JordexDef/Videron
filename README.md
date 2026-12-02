@@ -6,19 +6,19 @@ Videron is a local-first desktop app for keeping notes on a map. The size of eac
 
 ![Videron's demo map and note tabs in a single view, with the dark theme on the left and the light theme on the right](docs/media/videron-map.png)
 
-## Download Videron 0.52.0
+## Download Videron 0.53.0
 
 Download the desktop app to work with your notes. Choose Videron Sync if you want to host your own server.
 
 | System | Desktop app | Videron Sync server |
 | --- | --- | --- |
-| Windows | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-0.52.0.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-0.52.0-windows-arm64.exe) | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-Sync-0.52.0-windows-amd64.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-Sync-0.52.0-windows-arm64.exe) |
-| macOS | [DMG for Apple silicon and Intel](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-0.52.0-macOS.dmg) | [Archive for Apple silicon and Intel](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-Sync-0.52.0-macOS-universal.tar.gz) |
-| Linux | [x64](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-0.52.0-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-0.52.0-linux-arm64.tar.gz) | [x64](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-Sync-0.52.0-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.52.0/Videron-Sync-0.52.0-linux-arm64.tar.gz) |
+| Windows | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-0.53.0.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-0.53.0-windows-arm64.exe) | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-windows-amd64.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-windows-arm64.exe) |
+| macOS | [DMG for Apple silicon and Intel](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-0.53.0-macOS.dmg) | [Archive for Apple silicon and Intel](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-macOS-universal.tar.gz) |
+| Linux | [x64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-0.53.0-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-0.53.0-linux-arm64.tar.gz) | [x64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-linux-arm64.tar.gz) |
 
 On Windows, run the desktop EXE. On macOS, open the DMG and drag Videron into Applications. On Linux, extract the desktop archive and run `./Videron` from that folder. The Linux builds target Ubuntu 24.04 with GTK 3 and WebKitGTK 4.1. If WebKitGTK is missing, install the runtime with `sudo apt install libwebkit2gtk-4.1-0`.
 
-[Server setup](docs/server-setup.md) · [Release notes and checksums](https://github.com/JordexDef/Videron/releases/tag/v0.52.0)
+[Server setup](docs/server-setup.md) · [Release notes and checksums](https://github.com/JordexDef/Videron/releases/tag/v0.53.0)
 
 ## Working with notes
 
@@ -35,7 +35,7 @@ On first launch, choose **English** from the language selector at the bottom of 
 
 ## Encryption
 
-- **One note.** Click the lock in the note editor to set a password. It protects the title, text, tags and attachments. The node's position, area, manual links, shape, icon and color remain visible. **Rename on map…** lets you give it an optional label visible without the note password. Workspace search excludes the note even while you have it open.
+- **One note.** Click the lock in the note editor to set a password. It protects the title, text, tags and attachments. The node's position, area, manual links, shape, icon and color remain visible. While the note is locked, a pattern of dots hides its title on the map, in the sidebar and in tabs. Unlock it to see the title you set in the editor. Workspace search excludes the note even while you have it open.
 - **Local library.** Choose **Settings → Library encryption → Set password** to protect the library file on this computer. Each space stored in a separate folder has its own encryption setting.
 - **A folder or synced project.** Select **Encrypt space** when creating the space. Videron encrypts the notes, attachments and revision history on your device before syncing. If the space started unencrypted, protecting a note later leaves its earlier plaintext revisions readable in the folder, on the server and in backups.
 
@@ -52,7 +52,7 @@ The server password grants access to the projects on that server. In an unencryp
 
 ## Build the desktop app
 
-To build from source, install Go 1.26.11 or later. Windows needs the Microsoft Edge WebView2 Runtime. On macOS, install the Xcode Command Line Tools with `xcode-select --install` if you don't already have them.
+To build from source, install Go 1.26.11 or later. Windows needs the Microsoft Edge WebView2 Runtime. On macOS, install the Xcode Command Line Tools with `xcode-select --install` if you don't already have them. The macOS and Linux build steps use CMake to build the bundled voice recognizer.
 
 Run the following command from the directory containing `go.mod`. Go downloads Wails and its dependencies on the first build. The frontend, fonts, and icons are included in the repository.
 
@@ -63,7 +63,7 @@ go run github.com/wailsapp/wails/v2/cmd/wails@v2.17.1 build -s -skipbindings -tr
 On Ubuntu 24.04, build against WebKitGTK 4.1 with these commands.
 
 ```sh
-sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+sudo apt install build-essential cmake pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
 go run -tags webkit2_41 github.com/wailsapp/wails/v2/cmd/wails@v2.17.1 build -tags webkit2_41 -s -skipbindings -trimpath
 ```
 

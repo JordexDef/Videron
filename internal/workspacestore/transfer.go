@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"videron/internal/syncclient"
 	"videron/internal/vault"
@@ -121,16 +122,49 @@ func (store *Store) PrepareRejoin(dir, lineage string, current *Session) (*Sessi
 	return s, err
 }
 
+const DownloadStagePrefix = ".videron-join-"
+
+func downloadStageName(name string) bool {
+	digits, ok := strings.CutPrefix(name, DownloadStagePrefix)
+	return ok && digits != "" && len(digits) <= 10 && strings.Trim(digits, "0123456789") == ""
+}
+
+// CanReceiveDownload also tolerates staging directories left by an interrupted
+// join. A neighboring stage may still be in use by another instance, so the
+// retry publishes only from its own stage and leaves neighboring files alone.
+func CanReceiveDownload(dir string) (bool, error) { return emptyWorkingFolder(dir, true) }
+
+// Finder and Explorer can add view metadata as soon as an empty folder is opened.
+func emptyWorkingFolder(dir string, allowDownloadStages bool) (bool, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false, err
+	}
+	for _, entry := range entries {
+		if allowDownloadStages && entry.IsDir() && downloadStageName(entry.Name()) {
+			continue
+		}
+		if entry.Type().IsRegular() {
+			switch strings.ToLower(entry.Name()) {
+			case ".ds_store", "desktop.ini", "thumbs.db":
+				continue
+			}
+		}
+		return false, nil
+	}
+	return true, nil
+}
+
 // PublishDownload installs a staged download only while its destination is still empty.
 func PublishDownload(dir, stage, lineage string) error {
-	if filepath.Dir(stage) != dir || !validSyncID(lineage) {
+	if filepath.Dir(stage) != dir || !downloadStageName(filepath.Base(stage)) || !validSyncID(lineage) {
 		return errInvalid
 	}
-	entries, err := os.ReadDir(dir)
+	empty, err := CanReceiveDownload(dir)
 	if err != nil {
 		return err
 	}
-	if len(entries) != 1 || entries[0].Name() != filepath.Base(stage) {
+	if !empty {
 		return syncclient.ErrFolder
 	}
 	// Publish the main without replacement first. A concurrent document wins

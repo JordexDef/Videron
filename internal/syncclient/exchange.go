@@ -60,6 +60,17 @@ func (p *Profile) upload(c *http.Client, route string, raw []byte) error {
 	return err
 }
 
+// A local disk write failure must remain distinguishable from a lost download.
+type downloadReader struct{ io.Reader }
+
+func (r downloadReader) Read(buf []byte) (int, error) {
+	n, err := r.Reader.Read(buf)
+	if err != nil && err != io.EOF {
+		return n, ErrOffline
+	}
+	return n, err
+}
+
 func (p *Profile) download(c *http.Client, route, path, expected string, publish PublishFile) error {
 	resp, err := p.request(c, "GET", route, nil)
 	if err != nil {
@@ -73,7 +84,7 @@ func (p *Profile) download(c *http.Client, route, path, expected string, publish
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(resp.Body, maxSyncBlob+1))
+	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(downloadReader{resp.Body}, maxSyncBlob+1))
 	if err != nil {
 		return err
 	}

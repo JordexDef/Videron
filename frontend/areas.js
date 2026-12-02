@@ -1,7 +1,18 @@
-import { reparentDeletedNotes, restoreDeletedNotesArea } from './note-deletion.js';
+import { reparentDeletedNoteAreas, restoreDeletedNoteAreas } from './note-deletion.js';
 import { tr } from './i18n.js';
 export { stageRemovalOptions } from './stage-structure.js';
 import { DEFAULT_GRID_SPACING, gridReservations, planGridSlots, setGridSpacing, settleAreaNotes, slotPoint, validGridSize, validGridSpacing, validSlot, validStages } from './area-grid.js';
+
+export const importAreaColor = '#a7b9cf';
+
+export function isMapFolder(area) {
+  if (area.grid) return false;
+  if (area.mapFolder === true) return true;
+  // Earlier imports omit the marker. Recognize the generated root without
+  // editing the stored area or moving any notes already placed by the user.
+  return area.parentId == null && area.anchor == null && area.color === importAreaColor &&
+    /^(?:Import|Импорт) · \S/u.test(area.name);
+}
 
 function childrenByParent(areas) {
   const children = new Map();
@@ -97,7 +108,9 @@ export function createArea(space, {name = '', color, parentId = null, grid}) {
 
 export function moveArea(space, id, parentId) {
   if (!canMoveArea(space.areas, id, parentId)) return false;
-  space.areas.find(area => area.id === id).parentId = parentId;
+  const area = space.areas.find(area => area.id === id);
+  if (isMapFolder(area)) area.mapFolder = true;
+  area.parentId = parentId;
   return true;
 }
 
@@ -187,6 +200,8 @@ function snapshotSlot(state, grid) {
     return state.row < grid.rows && state.col < grid.cols ? state.row * grid.cols + state.col : -1;
   return validSlot(grid,state.slot) ? state.slot : -1;
 }
+
+export { placement as notePlacement, snapshotSlot as placementSlot };
 
 export function restoreAreaPlacement(space, before, after) {
   if (!before.length || before.length !== after.length) return false;
@@ -299,7 +314,7 @@ export function removeArea(space, id, recordDeletion) {
   const before = recordDeletion && members.map(({id,slot,x,y}) => ({id,slot,x,y}));
   for (const child of children) child.parentId = parent;
   settleAreaNotes(space,members,parent);
-  const deletedNotes = reparentDeletedNotes(space,id,parent);
+  const deletedNotes = reparentDeletedNoteAreas(space,new Map([[id,parent]]));
   if (recordDeletion) {
     const grids = new Map(space.areas.map(area => [area.id,area.grid]));
     const after = members.map(note => placement(note,grids.get(note.areaId)));
@@ -334,7 +349,7 @@ export function restoreRemovedArea(space, {area,index,before,after,children,dele
       else note[field] = original[field];
     }
   }
-  restoreDeletedNotesArea(space,deletedNotes,area.id,parent);
+  restoreDeletedNoteAreas(space,deletedNotes);
   return true;
 }
 
