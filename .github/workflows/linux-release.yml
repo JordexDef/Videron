@@ -102,15 +102,17 @@ jobs:
           ./Videron >"$RUNNER_TEMP/desktop.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/desktop.log"' EXIT
-          window=$(timeout 30s xdotool search --sync --onlyvisible --name '^Videron$' | head -1)
-          test -n "$window"
           workspace="$XDG_CONFIG_HOME/Videron/workspace.json"
-          xdotool windowfocus --sync "$window"
           for i in {1..30}; do
             kill -0 "$pid"
             # A new profile may first reach disk only after the first edit.
             if [[ -s "$workspace" ]] && jq -e '.spaces[.active].notes | length == 1' "$workspace" >/dev/null; then exit 0; fi
-            xdotool key --clearmodifiers ctrl+n
+            # Wails hides the GTK window until the WebView is ready. It can
+            # disappear between the X11 visibility lookup and SetInputFocus.
+            window=$(xdotool search --onlyvisible --name '^Videron$' | head -1)
+            if [[ -n "$window" ]] && timeout 2s xdotool windowfocus --sync "$window"; then
+              xdotool key --clearmodifiers ctrl+n
+            fi
             sleep 1
           done
           echo "The desktop app did not save the new note." >&2
