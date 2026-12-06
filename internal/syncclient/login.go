@@ -27,45 +27,41 @@ type loginMessage struct {
 
 // Only KE1, the blinded OPAQUE request, may use the provisional TLS
 // connection. Neither a reusable credential nor raw password is sent there.
-func postLogin(ctx context.Context, c *http.Client, address, route string, body loginMessage, result any) (string, error) {
+func postLogin(ctx context.Context, c *http.Client, address, route string, body loginMessage, result any) (*tls.ConnectionState, error) {
 	raw, err := json.Marshal(body)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer clear(raw)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, address+route, bytes.NewReader(raw))
 	if err != nil {
-		return "", ErrAddress
+		return nil, ErrAddress
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.Do(req)
 	if err != nil {
-		if errors.Is(err, ErrCert) {
-			return "", ErrCert
-		}
-		return "", ErrOffline
+		return nil, connectionError(err)
 	}
 	defer resp.Body.Close()
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return "", ErrAuth
+		return nil, ErrAuth
 	case http.StatusTooManyRequests:
-		return "", ErrRate
+		return nil, ErrRate
 	default:
-		return "", ErrProtocol
+		return nil, ErrProtocol
 	}
 	if resp.TLS == nil || len(resp.TLS.PeerCertificates) == 0 {
-		return "", ErrCert
+		return nil, ErrCert
 	}
 	if err = readResponseJSON(resp.Body, 8192, result); err != nil {
-		return "", err
+		return nil, err
 	}
-	hash := sha256.Sum256(resp.TLS.PeerCertificates[0].Raw)
-	return hex.EncodeToString(hash[:]), nil
+	return resp.TLS, nil
 }
 
-func verifyServerEndpoint(ctx context.Context, endpoint serverEndpoint, password string, roots *x509.CertPool) (Profile, error) {
+func verifyServerEndpoint(ctx context.Context, endpoint serverEndpoint, password string, roots *x509.CertPool, requirePostQuantum bool) (Profile, error) {
 	var empty Profile
 	client, first, err := syncauth.Begin(password)
 	if err != nil {
@@ -76,9 +72,9 @@ func verifyServerEndpoint(ctx context.Context, endpoint serverEndpoint, password
 	mode := []string{endpoint.transport}
 	// The response is trusted only after OPAQUE authenticates the certificate
 	// fingerprint in its transcript. Do not reuse this transport for KE3.
-	probe := syncHTTPClient(&tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}, mode, roots)
+	probe := syncHTTPClient(&tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}, mode, roots, requirePostQuantum)
 	var reply loginMessage
-	pin, err := postLogin(ctx, probe, endpoint.address, "/v1/auth/start", loginMessage{Message: first}, &reply)
+	initialTLS, err := postLogin(ctx, probe, endpoint.address, "/v1/auth/start", loginMessage{Message: first}, &reply)
 	probe.CloseIdleConnections()
 	if err != nil {
 		if errors.Is(err, ErrAuth) {
@@ -92,23 +88,27 @@ func verifyServerEndpoint(ctx context.Context, endpoint serverEndpoint, password
 	if !serverHex.MatchString(reply.Session) || len(reply.Message) == 0 {
 		return empty, ErrProtocol
 	}
+	hash := sha256.Sum256(initialTLS.PeerCertificates[0].Raw)
+	pin := hex.EncodeToString(hash[:])
 	last, err := client.Finish(reply.Message, pin)
 	if err != nil {
 		return empty, ErrAuth
 	}
 	defer clear(last)
-	secured := syncHTTPClient(PinnedTLS(pin), mode, roots)
+	secured := syncHTTPClient(PinnedTLS(pin), mode, roots, requirePostQuantum)
 	defer secured.CloseIdleConnections()
 	var credentials struct {
 		Token string `json:"token"`
 	}
-	if _, err = postLogin(ctx, secured, endpoint.address, "/v1/auth/finish", loginMessage{Session: reply.Session, Message: last}, &credentials); err != nil {
+	originTLS, err := postLogin(ctx, secured, endpoint.address, "/v1/auth/finish", loginMessage{Session: reply.Session, Message: last}, &credentials)
+	if err != nil {
 		return empty, err
 	}
 	if !serverHex.MatchString(credentials.Token) {
 		return empty, ErrProtocol
 	}
-	p := Profile{Address: endpoint.address, Pin: pin, Token: credentials.Token, Transport: endpoint.transport}
+	p := Profile{Address: endpoint.address, Pin: pin, Token: credentials.Token, Transport: endpoint.transport, RequirePostQuantum: requirePostQuantum}
+	p.observeOrigin(originTLS)
 	manifest, err := p.ManifestSummary(ctx, secured)
 	if errors.Is(err, ErrProjectDeleted) {
 		// Authentication is valid even when there is no default project. The
@@ -125,19 +125,53 @@ func verifyServerEndpoint(ctx context.Context, endpoint serverEndpoint, password
 
 // VerifyCredentials discovers the server and uses its password exchange to establish a profile.
 func VerifyCredentials(ctx context.Context, address, password string) (Profile, error) {
-	endpoints, err := serverEndpoints(address)
+	return VerifyCredentialsWithServerPolicy(ctx, address, password, nil)
+}
+
+// VerifyCredentialsWithServerPolicy honors the stored origin policy during
+// discovery, before either stage of password verification.
+func VerifyCredentialsWithServerPolicy(ctx context.Context, address, password string, required func(address string) (bool, error)) (Profile, error) {
+	endpoints, strict, err := enrollmentEndpoints(address, required)
 	if err != nil {
 		return Profile{}, err
 	}
-	return discoverServer(ctx, endpoints, password, nil)
+	return discoverServer(ctx, endpoints, password, nil, strict)
 }
 
-func discoverServer(ctx context.Context, endpoints []serverEndpoint, password string, roots *x509.CertPool) (Profile, error) {
+func enrollmentEndpoints(address string, required func(address string) (bool, error)) ([]serverEndpoint, bool, error) {
+	endpoints, err := serverEndpoints(address)
+	if err != nil || required == nil {
+		return endpoints, false, err
+	}
+	seen := make(map[string]bool)
+	var configured []serverEndpoint
+	for _, endpoint := range endpoints {
+		if seen[endpoint.address] {
+			continue
+		}
+		seen[endpoint.address] = true
+		strict, err := required(endpoint.address)
+		if err != nil {
+			return nil, false, err
+		}
+		if strict {
+			// A bare hostname may locate unrelated servers on different
+			// ports. Only reconnect to the explicitly configured origins.
+			configured = append(configured, originRoutes(endpoint)...)
+		}
+	}
+	if len(configured) != 0 {
+		return configured, true, nil
+	}
+	return endpoints, false, nil
+}
+
+func discoverServer(ctx context.Context, endpoints []serverEndpoint, password string, roots *x509.CertPool, requirePostQuantum bool) (Profile, error) {
 	// Prefer an error from a responding server over a failed alternate route.
 	best := ErrOffline
 	for _, endpoint := range endpoints {
 		attempt, cancel := context.WithTimeout(ctx, 12*time.Second)
-		p, err := verifyServerEndpoint(attempt, endpoint, password, roots)
+		p, err := verifyServerEndpoint(attempt, endpoint, password, roots, requirePostQuantum)
 		cancel()
 		if err == nil {
 			return p, nil
@@ -145,8 +179,12 @@ func discoverServer(ctx context.Context, endpoints []serverEndpoint, password st
 		switch {
 		case errors.Is(err, ErrRate), errors.Is(err, ErrAuth):
 			return Profile{}, err
-		case errors.Is(err, ErrProtocol):
+		case errors.Is(err, ErrPostQuantumRequired):
 			best = err
+		case errors.Is(err, ErrProtocol):
+			if best != ErrPostQuantumRequired {
+				best = err
+			}
 		case errors.Is(err, ErrCert):
 			if best == ErrOffline {
 				best = err

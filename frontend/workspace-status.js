@@ -79,13 +79,16 @@ export function createEditorSaveStatus() {
   }
 }
 
-export function mountWorkspaceStatus({onManage, onRetry, onRetrySave}) {
+export function mountWorkspaceStatus({onManage, onRetry, onRetrySave, onRequirePostQuantum}) {
   const get = id => document.getElementById(id)
   const toggle = get('workspace-status-toggle'), panel = get('workspace-status-details')
   const glyph = get('workspace-status-icon'), host = get('workspace-status-host'), status = get('status')
   const closeButton = get('workspace-status-close'), facts = get('workspace-status-facts'), error = get('workspace-status-error')
   const manage = get('workspace-status-manage'), retry = get('workspace-status-retry'), retrySave = get('workspace-status-save')
+  const security = get('workspace-status-pq'), exchange = get('workspace-status-kex')
+  const policy = get('workspace-status-policy'), requirePQ = get('workspace-status-require-pq')
   let current = {}
+  let pendingPolicy = null
 
   function renderDetails() {
     const {state = 'local', folder, encrypted, spaceName, address, transport, lastSync, storageState} = current
@@ -109,6 +112,22 @@ export function mountWorkspaceStatus({onManage, onRetry, onRetrySave}) {
     if (folder) fact(encrypted ? tr('Папка с шифрованием', 'Encrypted folder') : tr('Папка', 'Folder'), folder)
     else fact(tr('Хранилище', 'Storage'), tr('Локальная библиотека', 'Local library'))
     facts.replaceChildren(...rows)
+    security.hidden = !address
+    policy.hidden = !address || !current.canSetPolicy
+    if (address) {
+      const online = state === 'online' || state === 'syncing'
+      if (current.pqBlocked) exchange.textContent = tr('Соединение отклонено', 'Connection rejected')
+      else if (current.keyExchange) {
+        let label
+        if (online) label = current.postQuantum ? tr('Используется', 'In use') : tr('Классический обмен', 'Classical exchange')
+        else label = current.postQuantum ? tr('При последнем подключении использовался', 'In use on last connection') :
+          tr('При последнем подключении был классический обмен', 'Classical exchange on last connection')
+        exchange.textContent = [label, current.keyExchange, current.tlsVersion].filter(Boolean).join(' · ')
+      } else exchange.textContent = tr('Пока нет подтверждённого соединения', 'No confirmed connection yet')
+      const saving = pendingPolicy && pendingPolicy.folder === folder && pendingPolicy.address === address
+      requirePQ.checked = saving ? pendingPolicy.enabled : !!current.requirePostQuantum
+      requirePQ.disabled = !!saving
+    }
     const issues = []
     if (storageState === 'failed') issues.push(tr('Не удалось сохранить изменения.', 'Could not save your changes.'))
     if (storageState === 'unavailable') issues.push(tr('Хранилище недоступно.', 'Storage unavailable.'))
@@ -168,6 +187,16 @@ export function mountWorkspaceStatus({onManage, onRetry, onRetrySave}) {
   })
   retrySave.addEventListener('click', () => onRetrySave())
   retry.addEventListener('click', () => onRetry())
+  requirePQ.addEventListener('change', async () => {
+    const change = {folder: current.folder, address: current.address, enabled: requirePQ.checked}
+    pendingPolicy = change
+    renderDetails()
+    try { await onRequirePostQuantum(change) }
+    finally {
+      if (pendingPolicy === change) pendingPolicy = null
+      if (panel.open) renderDetails()
+    }
+  })
   manage.addEventListener('click', () => { close(); onManage() })
 
   function update(model) {

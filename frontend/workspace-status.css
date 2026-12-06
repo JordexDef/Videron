@@ -119,6 +119,21 @@
 
 #workspace-status-facts dt { color: var(--muted) }
 #workspace-status-facts dd { margin: 0; overflow-wrap: anywhere; user-select: text }
+#workspace-status-pq {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--control-line);
+}
+#workspace-status-pq-title { color: var(--muted) }
+#workspace-status-kex { margin-top: 2px; overflow-wrap: anywhere; user-select: text }
+#workspace-status-policy:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 7px;
+  cursor: pointer;
+}
+#workspace-status-require-pq { margin: 0; width: 14px; height: 14px }
 #workspace-status-error {
   margin: 12px 0 0;
   border-left: 2px solid var(--muted);

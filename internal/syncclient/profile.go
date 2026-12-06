@@ -32,7 +32,13 @@ type Profile struct {
 	ProjectID                    string `json:",omitempty"`
 	ProjectName                  string `json:",omitempty"`
 	ManualConnect                bool   `json:",omitempty"` // Absent in older profiles, which reconnect automatically.
-	ProjectDeleted               bool   `json:"-"`          // Only a verified ticket can refer to a deleted project.
+	RequirePostQuantum           bool   `json:"-"`          // Resolved from the local per-server policy.
+	// Most recent successful authenticated origin exchange. Older profiles
+	// have no observation until the first successful sync with this client.
+	KeyExchange    string `json:",omitempty"`
+	TLSVersion     string `json:",omitempty"`
+	PostQuantum    bool   `json:",omitempty"`
+	ProjectDeleted bool   `json:"-"` // Only a verified ticket can refer to a deleted project.
 }
 
 // ParsePairCode decodes the server identity and credential in a pairing link.

@@ -121,6 +121,12 @@
       "source": "frontend/workspace-status.js"
     },
     {
+      "id": "workspace.require-post-quantum",
+      "label": "Require post-quantum key exchange for the current server",
+      "entry": "Connection details → Require for this server",
+      "source": "frontend/workspace-status.js"
+    },
+    {
       "id": "workspace.status-dismiss",
       "label": "Close connection details",
       "entry": "Details → Close or Escape",
@@ -200,6 +206,16 @@
     }
   ],
   "scenarios": [
+    {
+      "id": "workspace.post-quantum-connection",
+      "actions": ["workspace.status", "workspace.require-post-quantum", "workspace.switch"],
+      "steps": [
+        "Open connection details on a paused space, connect with a classical exchange and enable the server's post-quantum requirement.",
+        "Disable the requirement to reconnect, then enable it again with a hybrid-capable server. Switch to local storage and reopen the paused space."
+      ],
+      "expected": "The details show the negotiated origin exchange on a live connection. A classical connection is rejected under the strict policy. The preference survives reopening, and local or paused spaces never display an active hybrid exchange.",
+      "risk": "high"
+    },
     {
       "id": "workspace.undo-after-peer-shape",
       "actions": ["workspace.space-menu", "workspace.switch"],

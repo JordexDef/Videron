@@ -84,6 +84,14 @@
               <button class="icon-button" id="workspace-status-close" type="button" aria-label="Закрыть" data-en-aria="Close"><i data-i="x"></i></button>
             </div>
             <dl id="workspace-status-facts"></dl>
+            <section id="workspace-status-pq" aria-labelledby="workspace-status-pq-title" hidden>
+              <span id="workspace-status-pq-title" data-en="Post-quantum key exchange">Постквантовый обмен ключами</span>
+              <div id="workspace-status-kex"></div>
+              <label id="workspace-status-policy" hidden>
+                <input id="workspace-status-require-pq" type="checkbox" aria-labelledby="workspace-status-policy-label workspace-status-pq-title">
+                <span id="workspace-status-policy-label" data-en="Require for this server">Требовать для этого сервера</span>
+              </label>
+            </section>
             <p id="workspace-status-error" hidden></p>
             <div class="workspace-status-actions">
               <button class="button secondary" id="workspace-status-save" type="button" data-en="Retry save" hidden>Повторить сохранение</button>

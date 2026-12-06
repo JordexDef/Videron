@@ -22,6 +22,8 @@ func (a *App) projectProfile(ticket string) (syncclient.Profile, error) {
 }
 
 func (a *App) ListServerProjects(ticket string) (ServerProjectList, error) {
+	a.serverPolicyMu.RLock()
+	defer a.serverPolicyMu.RUnlock()
 	p, err := a.projectProfile(ticket)
 	if err != nil {
 		return ServerProjectList{}, err
@@ -30,6 +32,8 @@ func (a *App) ListServerProjects(ticket string) (ServerProjectList, error) {
 }
 
 func (a *App) SelectServerProject(ticket, id string) (VerifiedSyncServer, error) {
+	a.serverPolicyMu.RLock()
+	defer a.serverPolicyMu.RUnlock()
 	before, err := a.projectProfile(ticket)
 	if err != nil {
 		return VerifiedSyncServer{}, err
@@ -38,6 +42,8 @@ func (a *App) SelectServerProject(ticket, id string) (VerifiedSyncServer, error)
 }
 
 func (a *App) CreateServerProject(ticket, name string) (VerifiedSyncServer, error) {
+	a.serverPolicyMu.RLock()
+	defer a.serverPolicyMu.RUnlock()
 	before, err := a.projectProfile(ticket)
 	if err != nil {
 		return VerifiedSyncServer{}, err
@@ -46,6 +52,8 @@ func (a *App) CreateServerProject(ticket, name string) (VerifiedSyncServer, erro
 }
 
 func (a *App) RenameServerProject(ticket, id, newName, expectedName string) (VerifiedSyncServer, error) {
+	a.serverPolicyMu.RLock()
+	defer a.serverPolicyMu.RUnlock()
 	if !syncclient.ValidProjectName(strings.TrimSpace(newName)) {
 		return VerifiedSyncServer{}, syncclient.ErrProjectName
 	}
@@ -57,6 +65,8 @@ func (a *App) RenameServerProject(ticket, id, newName, expectedName string) (Ver
 }
 
 func (a *App) DeleteServerProject(ticket, id, expectedName string) error {
+	a.serverPolicyMu.RLock()
+	defer a.serverPolicyMu.RUnlock()
 	before, err := a.projectProfile(ticket)
 	if err != nil {
 		return err
@@ -132,6 +142,8 @@ func (a *App) ticketContext() (context.Context, uint64, error) {
 }
 
 func (a *App) VerifySyncServer(address, password string) (VerifiedSyncServer, error) {
+	a.serverPolicyMu.RLock()
+	defer a.serverPolicyMu.RUnlock()
 	ctx, generation, err := a.ticketContext()
 	if err != nil {
 		return VerifiedSyncServer{}, err

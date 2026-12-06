@@ -86,6 +86,8 @@ For the sync hostname, choose the **HTTP** service and set the destination to `h
 
 The bottom of the sidebar shows the server name and connection status for the current space. The dot turns green when connected and loses its green color if the connection drops. Click the status to see the connection type, working folder, and time of the last successful sync. You can retry a failed connection here.
 
+**Post-quantum key exchange** shows the key exchange and TLS version negotiated with Videron Sync, including through a Cloudflare Tunnel. Select **Require for this server** to apply the requirement to its projects on this computer. If a connection cannot negotiate a post-quantum exchange, sync stops and local edits stay on the device.
+
 To move the working copy, open **Your server → Projects and folder…** and select a new empty folder. You can move the current working copy with its history and server connection. To start a separate collection of notes, create a new project and give it a name. The original project stays in the server's project list.
 
 ## Maintain the server

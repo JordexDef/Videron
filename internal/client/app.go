@@ -22,6 +22,8 @@ type App struct {
 	agentRuns            acp.Runs
 	mu                   sync.Mutex
 	serverMu             sync.Mutex
+	serverPolicyMu       sync.RWMutex // serializes policy changes with verification and project catalog operations
+	serverWatches        syncworkspace.Watches
 	serverTickets        syncworkspace.Tickets
 	ctx                  context.Context
 	closeGuard           bool

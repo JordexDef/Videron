@@ -105,7 +105,7 @@ func TestConnectionPreferencePersistsAndAppliesOnlyToMatchingFolder(t *testing.T
 	if info, err := ConnectionInfo(dir, locked); err != nil || info != (ServerConnectionInfo{}) {
 		t.Fatalf("disconnected folder has a connection: %+v, %v", info, err)
 	}
-	if _, err := WaitForChange(dir, "", locked, new(sync.Mutex)); !errors.Is(err, vault.ErrLocked) {
+	if _, err := new(Watches).WaitForChange(dir, "", locked, new(sync.Mutex)); !errors.Is(err, vault.ErrLocked) {
 		t.Fatalf("watch did not check the open workspace before loading its profile: %v", err)
 	}
 	if err := StoreProfile(dir, profile); err != nil {
@@ -183,16 +183,17 @@ func TestWatchKeepsWorkingCopyReboundDuringLongPoll(t *testing.T) {
 		t.Fatal(err)
 	}
 	var connectionLock sync.Mutex
+	var watches Watches
 	var connection FolderConnection
 	use := func(_ string, action func(*workspacestore.Session, *FolderConnection) error) error {
 		return action(session, &connection)
 	}
-	if cursor, err := WaitForChange(dir, "first + cursor", use, &connectionLock); err != nil || cursor != "next" {
+	if cursor, err := watches.WaitForChange(dir, "first + cursor", use, &connectionLock); err != nil || cursor != "next" {
 		t.Fatalf("notification did not return the new cursor: %q, %v", cursor, err)
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := WaitForChange(dir, "next", use, &connectionLock)
+		_, err := watches.WaitForChange(dir, "next", use, &connectionLock)
 		done <- err
 	}()
 	select {
@@ -228,5 +229,58 @@ func TestWatchKeepsWorkingCopyReboundDuringLongPoll(t *testing.T) {
 	}
 	if got, err := LoadProfile(dir); err != nil || got == nil || *got != rebound {
 		t.Fatalf("stale notification detached the new project: %+v, %v", got, err)
+	}
+}
+
+func TestStrictPolicyCancelsWatchAndHidesPreviousClassicalHandshake(t *testing.T) {
+	dir, session, profile := connectionFixture(t)
+	started := make(chan struct{})
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	profile.Address = server.URL
+	profile.Pin = fmt.Sprintf("%x", sha256.Sum256(server.Certificate().Raw))
+	profile.KeyExchange, profile.TLSVersion = "X25519", "TLS 1.3"
+	if err := StoreProfile(dir, profile); err != nil {
+		t.Fatal(err)
+	}
+	var connection FolderConnection
+	use := func(_ string, action func(*workspacestore.Session, *FolderConnection) error) error {
+		return action(session, &connection)
+	}
+	var watches Watches
+	done := make(chan error, 1)
+	go func() {
+		cursor, err := watches.WaitForChange(dir, "", use, new(sync.Mutex))
+		if err == nil && cursor != "" {
+			err = fmt.Errorf("retired watch returned cursor %q", cursor)
+		}
+		done <- err
+	}()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("watch did not start")
+	}
+	if err := watches.SetRequirePostQuantum(dir, true, profile.Address, use); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal("retiring a watch reported a network error", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("long poll stayed open")
+	}
+	info, err := ConnectionInfo(dir, use)
+	if err != nil || !info.RequirePostQuantum || info.PostQuantum || info.KeyExchange != "" {
+		t.Fatal("stale handshake after tightening", info, err)
+	}
+	other, err := requiresPostQuantum("https://another.invalid:443")
+	if err != nil || other {
+		t.Fatal("policy leaked to unrelated address", err)
 	}
 }

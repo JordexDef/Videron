@@ -59,6 +59,14 @@ func (a *App) SetServerAutoConnect(folder string, enabled bool) error {
 	return syncworkspace.SetAutoConnect(folder, enabled, a.withOpenFolder)
 }
 
+func (a *App) SetServerRequirePostQuantum(folder string, enabled bool, expectedAddress string) error {
+	a.serverPolicyMu.Lock()
+	defer a.serverPolicyMu.Unlock()
+	a.serverMu.Lock()
+	defer a.serverMu.Unlock()
+	return a.serverWatches.SetRequirePostQuantum(folder, enabled, expectedAddress, a.withOpenFolder)
+}
+
 func (a *App) ConnectSpaceServer(folder, code string) error {
 	session := a.syncSession()
 	a.serverMu.Lock()
@@ -93,7 +101,7 @@ func (a *App) WaitSpaceServerChange(folder, cursor string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return syncworkspace.WaitForChange(dir, cursor, a.withOpenFolder, &a.serverMu)
+	return a.serverWatches.WaitForChange(dir, cursor, a.withOpenFolder, &a.serverMu)
 }
 
 func (a *App) DisconnectSpaceServer(folder string) error {

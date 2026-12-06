@@ -68,10 +68,7 @@ func (p *Profile) requestContext(ctx context.Context, c *http.Client, method, ro
 	}
 	res, err := c.Do(req)
 	if err != nil {
-		if errors.Is(err, ErrCert) {
-			return nil, ErrCert
-		}
-		return nil, ErrOffline
+		return nil, connectionError(err)
 	}
 	if res.StatusCode >= 200 && res.StatusCode < 300 {
 		if scoped && res.Header.Get("X-Videron-Project") != p.ProjectID {
@@ -81,6 +78,9 @@ func (p *Profile) requestContext(ctx context.Context, c *http.Client, method, ro
 		if mode != "" {
 			p.Transport = mode
 		}
+		// Response.TLS describes the actual (possibly pooled) origin
+		// connection that carried this request, including inside the tunnel.
+		p.observeOrigin(res.TLS)
 		return res, nil
 	}
 	res.Body.Close()
@@ -120,7 +120,11 @@ func (p *Profile) requestContext(ctx context.Context, c *http.Client, method, ro
 
 // WaitChange waits for the server to broadcast a cursor newer than the caller's.
 func (p *Profile) WaitChange(c *http.Client, cursor string) (string, error) {
-	resp, err := p.request(c, http.MethodGet, "/v1/events?since="+url.QueryEscape(cursor), nil)
+	return p.WaitChangeContext(context.Background(), c, cursor)
+}
+
+func (p *Profile) WaitChangeContext(ctx context.Context, c *http.Client, cursor string) (string, error) {
+	resp, err := p.requestContext(ctx, c, http.MethodGet, "/v1/events?since="+url.QueryEscape(cursor), nil)
 	if err != nil {
 		return "", err
 	}

@@ -109,6 +109,20 @@ async function join({page,folder},address){
     await api.JoinSpaceServer(ticket,folder);
   },{folder,address,password});
 }
+async function checkPostQuantumDetails(page,{requireNow=false,alreadyRequired=false}={}){
+  await page.locator('#workspace-status-toggle').click();
+  const panel=page.locator('#workspace-status-details');
+  const live=panel.locator('#workspace-status-kex').filter({hasText:/^In use · .*MLKEM.* · TLS 1\.3$/i});
+  await live.waitFor({timeout:20000});
+  const policy=panel.getByRole('checkbox',{name:/Require for this server/i});
+  assert.equal(await policy.isChecked(),alreadyRequired);
+  if(requireNow){
+    await policy.check();
+    await live.waitFor({timeout:20000});
+    assert.equal(await policy.isChecked(),true);
+  }
+  await panel.locator('#workspace-status-close').click();
+}
 const suffix=' — written on A',remoteName='Neighbour edited on B';
 async function exercise(){
   const exe=await buildDesktop(dir),address=await startServer();
@@ -125,6 +139,8 @@ async function exercise(){
   },{folder:a.folder,address,password,space});
   await join(b,address);
   await toggleProject(a.page,true);await toggleProject(b.page,true);
+  await checkPostQuantumDetails(a.page,{requireNow:true});
+  await checkPostQuantumDetails(b.page);
   await open(a.page,'Draft');await open(b.page,'Neighbour');
   await field(a.page).press('End');await a.page.keyboard.insertText(suffix);
   await expectText(a.page,'Starting line'+suffix);
@@ -157,6 +173,7 @@ async function exercise(){
   await a.stop();
   const restarted=await launchDesktop(exe,a.root,errors);clients.push(restarted);
   await restarted.page.getByRole('treeitem',{name:remoteName,exact:true}).waitFor();
+  await checkPostQuantumDetails(restarted.page,{alreadyRequired:true});
   await open(restarted.page,'Draft');
   await field(restarted.page).press('Control+z');
   await expectText(restarted.page,'Starting line'+suffix);
@@ -259,7 +276,7 @@ let running=result;
 try{
   const peers=await exercise();
   result.status='pass';
-  result.note='Two Windows desktop clients synchronized through a loopback HTTPS server. Undo survived a project switch and redo survived reopening. A fresh process started with empty history and the saved text. A clean download received both edits.';
+  result.note='Both Windows clients showed a live hybrid TLS 1.3 exchange. Requiring it on A survived restart and left B optional. Undo survived a project switch and redo survived reopening. A fresh process started with empty history and the saved text. A clean download received both edits.';
   running=conflict;conflict.status='fail';
   await exerciseConflict(peers);
   conflict.status='pass';

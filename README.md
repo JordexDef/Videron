@@ -41,6 +41,12 @@ On first launch, choose **English** from the language selector at the bottom of 
 
 Videron uses AES-256-GCM with a key derived from your password using Argon2id. Unlock the space to search its contents locally. Under **Settings → Auto-lock**, choose an idle timeout or require the password only in a new session. Locking Windows also locks open protected content after saving your edits. [Encryption guide](docs/guide.md#encryption)
 
+### Post-quantum protection for sync
+
+Videron Sync supports **hybrid post-quantum key exchange** in TLS 1.3. When both ends negotiate `X25519MLKEM768`, they combine X25519 with ML-KEM-768 to establish the session keys that protect notes in transit. The client verifies the sync server's pinned ECDSA certificate, including when connecting through Cloudflare Tunnel. [ML-KEM standard (FIPS 203)](https://csrc.nist.gov/pubs/fips/203/final)
+
+In desktop builds from `main` after 0.53.0, click the connection status at the bottom of the sidebar to see the negotiated group. Turn on **Require for this server** to stop sync before credentials or notes are sent if a post-quantum exchange cannot be established. This setting applies to that server's projects on this computer. [Connection details](docs/server-setup.md#connect-two-computers)
+
 ## Sync across computers
 
 - **Your own server.** In the space switcher, choose **Your server…**, enter its address and server password, and select a project. Open the same project on the second computer. Videron creates a local working copy automatically. Click the status at the bottom of the sidebar to see the connection and the last successful sync.

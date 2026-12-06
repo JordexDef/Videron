@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 // A scripted desktop peer makes it possible to type while a prepared merge
 // is still unacknowledged. The UI's save queue, patches, undo and merge
 // application are real. This fixture models only the rows these scenarios use.
-export async function scriptedPeer(page,draftFields={}) {
+export async function scriptedPeer(page,draftFields={},serverBridge={}) {
   const folder='/qa/shared';
   const note=(id,title,text)=>({id,title,plain:text,bodyVersion:1,
     body:[{type:'paragraph',runs:[{text}]}],tags:[],links:[],pinned:true,x:id==='draft'?0:240,y:0});
@@ -67,6 +67,7 @@ export async function scriptedPeer(page,draftFields={}) {
       return reply;
     }
   };
+  Object.assign(bridge,serverBridge);
   await page.exposeFunction('qaWorkspaceCall',(name,args)=>bridge[name](...args));
   await page.addInitScript(names=>{
     window.go={main:{App:Object.fromEntries(names.map(n=>[n,(...args)=>window.qaWorkspaceCall(n,args)]))}};
@@ -126,6 +127,56 @@ async function assertUndo(ctx,text){
 }
 
 export const syncCases={
+  async 'workspace.post-quantum-connection'({page}){
+    const folder='/qa/shared', classic='X25519', hybrid='X25519MLKEM768';
+    const settings=[], info={address:'https://sync.example.invalid:443',transport:'cloudflare',
+      autoConnect:false,requirePostQuantum:false};
+    let negotiated=classic;
+    await scriptedPeer(page,{},{
+      ServerConnection:()=>({...info}),
+      SetServerRequirePostQuantum:(dir,enabled,expectedAddress)=>{
+        assert.equal(dir,folder);
+        assert.equal(expectedAddress,info.address);
+        info.requirePostQuantum=enabled;
+        settings.push(enabled);
+      },
+      SyncSpaceServer:dir=>{
+        assert.equal(dir,folder);
+        if(info.requirePostQuantum && negotiated!==hybrid)throw Error('VD_SERVER_POST_QUANTUM_REQUIRED');
+        Object.assign(info,{keyExchange:negotiated,postQuantum:negotiated===hybrid,tlsVersion:'TLS 1.3'});
+        return 'revision';
+      }
+    });
+    const details=page.locator('#workspace-status-toggle');
+    const panel=page.locator('#workspace-status-details'), policy=panel.getByRole('checkbox',{name:/Require for this server/i});
+    const exchange=panel.locator('#workspace-status-kex');
+    const shows=pattern=>exchange.filter({hasText:pattern}).waitFor();
+    await details.click();
+    // A saved preference alone is not evidence that a connection was negotiated.
+    await shows(/no confirmed connection/i);
+    assert.equal(await policy.isChecked(),false);
+    await panel.locator('#workspace-status-retry').click();
+    await shows(/classical exchange.*X25519.*TLS 1\.3/i);
+    await policy.check();
+    await shows(/connection rejected/i);
+    assert.equal(await policy.isChecked(),true);
+    await panel.locator('#workspace-status-error').filter({hasText:/post-quantum/i}).waitFor();
+    await policy.uncheck();
+    await shows(/classical exchange.*X25519/i);
+    negotiated=hybrid;
+    await policy.check();
+    await shows(/^in use · X25519MLKEM768 · TLS 1\.3$/i);
+    assert.deepEqual(settings,[true,false,true]);
+    await panel.locator('#workspace-status-close').click();
+    await switchTo(page,'Other');
+    await details.click();
+    assert.equal(await panel.locator('#workspace-status-pq').isVisible(),false);
+    await panel.locator('#workspace-status-close').click();
+    await switchTo(page,'Shared');
+    await details.click();
+    await shows(/in use on last connection.*X25519MLKEM768/i);
+    assert.equal(await policy.isChecked(),true);
+  },
   async 'workspace.identical-text-isolated-history'(ctx){
     const {page,primary,openNote}=ctx;
     await scriptedPeer(page);

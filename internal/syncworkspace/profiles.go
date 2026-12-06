@@ -62,7 +62,14 @@ func LoadProfile(folder string) (*syncclient.Profile, error) {
 		return nil, err
 	}
 	defer clear(data)
-	return syncclient.DecodeProfile(data)
+	p, err := syncclient.DecodeProfile(data)
+	if err != nil {
+		return nil, err
+	}
+	if err := applyTransportPolicy(p); err != nil {
+		return nil, err
+	}
+	return p, nil
 }
 
 // BindWorkingCopy verifies the selected project and keeps the local copy's

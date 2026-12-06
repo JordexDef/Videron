@@ -14,12 +14,16 @@ import (
 // The WebView receives a short-lived handle. The verified server credential
 // stays in Go until the user chooses a folder and completes the connection.
 type VerifiedSyncServer struct {
-	Ticket         string `json:"ticket"`
-	Address        string `json:"address"`
-	HasSpace       bool   `json:"hasSpace"`
-	ProjectID      string `json:"projectId"`
-	ProjectName    string `json:"projectName"`
-	ProjectDeleted bool   `json:"projectDeleted,omitempty"`
+	Ticket             string `json:"ticket"`
+	Address            string `json:"address"`
+	HasSpace           bool   `json:"hasSpace"`
+	ProjectID          string `json:"projectId"`
+	ProjectName        string `json:"projectName"`
+	ProjectDeleted     bool   `json:"projectDeleted,omitempty"`
+	KeyExchange        string `json:"keyExchange,omitempty"`
+	TLSVersion         string `json:"tlsVersion,omitempty"`
+	PostQuantum        bool   `json:"postQuantum"`
+	RequirePostQuantum bool   `json:"requirePostQuantum"`
 }
 
 const verificationTicketPrefix = "verified:"
@@ -58,7 +62,11 @@ func (s *Tickets) Generation() uint64 {
 func IsTicket(value string) bool { return strings.HasPrefix(value, verificationTicketPrefix) }
 
 func verifiedServer(p syncclient.Profile, ticket string) VerifiedSyncServer {
-	return VerifiedSyncServer{Ticket: ticket, Address: p.Address, HasSpace: p.Lineage != "" && !p.ProjectDeleted, ProjectID: p.ProjectID, ProjectName: p.ProjectName, ProjectDeleted: p.ProjectDeleted}
+	return VerifiedSyncServer{
+		Ticket: ticket, Address: p.Address, HasSpace: p.Lineage != "" && !p.ProjectDeleted,
+		ProjectID: p.ProjectID, ProjectName: p.ProjectName, ProjectDeleted: p.ProjectDeleted,
+		KeyExchange: p.KeyExchange, TLSVersion: p.TLSVersion, PostQuantum: p.PostQuantum, RequirePostQuantum: p.RequirePostQuantum,
+	}
 }
 
 func (tickets *Tickets) Issue(p syncclient.Profile, generation uint64) (VerifiedSyncServer, error) {
@@ -90,7 +98,11 @@ func (tickets *Tickets) Discard(ticket string) {
 // can authorize operations on the project catalog.
 func (tickets *Tickets) Resolve(input string) (syncclient.Profile, error) {
 	if !IsTicket(input) {
-		return syncclient.ParsePairCode(input)
+		p, err := syncclient.ParsePairCode(input)
+		if err == nil {
+			err = applyTransportPolicy(&p)
+		}
+		return p, err
 	}
 	tickets.mu.Lock()
 	defer tickets.mu.Unlock()
@@ -98,11 +110,15 @@ func (tickets *Tickets) Resolve(input string) (syncclient.Profile, error) {
 	if !ok || !time.Now().Before(entry.expires) {
 		return syncclient.Profile{}, ErrTicket
 	}
+	if err := applyTransportPolicy(&entry.profile); err != nil {
+		return syncclient.Profile{}, err
+	}
+	tickets.entries[input] = entry
 	return entry.profile, nil
 }
 
 func (tickets *Tickets) Verify(ctx context.Context, generation uint64, address, password string) (VerifiedSyncServer, error) {
-	p, err := syncclient.VerifyCredentials(ctx, address, password)
+	p, err := syncclient.VerifyCredentialsWithServerPolicy(ctx, address, password, requiresPostQuantum)
 	if err != nil {
 		return VerifiedSyncServer{}, err
 	}

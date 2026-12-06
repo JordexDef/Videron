@@ -373,7 +373,23 @@ let storageState='local';
 const storageIndicator=mountWorkspaceStatus({
   onManage:()=>{if(ready&&!lockScreen)void serverSettings()},
   onRetry:()=>syncNow(folderSession).catch(error=>notify(storageErrorMessage(error))),
-  onRetrySave:()=>flush().catch(reportWriteError)
+  onRetrySave:()=>flush().catch(reportWriteError),
+  onRequirePostQuantum:async ({folder,address,enabled})=>{
+    const session=folderSession;
+    const current=()=>session && session===folderSession && session.folder===folder && session.connection?.address===address && !lockScreen && !closingApp;
+    if(!current())return;
+    try{
+      await native.SetServerRequirePostQuantum(folder,enabled,address);
+      if(!current())return;
+      clearServerStatus(session);
+      session.connection={...session.connection,requirePostQuantum:enabled,keyExchange:'',tlsVersion:'',postQuantum:false};
+      status();
+      const info=await native.ServerConnection(folder).catch(()=>null);
+      if(!current())return;
+      if(info?.address===address){setServerConnection(session,info);status()}
+      if(!session.serverPaused)queueSync(0);
+    }catch(error){if(current())notify(storageErrorMessage(error))}
+  }
 });
 function status(state=storageState){
   storageState=state;
@@ -390,6 +406,9 @@ function status(state=storageState){
   storageIndicator.update({
     state:connectionState,storageState:state,folder:session?.folder,encrypted:session?.encrypted,
     address:connection?.address,transport:connection?.transport,lastSync:session?.lastSync||connection?.lastSync,
+    keyExchange:connection?.keyExchange,tlsVersion:connection?.tlsVersion,postQuantum:connection?.postQuantum,
+    requirePostQuantum:connection?.requirePostQuantum,canSetPolicy:!!native?.SetServerRequirePostQuantum,
+    pqBlocked:String(error?.message||error)==='VD_SERVER_POST_QUANTUM_REQUIRED',
     error:error?storageErrorMessage(error):'',canManage:ready&&!!native?.ConnectSpaceServer,
     spaceName:spaceTitle(library.active,session?.link??workspace()),serverProjectDeleted:!!session?.serverProjectDeleted
   });
@@ -400,6 +419,7 @@ function storageErrorMessage(error){
     VD_SERVER_CODE:tr('Проверьте код подключения, выданный Videron Sync.','Check the pairing code from Videron Sync.'),
     VD_SERVER_ADDRESS:tr('Проверьте адрес сервера и порт.','Check the server address and port.'),
     VD_SERVER_CERT:tr('Не удалось подтвердить подлинность сервера. Проверьте адрес и сертификат.','Could not verify the server’s identity. Check its address and certificate.'),
+    VD_SERVER_POST_QUANTUM_REQUIRED:tr('На этом компьютере для сервера включён обязательный постквантовый обмен ключами. Согласовать его не удалось.','This device requires post-quantum key exchange for this server. The connection could not negotiate it.'),
     VD_SERVER_AUTH:tr('Сервер отклонил данные для входа. Проверьте пароль или код подключения.','The server rejected the credentials. Check the password or pairing code.'),
     VD_SERVER_TICKET:tr('Введите пароль и проверьте подключение ещё раз.','Enter the password and check the connection again.'),
     VD_SERVER_RATE:tr('Слишком много попыток. Подождите и попробуйте ещё раз.','Too many attempts. Wait a moment and try again.'),

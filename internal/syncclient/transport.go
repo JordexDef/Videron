@@ -27,11 +27,67 @@ const (
 	serverDialTimeout = 7 * time.Second
 )
 
-var ErrAddress = errors.New("VD_SERVER_ADDRESS")
+var (
+	ErrAddress             = errors.New("VD_SERVER_ADDRESS")
+	ErrPostQuantumRequired = errors.New("VD_SERVER_POST_QUANTUM_REQUIRED")
+)
+
+func postQuantumExchange(s *tls.ConnectionState) bool {
+	if s.Version != tls.VersionTLS13 {
+		return false
+	}
+	switch s.CurveID {
+	case tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024:
+		return true
+	}
+	return false
+}
+
+func (p *Profile) observeOrigin(s *tls.ConnectionState) {
+	if s == nil {
+		return
+	}
+	p.TLSVersion = tls.VersionName(s.Version)
+	p.KeyExchange = s.CurveID.String()
+	if s.CurveID == 0 && s.Version <= tls.VersionTLS12 {
+		p.KeyExchange = "RSA"
+	}
+	p.PostQuantum = postQuantumExchange(s)
+}
+
+func connectionError(err error) error {
+	switch {
+	case errors.Is(err, ErrCert):
+		return ErrCert
+	case errors.Is(err, ErrPostQuantumRequired):
+		return ErrPostQuantumRequired
+	default:
+		return ErrOffline
+	}
+}
 
 type serverEndpoint struct {
 	address   string
 	transport string
+}
+
+// A configured origin keeps both carriers on the same host and port.
+func originRoutes(first serverEndpoint) []serverEndpoint {
+	second := serverEndpoint{first.address, TransportTunnel}
+	if first.transport == TransportTunnel {
+		second.transport = TransportDirect
+	}
+	return []serverEndpoint{first, second}
+}
+
+// CanonicalServerAddress returns the first discovery origin, including its
+// port. Stored sync profiles pass an explicit port, which selects one origin.
+func CanonicalServerAddress(address string) (string, error) {
+	endpoints, err := serverEndpoints(address)
+	if err != nil {
+		return "", err
+	}
+	return endpoints[0].address, nil
 }
 
 // An explicit port applies to both transports. Bare hostnames also discover
@@ -60,7 +116,7 @@ func serverEndpoints(input string) ([]serverEndpoint, error) {
 		if err != nil || strings.Trim(host, ".") == "" || strings.Contains(host, "..") || strings.HasPrefix(host, ".") || len(host) > 254 {
 			return nil, ErrAddress
 		}
-		host = strings.ToLower(host)
+		host = strings.ToLower(strings.TrimSuffix(host, "."))
 	}
 	// IPv6 authorities must be bracketed so a final hextet is never
 	// silently interpreted as a port.
@@ -77,11 +133,10 @@ func serverEndpoints(input string) ([]serverEndpoint, error) {
 			return nil, ErrAddress
 		}
 		port = strconv.Itoa(n)
-		modes := []serverEndpoint{endpoint(port, TransportDirect), endpoint(port, TransportTunnel)}
 		if port == "443" {
-			modes[0], modes[1] = modes[1], modes[0]
+			return originRoutes(endpoint(port, TransportTunnel)), nil
 		}
-		return modes, nil
+		return originRoutes(endpoint(port, TransportDirect)), nil
 	}
 	local := ipErr == nil || !strings.Contains(host, ".") || strings.HasSuffix(host, ".local")
 	if local {
@@ -130,7 +185,7 @@ func dialSyncTunnel(ctx context.Context, address string, roots *x509.CertPool) (
 	return ws, nil
 }
 
-func syncHTTPClient(originTLS *tls.Config, modes []string, roots *x509.CertPool) *http.Client {
+func syncHTTPClient(originTLS *tls.Config, modes []string, roots *x509.CertPool, requirePostQuantum bool) *http.Client {
 	transport := &http.Transport{ResponseHeaderTimeout: 30 * time.Second}
 	transport.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		host, _, err := net.SplitHostPort(addr)
@@ -153,6 +208,14 @@ func syncHTTPClient(originTLS *tls.Config, modes []string, roots *x509.CertPool)
 				conn.SetDeadline(deadline)
 				secured := tls.Client(conn, config)
 				err = secured.HandshakeContext(limit)
+				if err == nil && requirePostQuantum {
+					// Only the inner TLS connection reaches the origin. Check it
+					// before handing the socket to net/http, including on fallback.
+					s := secured.ConnectionState()
+					if !postQuantumExchange(&s) {
+						err = ErrPostQuantumRequired
+					}
+				}
 				if err == nil {
 					conn.SetDeadline(time.Time{})
 					cancel()
@@ -161,7 +224,9 @@ func syncHTTPClient(originTLS *tls.Config, modes []string, roots *x509.CertPool)
 				conn.Close()
 			}
 			cancel()
-			if errors.Is(err, ErrCert) {
+			if errors.Is(err, ErrPostQuantumRequired) {
+				failure = ErrPostQuantumRequired
+			} else if errors.Is(err, ErrCert) && failure == ErrOffline {
 				failure = ErrCert
 			}
 			if ctx.Err() != nil {
@@ -181,7 +246,7 @@ func (p *Profile) Client() *http.Client {
 	if p.Transport == TransportTunnel {
 		order[0], order[1] = order[1], order[0]
 	}
-	return syncHTTPClient(PinnedTLS(p.Pin), order, nil)
+	return syncHTTPClient(PinnedTLS(p.Pin), order, nil, p.RequirePostQuantum)
 }
 
 // GotConn identifies the connection selected for this request, including
