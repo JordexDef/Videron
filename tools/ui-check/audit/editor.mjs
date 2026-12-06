@@ -108,6 +108,83 @@ async function captureClipboard(page) {
   });
 }
 export const cases = {
+  'editor.narrow-header': async (ctx) => {
+    const { page } = ctx;
+    await setup(ctx, { title: 'Field observations from the research interviews', ...rich('One two three') });
+    for (const [locale, caption] of [['en', 'Area and links'], ['ru', 'Область и связи']]) {
+      if (locale === 'ru') {
+        await back(page);
+        await page.locator('#language-select').selectOption(locale);
+        await ctx.openNote('draft');
+      }
+      const toggle = page.getByRole('button', { name: caption, exact: true });
+      for (const theme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.waitForFunction(mode => document.documentElement.dataset.theme === mode, theme);
+        await page.setViewportSize({ width: 480, height: 720 });
+        const bounds = await toggle.boundingBox();
+        assert.ok(bounds.width >= 28 && bounds.width <= 40 && bounds.x + bounds.width <= 480,
+          'Compact details control should fit without taking space from the title');
+        await toggle.focus();
+        await page.keyboard.press('Enter');
+        await page.getByRole('complementary', { name: caption }).waitFor();
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+        assert.ok(await toggle.evaluate(el => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none'));
+        await page.keyboard.press('Enter');
+        await page.getByRole('complementary', { name: caption }).waitFor({ state: 'hidden' });
+        await page.setViewportSize({ width: 960, height: 720 });
+        assert.ok(await toggle.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientWidth > 80),
+          'Full caption should fit the button');
+      }
+    }
+  },
+  'editor.overflow-tabs': async (ctx) => {
+    const { page } = ctx;
+    const notes = Array.from({ length: 5 }, (_, i) => ({
+      id: 'tab-' + i, title: 'Field observations from research session ' + i, ...rich('Session ' + i)
+    }));
+    await setup(ctx, rich('Draft'), notes);
+    for (const note of notes) {
+      await back(page);
+      await ctx.openNote(note.id);
+    }
+    await page.setViewportSize({ width: 480, height: 720 });
+    const strip = page.locator('#note-tabs');
+    assert.ok(await strip.evaluate(el => el.scrollWidth > el.clientWidth), 'Fixture must overflow');
+    await page.waitForFunction(() => {
+      const strip = document.querySelector('#note-tabs');
+      const active = strip.querySelector('.is-active').getBoundingClientRect();
+      return active.left >= 0 && active.right <= strip.getBoundingClientRect().right + 1;
+    }, null, { timeout: 1800 });
+    assert.equal(await strip.locator('button').evaluateAll(nodes => nodes.filter(n => n.tabIndex === 0).length), 2,
+      'Only the current tab and its close button should be in the Tab sequence');
+    const picker = page.getByRole('combobox', { name: 'All open tabs' });
+    await picker.selectOption('draft');
+    await page.waitForFunction(() => document.querySelector('.note-tab.is-active')?.dataset.noteId === 'draft');
+    const open = id => strip.locator('[data-note-id="' + id + '"] .note-tab-open');
+    await open('draft').focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Alt+ArrowRight');
+    assert.equal(await strip.locator('.note-tab').nth(2).getAttribute('data-note-id'), 'tab-0');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.note-tab.is-active')?.dataset.noteId === 'tab-0');
+    await open('tab-0').focus();
+    await page.keyboard.press('Delete');
+    await page.waitForFunction(() => document.querySelector('.note-tab.is-active')?.dataset.noteId === 'tab-2');
+    await page.waitForFunction(() => document.activeElement.matches('.note-tab.is-active .note-tab-open'));
+    await page.keyboard.press('Home');
+    const rect = await open('draft').boundingBox();
+    assert.ok(rect.x >= 0 && rect.x + rect.width <= 480, 'Keyboard focus should scroll the target into view');
+    await page.setViewportSize({ width: 1600, height: 720 });
+    await picker.waitFor({ state: 'hidden' });
+    await back(page);
+    await open('draft').focus();
+    for (let count = 5; count > 0; count--) {
+      await page.keyboard.press('Delete');
+      await page.waitForFunction(n => document.querySelectorAll('#note-tabs .note-tab').length === n, count - 1);
+    }
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'graph');
+  },
   'editor.rename-quote': async (ctx) => {
     const { page } = ctx, title = 'Расчёт / sprint 2', values = ['before', 'quoted', 'after'];
     await setup(ctx, rich(...values));

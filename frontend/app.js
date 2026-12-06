@@ -174,7 +174,7 @@ function renderNoteTabs(){
   }
   noteTabs.update(records,editor?noteSession?.note.id:null);
 }
-async function changeNoteTab(id,close=false){
+async function changeNoteTab(id,close=false,keepTabFocus=false){
   const ids=tabsForSpace(),index=ids.indexOf(id),scope=library.active;
   if(index<0 || changingTab || openingNote || spaceOperation || lockScreen || closingApp || reviewing)return;
   changingTab=true;
@@ -199,9 +199,12 @@ async function changeNoteTab(id,close=false){
       if(position>=0)ids.splice(position,1);
       renderNoteTabs();
       const next=ids[position]??ids[position-1];
-      if(active && next)await edit(next);
+      if(active && next){
+        await edit(next);
+        if(keepTabFocus && editor && noteSession?.note.id===next)noteTabs.focus(next);
+      }
       else if(next)noteTabs.focus(next);
-      else if(active)(showingMap()?$('graph'):listNoteRow(id)||$('new-note')).focus({preventScroll:true});
+      else if(active || keepTabFocus)(showingMap()?$('graph'):listNoteRow(id)||$('new-note')).focus({preventScroll:true});
     }else await edit(id);
   }catch(error){reportWriteError(error)}
   finally{
@@ -3049,7 +3052,7 @@ async function loadDesktopLibrary(){
 async function init(){
   initTheme();
   configureTitleSpoilers(document);
-  noteTabs=mountNoteTabs($('note-tabs'),{onOpen:id=>changeNoteTab(id),onClose:id=>changeNoteTab(id,true),onMove:moveNoteTab});
+  noteTabs=mountNoteTabs($('note-tabs'),{onOpen:id=>changeNoteTab(id),onClose:(id,keyboard)=>changeNoteTab(id,true,keyboard),onMove:moveNoteTab});
   translateStatic();$('language-select').value=getLanguage();status();
   paintIcons();drawAtlas($('atlas'));
   window.addEventListener('videron:themechange',()=>{

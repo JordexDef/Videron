@@ -122,13 +122,13 @@ export function mountQuickNoteVoice({input, actions, signal, onStateChange, canS
   }
 
   async function stopRecording(operation) {
-    if (!current(operation) || phase !== 'recording') return;
+    if (phase !== 'recording' || !current(operation)) return false;
     show('transcribing', tr('Распознаём речь…', 'Transcribing speech…'));
     try {
       await recorder.finish();
-      if (!current(operation)) return;
+      if (!current(operation)) return false;
       await decoderReady;
-      if (!current(operation)) return;
+      if (!current(operation)) return false;
       if (stream) {
         try { await stream.finish(); }
         catch (error) {
@@ -141,14 +141,15 @@ export function mountQuickNoteVoice({input, actions, signal, onStateChange, canS
         decoding.add(segments?.finish());
         await decoding.settle();
       }
-    } catch (error) { failed(operation,error); return; }
-    if (!current(operation)) return;
+    } catch (error) { failed(operation,error); return false; }
+    if (!current(operation)) return false;
     recorder.discard();
     recorder = segments = decoding = stream = refinement = decoderReady = insert = null;
     task = null;
     if (lastError || !decoded) show('error', voiceErrorMessage(lastError ?? 'VOICE_EMPTY'));
     else show('idle');
     input.focus({preventScroll:true});
+    return !lastError && decoded;
   }
 
   function commit(text) {
@@ -230,7 +231,7 @@ export function mountQuickNoteVoice({input, actions, signal, onStateChange, canS
       recorder = started;
       const name = recorder.label;
       show('recording', name ? tr('Запись · {name}', 'Recording · {name}', {name}) : tr('Идёт запись…', 'Recording…'));
-      mic.focus({preventScroll:true});
+      if (document.activeElement === document.body) mic.focus({preventScroll:true});
     });
     decoderReady = Promise.all([model,micReady]).then(() => {
       if (!current(operation)) return;
@@ -287,7 +288,7 @@ export function mountQuickNoteVoice({input, actions, signal, onStateChange, canS
         if (offer.preview) show('offer', tr('Для диктовки и предпросмотра нужны две модели ({size}).', 'Dictation and live preview need two models ({size}).', {size}));
         else show('offer', size ? tr('Для диктовки нужна модель ({size}).', 'Dictation requires a model ({size}).', {size}) :
           tr('Для диктовки нужна модель.', 'Dictation requires a model.'));
-        download.focus({preventScroll:true});
+        if (document.activeElement === document.body) download.focus({preventScroll:true});
         return;
       }
       await record(operation, settings);
@@ -302,5 +303,5 @@ export function mountQuickNoteVoice({input, actions, signal, onStateChange, canS
   cancel.addEventListener('click', () => abort(true), {signal});
   signal.addEventListener('abort', () => abort(), {once:true});
   show('idle');
-  return {element:row, busy, cancel:abort, start:() => start(false)};
+  return {element:row, busy, recording:() => phase === 'recording', finish:() => stopRecording(task), cancel:abort, start:() => start(false)};
 }

@@ -53,7 +53,10 @@
   <link rel="stylesheet" href="note-tabs.css">
 </head>
 <body>
-  <div id="note-tabs" class="note-tabs" role="group" hidden></div>
+  <div class="note-tabs-bar" hidden>
+    <div id="note-tabs" class="note-tabs" role="group"></div>
+    <label class="note-tab-picker" hidden><i data-i="chevronDown" aria-hidden="true"></i><select></select></label>
+  </div>
   <div id="shell" hidden>
     <aside class="sidebar" id="sidebar">
       <div class="brand"><img src="icon.svg" alt=""><span>Videron</span></div>

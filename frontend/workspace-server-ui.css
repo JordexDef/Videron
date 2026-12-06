@@ -24,3 +24,4 @@
 .server-change-buttons {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:14px}
 .server-delete-confirm {background:var(--danger-bg,#4c3334);border:1px solid var(--danger-line,#815657);color:var(--fg-error,#ffdedd)}
 .server-delete-confirm:hover {background:var(--danger-hover,#5f3d3e)}
+.space-server-dialog .field input[aria-invalid="true"] {border-color:var(--danger-line,#bf8a81)}

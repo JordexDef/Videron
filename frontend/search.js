@@ -6,6 +6,7 @@ import { isProtectedNote } from './note-vault.js'
 import { icon } from './art.js'
 import { findNotes, searchPreview, searchWorkerSource } from './search-worker.js'
 import { searchTarget } from './search-location.js'
+import { primaryCommand, shortcutAria, shortcutLabel } from './shortcuts.js'
 
 function el(tag, className, text) {
   const node=document.createElement(tag)
@@ -45,10 +46,17 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
   query.setAttribute('aria-autocomplete','list');query.setAttribute('aria-expanded','true')
   const options=el('div','options'),flags={regex:false,exactCase:false,pinned:false,...initialState.flags}
   let restoreId=initialState.activeId
+  const flagButtons=new Map()
+  function setFlag(key,value){
+    flags[key]=value
+    const b=flagButtons.get(key)
+    b.classList.toggle('on',value);b.setAttribute('aria-pressed',String(value))
+  }
   function toggle(key,label,title) {
     const b=el('button','option',label)
-    b.type='button';b.title=title;b.setAttribute('aria-label',title);b.setAttribute('aria-pressed',String(flags[key]));b.classList.toggle('on',flags[key])
-    b.onclick=()=>{flags[key]=!flags[key];b.classList.toggle('on',flags[key]);b.setAttribute('aria-pressed',String(flags[key]));schedule(0)}
+    b.type='button';b.title=title;b.setAttribute('aria-label',title)
+    flagButtons.set(key,b);setFlag(key,flags[key])
+    b.onclick=()=>{setFlag(key,!flags[key]);schedule(0)}
     return b
   }
   const area=el('select','option vs-area')
@@ -64,12 +72,24 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
   updateAreas(initialState.area||'')
   options.append(toggle('regex','.*  Regex',tr('Регулярное выражение','Regular expression')),toggle('exactCase','Aa',tr('Учитывать регистр','Match case')),toggle('pinned',tr('Закреплённые','Pinned'),tr('Только закреплённые','Pinned only')),area)
   const summaryRow=el('div','vs-summary'), status=el('div','vs-status'), results=el('div','results vs-results')
+  const summaryText=el('div','vs-summary-text'), recovery=el('button','vs-recovery')
+  recovery.type='button';recovery.hidden=true
+  status.id='vs-search-status'
+  recovery.onclick=()=>{
+    if(recovery.hidden)return
+    if(recovery.dataset.action==='literal')setFlag('regex',false)
+    else {setFlag('exactCase',false);setFlag('pinned',false);area.value=''}
+    query.focus({preventScroll:true});schedule(0)
+  }
   const mapAction=el('button','button secondary vs-map-action')
   mapAction.type='button';mapAction.disabled=true
   mapAction.innerHTML=icon('map')
   mapAction.append(document.createTextNode(tr('На карте','Show on map')))
-  mapAction.title=tr('Подсветить найденные заметки на карте','Highlight matching notes on the map')
-  summaryRow.append(status)
+  const chord=el('kbd','',shortcutLabel('Ctrl+Enter'))
+  chord.setAttribute('aria-hidden','true');mapAction.append(chord)
+  mapAction.title=tr('Подсветить найденные заметки на карте','Highlight matching notes on the map')+' ('+chord.textContent+')'
+  mapAction.setAttribute('aria-keyshortcuts',shortcutAria('Control+Enter'))
+  summaryText.append(status,recovery);summaryRow.append(summaryText)
   if(onShowOnMap)summaryRow.append(mapAction)
   const announcement=el('div','vs-announcement')
   announcement.setAttribute('role','status')
@@ -104,7 +124,7 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
   rows.style.setProperty('--vs-row-height',rowHeight+'px')
   let worker, blobURL, timer, limitTimer, busy=false, closed=false, serial=0, displayed=-1, list=[], active=-1
   let pendingTimer, announcementTimer, fallbackTimer
-  let useModule=false, unavailable=false, openWhenReady=false
+  let useModule=false, unavailable=false, pendingAction=null
   function stopWorker(){
     worker?.terminate();worker=null;busy=false
     if(blobURL){URL.revokeObjectURL(blobURL);blobURL=null}
@@ -254,24 +274,33 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
       if(announcement.textContent!==message)announcement.textContent=message
     },400)
   }
+  function offerRecovery(action,label){
+    recovery.dataset.action=action;recovery.textContent=label;recovery.hidden=false
+  }
   function display(response){
     clearTimeout(pendingTimer)
     displayed=serial
-    const openFirst=openWhenReady && document.activeElement===query
-    openWhenReady=false
+    const action=document.activeElement===query && pendingAction
+    pendingAction=null
     list=response.matches||[];active=-1;mounted.clear();rows.replaceChildren()
     mapAction.disabled=!list.length || !(query.value || flags.pinned || area.value)
     query.removeAttribute('aria-activedescendant');rows.style.height=list.length*rowHeight+'px'
     results.inert=false;results.removeAttribute('aria-busy')
-    if(response.regexError){
-      const error=response.regexError==='syntax'
+    if(response.regexError || response.error){
+      const error=response.error || (response.regexError==='syntax'
         ? tr('Некорректное регулярное выражение. Проверьте синтаксис шаблона.','Invalid regular expression. Check the pattern syntax.')
-        : tr('Слишком сложное регулярное выражение. Упростите шаблон.','The regular expression is too complex. Simplify the pattern.')
+        : tr('Слишком сложное регулярное выражение. Упростите шаблон.','The regular expression is too complex. Simplify the pattern.'))
+      if(response.regexError)query.setAttribute('aria-invalid','true')
+      query.setAttribute('aria-describedby',status.id)
+      if(flags.regex)offerRecovery('literal',tr('Искать как текст','Search as text'))
       showStatus(error,'error');return
     }
-    if(response.error){showStatus(response.error,'error');return}
     let summary
     if(list.length)summary=tr('Найдено заметок · ','Notes found · ')+list.length.toLocaleString(getLanguage())
+    else if(source.length && (flags.pinned || flags.exactCase || area.value)){
+      summary=tr('С этими фильтрами совпадений нет','No matches with these filters')
+      offerRecovery('filters',tr('Сбросить фильтры','Clear filters'))
+    }
     else if(source.length)summary=tr('Совпадений нет','No matches')
     else if(noteCount)summary=tr('Заметки с отдельным паролем скрыты из общего поиска.','Notes with their own password are excluded from workspace search.')
     else summary=tr('В этом пространстве пока нет заметок','This workspace has no notes yet')
@@ -280,7 +309,8 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
       const index=restoreId?list.findIndex(match=>match.id===restoreId):-1
       results.scrollTop=index<0?0:index*rowHeight
       mark(Math.max(0,index),true)
-      if(openFirst){open(list[active]);return}
+      if(action==='open'){open(list[active]);return}
+      if(action==='map')mapAction.click()
     }
     restoreId=null
   }
@@ -352,8 +382,10 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
     }
   }
   function schedule(delay){
-    clearTimeout(timer);clearTimeout(fallbackTimer);serial++;openWhenReady=false
+    clearTimeout(timer);clearTimeout(fallbackTimer);serial++;pendingAction=null
     mapAction.disabled=true
+    if(document.activeElement===recovery)query.focus({preventScroll:true})
+    recovery.hidden=true;query.removeAttribute('aria-invalid');query.removeAttribute('aria-describedby')
     // Reuse the worker's copy of the workspace for ordinary queries. A regex
     // can run indefinitely, so still interrupt it immediately when superseded.
     if(limitTimer!=null)stopWorker()
@@ -368,11 +400,20 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
     },250)
     timer=setTimeout(()=>{timer=null;lookup()},delay)
   }
-  area.onchange=()=>schedule(0);query.oninput=()=>schedule(50);query.onblur=()=>{openWhenReady=false}
+  area.onchange=()=>schedule(0);query.oninput=()=>schedule(50);query.onblur=()=>{pendingAction=null}
   escape.onclick=dismiss
   shade.onpointerdown=e=>{if(e.target===shade)dismiss()}
   shade.onkeydown=e=>{
-    if(e.defaultPrevented||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||(e.shiftKey&&e.key!=='Tab'))return
+    if(e.defaultPrevented||e.isComposing||e.keyCode===229||(e.shiftKey&&e.key!=='Tab'))return
+    if(onShowOnMap && e.target===query && e.key==='Enter' && primaryCommand(e)){
+      e.preventDefault();e.stopPropagation()
+      if(!e.repeat){
+        if(displayed===serial)mapAction.click()
+        else pendingAction='map'
+      }
+      return
+    }
+    if(e.ctrlKey||e.metaKey||e.altKey)return
     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismiss();return}
     const inResults=results.contains(e.target), atQuery=e.target===query
     if((inResults || atQuery) && list.length && (e.key==='ArrowDown'||e.key==='ArrowUp'||
@@ -386,9 +427,9 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
       e.preventDefault()
       if(e.repeat)return
       if(list[active])open(list[active])
-      else openWhenReady=true
+      else if(displayed!==serial)pendingAction='open'
     }else if(e.key==='Tab'){
-      const last=mounted.get(active)||area
+      const last=mounted.get(active)||(recovery.hidden?area:recovery)
       if(e.shiftKey&&e.target===escape){e.preventDefault();last.focus()}
       else if(!e.shiftKey&&e.target===last){e.preventDefault();escape.focus()}
     }

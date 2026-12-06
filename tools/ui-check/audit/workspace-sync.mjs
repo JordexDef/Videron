@@ -127,6 +127,40 @@ async function assertUndo(ctx,text){
 }
 
 export const syncCases={
+  async 'workspace.server-signin-recovery'({page}){
+    const calls=[];
+    await scriptedPeer(page,{},{
+      ConnectSpaceServer:()=>{},
+      VerifySyncServer:(address,password)=>{
+        calls.push(address);
+        if(address==='bad host')throw Error('VD_SERVER_ADDRESS');
+        if(password==='incorrect')throw Error('VD_SERVER_AUTH');
+        return {address:'https://example.invalid:443',ticket:'test-ticket',hasSpace:false};
+      }
+    });
+    await page.locator('#workspace-switch').click();
+    await page.getByRole('menuitem',{name:'Your server…',exact:true}).click();
+    const panel=page.locator('.space-server-dialog'), address=panel.getByLabel('Server address'), password=panel.getByLabel('Server password');
+    const check=panel.getByRole('button',{name:'Check connection'}), error=panel.getByRole('alert');
+    const focused=field=>field.evaluate(el=>document.activeElement===el);
+    await address.fill('');await check.click();
+    assert.ok(await focused(address));assert.equal(await address.getAttribute('aria-invalid'),'true');
+    await address.fill('bad host');await address.press('Enter');
+    assert.ok(await focused(password),'Enter should take the user to the missing password');
+    await password.press('Enter');assert.equal(await password.getAttribute('aria-invalid'),'true');
+    assert.equal(calls.length,0);
+    await password.fill('incorrect');await check.click();
+    await error.filter({hasText:/address/i}).waitFor();assert.ok(await focused(address));
+    assert.equal(await address.getAttribute('aria-invalid'),'true');
+    assert.equal(await password.inputValue(),'incorrect');
+    await address.fill('example.invalid');assert.equal(await address.getAttribute('aria-invalid'),null);
+    await address.press('Enter');await error.filter({hasText:/password/i}).waitFor();
+    assert.ok(await focused(password));assert.equal(await password.getAttribute('aria-invalid'),'true');
+    assert.equal(await password.evaluate(el=>el.selectionEnd-el.selectionStart),'incorrect'.length);
+    await page.keyboard.insertText('correct');await password.press('Enter');
+    await panel.getByText('Server access verified',{exact:true}).waitFor();
+    assert.deepEqual(calls,['bad host','example.invalid','example.invalid']);
+  },
   async 'workspace.post-quantum-connection'({page}){
     const folder='/qa/shared', classic='X25519', hybrid='X25519MLKEM768';
     const settings=[], info={address:'https://sync.example.invalid:443',transport:'cloudflare',

@@ -105,6 +105,20 @@ export function openWorkspaceServer(options){
   address.input.placeholder='sync.example.net';address.input.inputMode='url';address.input.autocapitalize='none'
   address.input.value=lastServerAddress()
   const password=field(tr('Пароль сервера','Server password'),'password')
+  error.id='server-signin-error'
+  function clearFieldError(){
+    for(const input of [address.input,password.input]){
+      input.removeAttribute('aria-invalid')
+      input.removeAttribute('aria-describedby')
+    }
+  }
+  function fieldError(input,message,focus=true){
+    clearFieldError()
+    input.setAttribute('aria-invalid','true')
+    input.setAttribute('aria-describedby',error.id)
+    error.textContent=message
+    if(focus){input.focus();input.select()}
+  }
   credentials.append(address.row,password.row)
   const code=field(tr('Код подключения','Pairing code'),'password')
   legacy.append(code.row)
@@ -116,6 +130,7 @@ export function openWorkspaceServer(options){
   }
   function invalidate(){
     generation++;checkProgress='';differentSpace=false
+    clearFieldError()
     discard(verified?.ticket);verified=null
     picker?.clear();encryption.clear()
     copies.replaceChildren();projectHost.replaceChildren();picker=null
@@ -253,9 +268,13 @@ export function openWorkspaceServer(options){
   }
 
   async function verify(){
-    if(checkProgress || pairing || verified || !address.input.value.trim() || !password.input.value)return
+    if(checkProgress || pairing || verified)return
+    if(!address.input.value.trim())return fieldError(address.input,tr('Введите адрес сервера.','Enter the server address.'))
+    if(!password.input.value)return fieldError(password.input,tr('Введите пароль сервера.','Enter the server password.'))
     const attempt=++generation
     if(document.activeElement===check)password.input.focus({preventScroll:true})
+    const submittedFrom=document.activeElement
+    clearFieldError()
     checkProgress=tr('Проверяем подключение…','Checking connection…');error.textContent='';update()
     let result
     try{
@@ -278,7 +297,12 @@ export function openWorkspaceServer(options){
       else{defaultAction().focus();if(result.hasSpace && onFindCopies)void findCopies(result.ticket,attempt)}
     }catch(e){
       discard(result?.ticket)
-      if(attempt===generation && box.isConnected)error.textContent=onError(e)
+      if(attempt===generation && box.isConnected){
+        const reason=String(e?.message||e).split('|')[0]
+        const input=!result && (reason==='VD_SERVER_ADDRESS'?address.input:reason==='VD_SERVER_AUTH'?password.input:null)
+        if(input)fieldError(input,onError(e),document.activeElement===submittedFrom)
+        else error.textContent=onError(e)
+      }
     }finally{
       if(attempt===generation && box.isConnected){checkProgress='';update()}
     }
@@ -291,7 +315,7 @@ export function openWorkspaceServer(options){
     changeMode.hidden=!native?.VerifySyncServer || !!verified
     changeMode.textContent=pairing?tr('Ввести адрес и пароль','Use address and password'):tr('Использовать код подключения','Use a pairing code')
     check.hidden=ready
-    check.disabled=!!checkProgress || !address.input.value.trim() || !password.input.value
+    check.disabled=!!checkProgress
     check.classList.toggle('is-busy',!!checkProgress)
     const checkLabel=checkProgress || tr('Проверить подключение','Check connection')
     if(check.textContent!==checkLabel)check.textContent=checkLabel
@@ -341,7 +365,10 @@ export function openWorkspaceServer(options){
   form.onsubmit=e=>{e.preventDefault();(pairing || verified?defaultAction():check).click()}
   form.onkeydown=e=>{
     if(e.target.tagName==='INPUT' && e.key==='Enter' && !e.isComposing){
-      e.preventDefault();(pairing || verified?defaultAction():check).click()
+      e.preventDefault()
+      if(e.target===address.input && address.input.value.trim() && !password.input.value){password.input.focus();return}
+      const submit=pairing || verified?defaultAction():check
+      submit.click()
     }
   }
   update();focusFirstField()

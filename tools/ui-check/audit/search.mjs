@@ -118,9 +118,10 @@ export const cases = {
     assert.deepEqual(restored,before.slice(0,2),'Esc restores the original camera and unmarked bubbles');
 
     await start(p,primary);
+    await q.fill('Signed');
+    await found(p,['Signed']);
     await q.fill('Archive');
-    await found(p,['Archive']);
-    await show.click();
+    await q.press(primary+'+Enter');
     await p.locator('#clear-map-search').waitFor();
     await p.mouse.click(box.x+box.width/2,box.y+box.height/2);
     await p.locator('#selection').getByText(distant.title,{exact:true}).waitFor();
@@ -216,6 +217,14 @@ export const cases = {
     await found(p, ['Child pin']);
     await scope.selectOption('_none');
     await found(p, ['Outside']);
+    await query(p).fill('fox');
+    await found(p, []);
+    await d.getByRole('button', { name: 'Clear filters' }).click();
+    await found(p, notes.map(n=>n.title));
+    assert.equal(await query(p).inputValue(), 'fox');
+    assert.equal(await query(p).evaluate(el=>el===document.activeElement),true);
+    assert.equal(await scope.inputValue(), '');
+    assert.equal(await d.getByRole('button', {name:'Pinned only'}).getAttribute('aria-pressed'),'false');
     await query(p).press('Escape');
   },
   async 'search.regex-code'({ page: p, primary, seed }) {
@@ -235,6 +244,13 @@ export const cases = {
     assert.match(await p.locator('.vs-status').innerText(), /invalid regular expression/i);
     await q.press('Enter');
     assert.equal(await d.isVisible(), true);
+    assert.equal(await q.getAttribute('aria-invalid'), 'true');
+    await d.getByRole('button',{name:'Search as text'}).click();
+    await found(p,['Trace']);
+    assert.equal(await q.inputValue(),'(');
+    assert.equal(await q.getAttribute('aria-invalid'),null);
+    assert.equal(await q.evaluate(el=>el===document.activeElement),true);
+    await d.getByRole('button', { name: 'Regular expression' }).click();
     const pattern = 'ERR-\\d{2}';
     await q.fill(pattern);
     await found(p, ['Trace']);

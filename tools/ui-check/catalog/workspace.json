@@ -121,6 +121,12 @@
       "source": "frontend/workspace-status.js"
     },
     {
+      "id": "workspace.check-server-credentials",
+      "label": "Verify a server address and password",
+      "entry": "Space menu → Your server… → Check connection",
+      "source": "frontend/workspace-server-ui.js"
+    },
+    {
       "id": "workspace.require-post-quantum",
       "label": "Require post-quantum key exchange for the current server",
       "entry": "Connection details → Require for this server",
@@ -206,6 +212,13 @@
     }
   ],
   "scenarios": [
+    {
+      "id": "workspace.server-signin-recovery",
+      "actions": ["workspace.check-server-credentials"],
+      "steps": ["Enter a server address and press Enter before typing a password.", "Submit an invalid address and then an incorrect password. Correct each field and verify again."],
+      "expected": "The form identifies and focuses the field that needs attention, keeps the other value and clears obsolete feedback. Only complete credentials reach the server.",
+      "risk": "medium"
+    },
     {
       "id": "workspace.post-quantum-connection",
       "actions": ["workspace.status", "workspace.require-post-quantum", "workspace.switch"],

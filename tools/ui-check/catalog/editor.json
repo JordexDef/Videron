@@ -1,5 +1,7 @@
 {
   "actions": [
+    {"id":"editor.details","label":"Open note details","entry":"Use Area and links in the editor header.","source":"frontend/editor.js"},
+    {"id":"editor.tabs","label":"Navigate and close open notes","entry":"Use the tab strip, its keyboard controls or the overflow picker.","source":"frontend/note-tabs.js"},
     {"id":"editor.title","label":"Rename an open note","entry":"Edit Note title in the header.","source":"frontend/editor.js"},
     {"id":"editor.save","label":"Flush the current note","entry":"Press Ctrl+S in the note.","source":"frontend/editor.js"},
     {"id":"editor.back","label":"Return to the originating view","entry":"Click Back to map or the editor back button.","source":"frontend/editor.js"},
@@ -76,6 +78,8 @@
     {"id":"editor.grid-copy","label":"Copy the complete selected field","entry":"Press Ctrl+C in a selected CSV or TSV cell.","source":"frontend/delimited-grid.js"}
   ],
   "scenarios": [
+    {"id":"editor.narrow-header","actions":["editor.details","editor.back"],"steps":["Switch between Russian and English and between system light and dark themes. Resize the editor to 480 pixels.","Focus Area and links and use Enter to open and close the panel. Widen the window."],"expected":"The compact control has a localized accessible name, a visible icon and keyboard focus, and toggles the details panel. Its full caption fits the button on wider windows.","risk":"medium"},
+    {"id":"editor.overflow-tabs","actions":["editor.tabs","editor.back"],"steps":["Open six notes, narrow the window, and switch to an offscreen note using the list of open tabs.","Move focus to another tab, reorder it, open it and close the active tab from the keyboard."],"expected":"The overflow list fits the window. Keyboard navigation skips inactive tab buttons, the selected note stays in view, and closing it leaves focus on the next tab.","risk":"medium"},
     {"id":"editor.rename-quote","actions":["editor.title","editor.quote","editor.save","editor.back"],"steps":["Rename the open note and apply Quote to its middle paragraph.","Save, return to the library and reopen it."],"expected":"The new sidebar title, quotation and surrounding ordinary paragraphs survive reopening.","risk":"medium"},
     {"id":"editor.inline-ink-link","actions":["editor.bold","editor.italic","editor.color","editor.link"],"steps":["Select the middle word and apply bold, italic and a palette color. Select a different word and attach a URL with Ctrl+K.","Reopen the note and inspect all runs."],"expected":"The styled word retains all three marks, the separate label links to the intended URL and the neighbouring text stays plain.","risk":"high"},
     {"id":"editor.number-to-task","actions":["editor.numbering","editor.task","editor.undo"],"steps":["Type 1) and a space, add a second item with Enter, then toggle Task on the second line.","Undo the conversion."],"expected":"Both list markers increment, only the second line becomes a checkbox, and undo recovers its prior numbering and text.","risk":"medium"},

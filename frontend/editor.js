@@ -217,7 +217,8 @@ function noteDetails({root,note,notes,areas,current,update,openNote,openTag}) {
     if(expanded)sync()
     try { localStorage.setItem('videron.note-details.v1',expanded?'open':'closed') } catch {}
   }
-  const toggle=button(caption,'details',()=>setExpanded(!expanded),true)
+  const toggle=button(caption,'details',()=>setExpanded(!expanded))
+  toggle.append(el('span','ve-details-label',caption))
   toggle.classList.add('ve-details-toggle')
   toggle.setAttribute('aria-controls',panel.id)
   show()

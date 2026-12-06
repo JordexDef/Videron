@@ -105,6 +105,8 @@
 }
 .ve-head-divider,.ve-divider { width: 1px; height: 16px; background: var(--ve-line); flex-shrink: 0; }
 .ve-count,.ve-message { color: var(--ve-muted); font-size: 12px; }
+.ve-count { white-space: nowrap; }
+.ve-head > .ve-btn { flex: none; }
 .ve-message { color: var(--ve-accent); }
 .ve-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-color: var(--ve-scroll-thumb,#525252) transparent; }
 .ve-under-head { position: relative; z-index: 4; display: flex; flex: none; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px; min-height: 43px; padding: 5px 12px; border-bottom: 1px solid var(--ve-line); background: var(--ve-bg); }
@@ -299,6 +301,10 @@ button.ve-tag { background: transparent; cursor: pointer; }
   .ve-side-label,.ve-side-links { max-width: 320px; }
   .ve-side-links { border-top: 0; }
   .ve-head { padding: 0 16px; gap: 10px; }
+}
+@media(max-width:620px) {
+  .vd-editor .ve-details-toggle { width:32px; padding:0; }
+  .ve-details-toggle .ve-details-label { display:none; }
 }
 @media(max-width:430px) {
   .ve-layout { padding-inline: 16px; }

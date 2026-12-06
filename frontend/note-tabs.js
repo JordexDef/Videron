@@ -7,9 +7,14 @@ const kindIcon = { text: 'newTextNote', canvas: 'newCanvas', data: 'newData', qu
 
 export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
   const doc = root.ownerDocument;
+  const bar = root.parentElement;
+  const picker = bar.querySelector('.note-tab-picker');
+  const list = picker.querySelector('select');
   const tabs = new Map();
   let order = [];
   let selected = null;
+  let roving = null;
+  let stripWidth = 0;
   let drag = null;
   let drop = null;
   let frame = 0;
@@ -22,6 +27,7 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
     const open = doc.createElement('button');
     open.type = 'button';
     open.className = 'note-tab-open';
+    open.tabIndex = -1;
     const symbol = doc.createElement('span');
     symbol.className = 'note-tab-icon';
     symbol.setAttribute('aria-hidden', 'true');
@@ -30,6 +36,7 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
     const close = doc.createElement('button');
     close.type = 'button';
     close.className = 'note-tab-close';
+    close.tabIndex = -1;
     close.innerHTML = icon('x');
     open.append(symbol, title);
     item.append(open, close);
@@ -37,14 +44,16 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
       if (!ignoreClick || event.detail === 0) onOpen(id);
       ignoreClick = false;
     });
-    close.addEventListener('click', () => onClose(id));
+    close.addEventListener('click', event => onClose(id, event.detail === 0));
     open.addEventListener('pointerdown', event => {
       if (!event.isPrimary || event.button !== 0 || drag) return;
       ignoreClick = false;
       drag = { id, pointer: event.pointerId, x: event.clientX, y: event.clientY, active: false };
       open.setPointerCapture(event.pointerId);
     });
-    return { item, open, close, symbol, title, label: null, locked: null, art: null, color: null };
+    const option = doc.createElement('option');
+    option.value = id;
+    return { item, open, close, option, symbol, title, label: null, locked: null, art: null, color: null };
   }
 
   function paintTab(view, tab, active) {
@@ -56,6 +65,7 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
       view.locked = locked;
       view.open.title = label;
       view.open.setAttribute('aria-label', label);
+      view.option.textContent = label;
       if (locked) {
         const mask = doc.createElement('span');
         mask.className = 'note-title-spoiler';
@@ -91,6 +101,41 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
     return true;
   }
 
+  function setRoving(id) {
+    if (roving === id) return;
+    const previous = tabs.get(roving);
+    if (previous) previous.open.tabIndex = previous.close.tabIndex = -1;
+    roving = id;
+    const current = tabs.get(id);
+    if (current) current.open.tabIndex = current.close.tabIndex = 0;
+  }
+
+  function updateOverflow() {
+    if (bar.hidden) return;
+    // Measure against the full strip so that the picker can disappear again.
+    const width = bar.clientWidth;
+    const overflow = root.scrollWidth > width;
+    const resized = width !== stripWidth || overflow === picker.hidden;
+    stripWidth = width;
+    if (!overflow && picker.contains(doc.activeElement)) focus(roving);
+    picker.hidden = !overflow;
+    if (overflow && resized) {
+      const id = doc.activeElement.closest('.note-tab')?.dataset.noteId ?? selected;
+      tabs.get(id)?.item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }
+  const observer = new ResizeObserver(updateOverflow);
+  observer.observe(bar);
+  root.addEventListener('focusin', event => {
+    const id = event.target.closest('.note-tab')?.dataset.noteId;
+    if (id) setRoving(id);
+  });
+  list.addEventListener('change', () => {
+    const target = list.value;
+    list.selectedIndex = order.indexOf(selected);
+    if (tabs.has(target)) onOpen(target);
+  });
+
   function update(records, activeId) {
     if (drag && !records.some(tab => tab.id === drag.id)) finishDrag(false);
     const nextOrder = records.map(tab => tab.id);
@@ -99,20 +144,30 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
     for (const [id, view] of tabs) {
       if (keep.has(id)) continue;
       view.item.remove();
+      view.option.remove();
       tabs.delete(id);
     }
     let next = root.firstElementChild;
+    let nextOption = list.firstElementChild;
     for (const tab of records) {
       let view = tabs.get(tab.id);
       if (!view) tabs.set(tab.id, view = makeTab(tab.id));
       paintTab(view, tab, tab.id === activeId);
       if (view.item !== next) root.insertBefore(view.item, next);
+      if (view.option !== nextOption) list.insertBefore(view.option, nextOption);
       next = view.item.nextElementSibling;
+      nextOption = view.option.nextElementSibling;
     }
     order = nextOrder;
     root.setAttribute('aria-label', tr('Открытые заметки', 'Open notes'));
-    root.hidden = records.length === 0;
-    doc.documentElement.classList.toggle('has-note-tabs', !root.hidden);
+    list.title = tr('Все открытые вкладки', 'All open tabs');
+    list.setAttribute('aria-label', list.title);
+    list.selectedIndex = order.indexOf(activeId);
+    bar.hidden = records.length === 0;
+    doc.documentElement.classList.toggle('has-note-tabs', !bar.hidden);
+    const focused = oldFocus?.closest('.note-tab')?.dataset.noteId;
+    setRoving(tabs.has(focused) ? focused : activeId ?? (tabs.has(roving) ? roving : order[0]));
+    updateOverflow();
     if (root.contains(oldFocus) && doc.activeElement !== oldFocus) oldFocus.focus({ preventScroll: true });
     if (activeId !== selected) {
       selected = activeId;
@@ -204,7 +259,7 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
     if (!delta && event.key !== 'Home' && event.key !== 'End' && event.key !== 'Delete') return;
     event.preventDefault();
     event.stopPropagation();
-    if (event.key === 'Delete') onClose(id);
+    if (event.key === 'Delete') onClose(id, true);
     else if (event.altKey && order[next]) {
       onMove(id, (delta > 0 ? order[next + 1] : order[next]) ?? null);
       focus(id);

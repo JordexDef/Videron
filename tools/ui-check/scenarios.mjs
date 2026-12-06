@@ -115,12 +115,84 @@ for (const engine of [chromium, webkit]) {
       await checkTableSelection(browser, origin);
     });
 
+    it('typing a map quick entry keeps the caret when the dictation download offer arrives', async t => {
+      const quick = {...testNote(), type:'quick', x:-160, y:90, body:[], plain:''};
+      const {page, mac} = await startSession(browser,t,[quick]);
+      await page.evaluate(() => {
+        localStorage.setItem('videron.voice.v1', JSON.stringify({model:'fast', language:'en'}));
+        window.downloads = 0;
+        window.go = {main:{App:{
+          VoiceStatus:() => new Promise(resolve => { window.offerModel = () => resolve({supported:true,ready:false}); }),
+          PrepareVoice:() => { window.downloads++; }, TranscribeVoice(){},
+        }}};
+      });
+      const graph = await page.locator('#graph').boundingBox();
+      await page.mouse.move(graph.x+graph.width/2-160,graph.y+graph.height/2+90);
+      await page.locator('.map-quick-entry').click();
+      const input = page.locator('.quick-capture-input');
+      await page.keyboard.type('Keep');
+      await page.evaluate(() => window.offerModel());
+      await page.getByRole('button',{name:'Download and record'}).waitFor();
+      await page.keyboard.type(' typing');
+      assert.equal(await input.inputValue(),'Keep typing');
+      assert.equal(await page.evaluate(() => window.downloads),0);
+      await page.keyboard.press(mac ? 'Meta+Enter' : 'Control+Enter');
+      await input.waitFor({state:'detached'});
+      await page.getByRole('treeitem',{name:quick.title,exact:true}).click();
+      await page.locator('.ve-quick-entry-text').first().waitFor();
+      assert.deepEqual(await page.locator('.ve-quick-entry-text').allTextContents(),['Keep typing']);
+    });
+
+    it('the quick entry checkmark and shortcut finish dictation, wait for the last words and preserve an unsuccessful draft', async t => {
+      const quick = {...testNote(), type:'quick', body:[], plain:''};
+      const {page} = await startSession(browser,t,[quick]);
+      await page.evaluate(() => {
+        localStorage.setItem('videron.voice.v1', JSON.stringify({model:'live',language:'en'}));
+        Object.defineProperty(navigator,'platform',{configurable:true,value:'MacIntel'});
+        window.go = {main:{App:{
+          VoiceStatus(){}, PrepareVoice(){}, TranscribeVoice(){}, PrepareVoiceStream(){},
+          VoiceStreamStatus:() => ({supported:true,ready:true}), StartVoiceStream:async () => 1,
+          NativeVoiceDevices:() => [], AuthorizeNativeVoice(){},
+          StartNativeVoice:() => ({id:1,label:'Test input',sampleRate:16000}),
+          ReadNativeVoice:() => ({}), FinishNativeVoice:() => ({}), StopNativeVoice:async () => {},
+          FinishVoiceStream:() => new Promise(resolve => { window.finalWords = text => resolve({text}); }),
+          CancelVoiceStream(){},
+        }}};
+      });
+      await page.getByRole('treeitem',{name:quick.title,exact:true}).click();
+      const add = page.locator('.ve-quick-tools').getByRole('button',{name:'Add entry',exact:true});
+      const input = page.locator('.quick-capture-input');
+      const save = page.locator('.quick-capture-save');
+      async function dictate(words, useShortcut) {
+        await page.locator('.quick-capture-mic').click();
+        await page.locator('.quick-capture-mic[aria-pressed="true"]').waitFor();
+        assert(await save.isEnabled(),'confirming must work while the microphone is recording');
+        if (useShortcut) await input.press(await save.getAttribute('aria-keyshortcuts'));
+        else await save.click();
+        await page.waitForFunction(() => typeof window.finalWords === 'function');
+        assert(await save.isDisabled(),'only one submission while the final transcription is pending');
+        await page.evaluate(text => { window.finalWords(text); delete window.finalWords; },words);
+      }
+      await add.click();
+      await dictate('first result',false);
+      await input.waitFor({state:'detached'});
+      await add.click();
+      await input.fill('My draft');
+      await dictate('',true);
+      await page.locator('.quick-capture-voice.is-error').waitFor();
+      assert.equal(await input.inputValue(),'My draft');
+      await dictate('final words',true);
+      await input.waitFor({state:'detached'});
+      assert.deepEqual(await page.locator('.ve-quick-entry-text').allTextContents(),['My draft final words','first result']);
+    });
+
     it('quick entry drafts follow their own notes across the map and editors until saved or discarded', async t => {
       const quick=(id,title,x)=>({...testNote(),id,title,x,y:90,type:'quick',body:[],plain:''});
       const notes=[quick('a','Quick A',-160),quick('b','Quick B',180)];
       const other={name:'Second workspace',notes:[quick('a','Quick elsewhere',0)],areas:[]};
       const {page}=await startSession(browser,t,notes,{other});
       await page.evaluate(()=>{
+        localStorage.setItem('videron.voice.v1', JSON.stringify({model:'fast',language:'en'}));
         window.dictationStarts=0;
         window.go={main:{App:{VoiceStatus(){window.dictationStarts++;return {supported:true,ready:false}},
           PrepareVoice(){},TranscribeVoice(){}}}};
