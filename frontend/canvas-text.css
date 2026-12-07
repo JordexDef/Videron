@@ -1,4 +1,17 @@
 .vb-rich-item { container-type: size; }
+.vb[data-tool="select"] .vb-rich-item:has(> .ve-embedded-editor) { cursor: grab; }
+.vb-rich-grip {
+  display: none; position: absolute; right: 100%; top: 0; width: 24px; height: 28px;
+  transform: scale(var(--vb-inverse)); transform-origin: top right;
+  border: 1px solid var(--ve-line); border-radius: 6px; padding: 0;
+  color: var(--ve-muted); background: var(--ve-panel); cursor: grab; touch-action: none;
+}
+.vb-rich-grip::before {
+  content: ''; display: block; width: 10px; height: 15px; margin: auto;
+  background: radial-gradient(circle,currentColor 1.15px,transparent 1.5px) 0 0 / 5px 5px;
+}
+.vb[data-tool="select"]:not(.vb-space) .vb-rich-frame:not(.vb-object-locked):is(:hover,.is-rich-active) > .vb-rich-grip { display: block; }
+.vb-rich-grip:active, .vb.vb-grabbed .vb-rich-item { cursor: grabbing; }
 .vb-stage:has(.vb-rich-item:focus-within) { overflow: clip; }
 .ve-embedded-editor {
   position: relative;
@@ -11,7 +24,7 @@
 }
 .ve-embedded-editor > .ve-content {
   order: 0;
-  min-height: 100%;
+  min-height: 0;
   flex: none;
   display: flow-root;
   overflow: visible;

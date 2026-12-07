@@ -2,6 +2,7 @@ import {icon} from './art.js';
 import {tr} from './i18n.js';
 import {folderLabel} from './folder-links.js';
 import {createWorkspaceActivity} from './workspace-activity.js';
+import {createPasswordField} from './vault-password-field.js';
 
 function element(tag,className,text){
   const node=document.createElement(tag);
@@ -19,6 +20,18 @@ function glyph(name){
   span.setAttribute('aria-hidden','true');span.innerHTML=icon(name);
   return span;
 }
+let transferChoiceId=0;
+export function noteTransferChoice({label,description,symbol,run}){
+  const choice=button('','note-transfer-choice',run);
+  const text=element('span','note-transfer-choice-text');
+  const detail=element('span','note-transfer-detail',description);
+  detail.id='note-transfer-detail-'+(++transferChoiceId);
+  text.append(element('strong','',label),detail);
+  choice.append(glyph(symbol),text,glyph('chevron'));
+  choice.setAttribute('aria-label',label);
+  choice.setAttribute('aria-describedby',detail.id);
+  return choice;
+}
 function iconButton(symbol,label,action){
   const b=button('','icon-button',action);
   b.title=label;b.setAttribute('aria-label',label);b.append(glyph(symbol));
@@ -30,25 +43,27 @@ export function checkLabel(label){
   return {row,input};
 }
 
-export function spaceEncryptionFields(projectProtected){
+export function spaceEncryptionFields(projectProtected,required=false){
   const row=element('div'),choice=checkLabel(tr('Зашифровать пространство','Encrypt space'));
   const fields=element('div','space-passphrase'),error=element('div','vault-error');
   error.setAttribute('role','alert');
-  choice.input.checked=!!projectProtected;
-  function field(label){
-    const wrap=element('label','field',label),input=element('input');
-    input.type='password';input.autocomplete='new-password';input.spellcheck=false;
-    wrap.append(input);fields.append(wrap);
-    return input;
+  choice.input.checked=required||!!projectProtected;
+  choice.row.hidden=required;
+  const controls=[];
+  function field(label,name){
+    const control=createPasswordField(label,{className:'field',name,autocomplete:'new-password',required:false});
+    controls.push(control);fields.append(control.element);
+    return control.input;
   }
-  const password=field(tr('Пароль (от 8 символов)','Password (8+ characters)'));
-  const confirm=field(tr('Повторите пароль','Confirm password'));
+  const password=field(tr('Пароль (от 8 символов)','Password (8+ characters)'),'space-password');
+  const confirm=field(tr('Повторите пароль','Confirm password'),'space-confirm');
   fields.append(error);row.append(choice.row,fields);
   function clearError(){
     error.textContent='';password.removeAttribute('aria-invalid');confirm.removeAttribute('aria-invalid');
   }
   function clear(){
-    password.value='';confirm.value='';clearError();
+    for(const control of controls){control.input.value='';control.conceal()}
+    clearError();
   }
   function setAvailable(available){
     row.hidden=!available;fields.hidden=!available || !choice.input.checked;
@@ -121,47 +136,59 @@ export function spaceDialog(dialog,title,onError){
   return {box,close,error,run};
 }
 
-export function openCreateSpace({dialog,native,projectProtected,onCreate,onError,sourceName}){
+export function openCreateSpace({dialog,native,projectProtected,onCreate,onCreated,onError,sourceName,copy=false,requirePassword=false}){
   const moving=sourceName!==undefined;
-  const title=moving?tr('Перенести пространство в папку','Move space to a folder'):tr('Новое пространство','New space');
+  const title=copy?tr('Зашифрованная копия пространства','Encrypted copy of space'):
+    moving?tr('Перенести пространство в папку','Move space to a folder'):tr('Новое пространство','New space');
   const {box,close,error,run}=spaceDialog(dialog,title,onError);
   const form=element('form'),field=element('label','field',tr('Название','Name')),name=element('input');
-  name.required=true;name.maxLength=80;name.value=sourceName??'';name.autocomplete='off';
+  name.name='space-name';
+  const suffix=tr(' (копия)',' (copy)');
+  name.required=true;name.maxLength=80;name.value=copy?sourceName.slice(0,80-suffix.length)+suffix:sourceName??'';name.autocomplete='off';
   field.append(name);form.append(field);
-  const encryption=spaceEncryptionFields(projectProtected);
-  let folder='';
+  if(copy)form.append(element('p','space-hint space-copy-scope',tr('Карта и заметки будут скопированы в другую папку с новым паролем. Исходная папка, её история и прежние копии на сервере сохранят прежнюю защиту.','Your map and notes will be copied to another folder with a new password. The original folder, its history and any existing server copies keep their current protection.')));
+  const encryption=spaceEncryptionFields(projectProtected,requirePassword);
+  let folder='',suggestedName='';
   const save=element('button','button primary');save.type='submit';
   function update(){
     encryption.setAvailable(!!folder);
-    save.textContent=moving?tr('Перенести','Move'):tr('Создать','Create');
+    save.textContent=copy?tr('Создать копию','Create copy'):moving?tr('Перенести','Move'):tr('Создать','Create');
     save.disabled=!name.value.trim() || (moving && !folder);
   }
-  name.oninput=update;
+  name.oninput=()=>{suggestedName='';update()};
   if(native?.PickFolder){
-    const location=element('div','space-location'),caption=element('div','space-label',tr('Папка хранения','Storage folder'));
-    const controls=element('div','space-location-controls'),hint=element('p','space-hint');
-    const path=element('span');
+    const location=element('div','space-location');
+    const caption=element('div','space-label',tr('Место хранения','Storage location'));
+    const controls=element('div','space-location-controls'),value=element('span','space-location-value'),options=element('span','space-location-actions');
+    const protection=element('p','space-hint');
+    const path=element('span'),pathIcon=glyph('layers');
+    value.append(pathIcon,path);
     const choose=button('','button secondary space-choose',()=>run(async()=>{
       const selected=await native.PickFolder(tr('Выберите папку','Choose a folder'));
       if(!selected || !box.isConnected)return;
       if(folder!==selected)encryption.clear();
       folder=selected;
-      if(!name.value.trim())name.value=folderLabel(folder).slice(0,80);
+      if(!name.value.trim() || name.value===suggestedName)name.value=suggestedName=folderLabel(folder).slice(0,80);
       updateLocation();update();
     },tr('Выбираем папку…','Choosing a folder…')));
-    choose.append(glyph('folder'),path);
     const clear=iconButton('x',tr('Хранить в библиотеке Videron','Store in the Videron library'),()=>{
       folder='';updateLocation();update();choose.focus();
     });
     function updateLocation(){
-      path.textContent=folder || tr('Выбрать папку…','Choose a folder…');choose.title=path.textContent;
+      path.textContent=folder || (moving?tr('Папка не выбрана','No folder selected'):
+        projectProtected?tr('Зашифрованная библиотека Videron','Encrypted Videron library'):tr('Библиотека Videron','Videron library'));
+      path.title=path.textContent;
+      pathIcon.innerHTML=icon(folder||moving?'folder':projectProtected?'lock':'layers');
+      choose.textContent=folder?tr('Сменить папку…','Change folder…'):tr('Выбрать папку…','Choose a folder…');
       clear.hidden=moving||!folder;
-      hint.textContent=folder?tr('Карта и заметки сохранятся в файле Videron.space.','The map and notes will be saved in Videron.space.'):
-        moving?tr('Выберите папку для карты и заметок.','Choose a folder for the map and notes.'):
-        tr('По умолчанию пространство хранится в библиотеке Videron.','By default, the space is stored in your Videron library.');
+      protection.textContent=moving
+        ? requirePassword?tr('После выбора папки задайте отдельный пароль пространства.','Choose a folder to set a separate password for this space.'):''
+        : projectProtected?tr('Защищено паролем библиотеки. Для отдельного пароля выберите папку.','Protected by the library password. Choose a folder to use a separate password.')
+        : tr('Для отдельного пароля выберите папку. Общий пароль библиотеки можно задать в настройках.','Choose a folder to give this space its own password. You can set a shared library password in Settings.');
+      protection.hidden=!!folder || copy || !protection.textContent;
     }
     updateLocation();
-    controls.append(choose,clear);location.append(caption,controls,hint);form.append(location,encryption.row);
+    options.append(choose,clear);controls.append(value,options);location.append(caption,controls);form.append(location,protection,encryption.row);
   }
   const actions=element('div','dialog-actions');
   actions.append(button(tr('Отмена','Cancel'),'button secondary',close),save);
@@ -172,8 +199,8 @@ export function openCreateSpace({dialog,native,projectProtected,onCreate,onError
     if(!title || title.length>80 || (moving&&!folder) || !encryption.validate())return;
     void run(async()=>{
       await onCreate({name:title,folder,password:encryption.password});
-      close();
-    },moving?tr('Переносим пространство…','Moving workspace…'):tr('Создаём пространство…','Creating workspace…'));
+      close();onCreated();
+    },copy?tr('Создаём зашифрованную копию…','Creating encrypted copy…'):moving?tr('Переносим пространство…','Moving workspace…'):tr('Создаём пространство…','Creating workspace…'));
   };
 }
 

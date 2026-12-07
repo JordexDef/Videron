@@ -45,7 +45,12 @@
 .quick-capture-input:focus { outline: none; border-color: var(--focus-border, #777); }
 .quick-capture-actions { justify-content: flex-end; }
 .quick-capture-actions .quick-capture-shortcut { margin-inline-start: auto; }
+@media (max-width: 400px) {
+  .quick-capture-shortcut { display: none; }
+  .quick-capture-actions .quick-capture-mic { margin-inline-end: auto; }
+}
 .quick-capture .quick-capture-save {
+  display: inline-flex; gap: 5px; width: auto; padding-inline: 8px; font-size: 12px; font-weight: 550;
   background: var(--accent);
   color: var(--on-primary, #171717);
 }
@@ -63,8 +68,6 @@
 .quick-capture-voice-preview {
   order: -1;
   flex: 1 0 100%;
-  max-height: 4.5em;
-  overflow: hidden;
   overflow-wrap: anywhere;
   padding-inline-start: 9px;
   border-inline-start: 2px solid var(--focus-border, var(--border));
@@ -72,4 +75,13 @@
   font-size: 13px;
   line-height: 1.5;
 }
-.quick-capture-mic[aria-pressed=true] { color: var(--fg-error, #d97961); background: var(--control-hover); }
+.quick-capture-voice-preview > span:first-child {
+  display: block; color: var(--muted); font-size: 11px;
+}
+.quick-capture-voice-preview > span:last-child { display: block; max-height: 3em; overflow: hidden; }
+.quick-capture .quick-capture-mic {
+  flex: none; min-height: 28px; height: 28px; padding-inline: 7px; gap: 5px;
+  color: var(--text); font-size: 12px;
+}
+.quick-capture-mic:hover:enabled { background: var(--control-hover); }
+.quick-capture-mic[aria-pressed=true] .ico { color: var(--fg-error, #d97961); }

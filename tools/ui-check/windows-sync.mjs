@@ -19,6 +19,8 @@ const result={id:'workspace.live-sync-undo',area:'workspace',engine:'webview2',s
 const conflict={id:'workspace.live-conflict-undo',area:'workspace',engine:'webview2',status:'not-run'};
 const paragraphHistory={id:'workspace.live-peer-paragraph-undo',area:'workspace',engine:'webview2',status:'not-run'};
 const offlineMerge={id:'workspace.offline-independent-notes',area:'workspace',engine:'webview2',status:'not-run'};
+const publishSpace={id:'workspace.publish-and-open',area:'workspace',engine:'webview2',status:'not-run'};
+const deletionConflict={id:'workspace.live-edit-vs-delete',area:'workspace',engine:'webview2',status:'not-run'};
 const clients=[],errors=[],password=randomUUID();
 let server,resumeServer;
 const button=(p,name)=>p.getByRole('button',{name,exact:true});
@@ -178,7 +180,7 @@ async function exercise(){
   await field(restarted.page).press('Control+z');
   await expectText(restarted.page,'Starting line'+suffix);
   assert.deepEqual(errors,[]);
-  return {a:restarted.page,b:b.page};
+  return {a:restarted.page,b:b.page,address};
 }
 async function exerciseConflict({a,b}){
   const base='Starting line'+suffix,local=' | offline A',remote=' | offline B',last=' | before closing';
@@ -199,11 +201,14 @@ async function exerciseConflict({a,b}){
     assert((await dialog.getByRole('region',{name:'This computer'}).innerText()).includes(base+local+last));
     assert((await dialog.getByRole('region',{name:'From the shared space'}).innerText()).includes(base+remote));
   }
-  await checkVersions();await button(dialog,'Later').click();
+  await checkVersions();await button(dialog,'Decide later').click();
   await toggleProject(a,false);await toggleProject(a,true);
+  await a.locator('#workspace-status-toggle').click();
+  await a.locator('#workspace-status-review').click();
   await checkVersions();
-  await dialog.locator('input[value=local]').check();await button(dialog,'Apply choices').click();
+  await dialog.locator('input[value=local]').check();await button(dialog,'Keep local version').click();
   await dialog.waitFor({state:'hidden'});
+  await a.locator('#toast').filter({hasText:'Version choices applied'}).waitFor();
   await open(a,'Draft');
   await field(a).press('Control+z');await expectText(a,base+local);
   await field(a).press('Control+Shift+z');await expectText(a,base+local+last);
@@ -257,6 +262,7 @@ async function exerciseIndependentOfflineEdits({a,b}){
     await field(page).fill(text);
     await back(page);
     await page.getByRole('treeitem',{name:title,exact:true}).waitFor();
+    await page.locator('#status[data-delivery="queued"]').filter({hasText:'Offline · saved locally'}).waitFor({timeout:40000});
   }
   assert.equal(await a.getByRole('treeitem',{name:edits[1].title,exact:true}).count(),0);
   assert.equal(await b.getByRole('treeitem',{name:edits[0].title,exact:true}).count(),0);
@@ -269,7 +275,84 @@ async function exerciseIndependentOfflineEdits({a,b}){
       await back(page);
     }
     assert.equal(await page.locator('dialog[open]').count(),0);
+    await page.locator('#status[data-delivery="confirmed"]').waitFor({timeout:40000});
   }
+  assert.deepEqual(errors,[]);
+}
+async function exercisePublishAndOpen({a,b,address}){
+  const spaceName='Field notebook',noteTitle='Inspection',initial='Written before connecting',edit='Valve inspected on site';
+  await a.emulateMedia({colorScheme:'dark'});await b.emulateMedia({colorScheme:'light'});
+  const artifacts=process.env.VIDERON_SYNC_SCREENSHOTS;
+  async function capture(locator,name){
+    if(!artifacts)return;
+    await mkdir(artifacts,{recursive:true});
+    await locator.screenshot({path:path.join(artifacts,name+'.png')});
+  }
+  const spaceMenu=page=>page.locator('#workspace-switch').click();
+  const serverDialog=page=>page.locator('.space-server-dialog');
+  async function signIn(page){
+    await spaceMenu(page);
+    await page.getByRole('menuitem',{name:'Connect to server…',exact:true}).click();
+    const form=serverDialog(page);
+    await form.getByLabel('Server address',{exact:true}).fill(address);
+    await form.getByLabel('Server password',{exact:true}).fill(password);
+    await form.getByLabel('Server password',{exact:true}).press('Enter');
+    await form.getByRole('combobox',{name:'Server project',exact:true}).waitFor();
+    return form;
+  }
+  await spaceMenu(a);
+  await a.getByRole('menuitem',{name:'Create space…',exact:true}).click();
+  await a.getByRole('textbox',{name:'Name',exact:true}).fill(spaceName);
+  await capture(a.locator('.space-dialog'),'create-dark');
+  await button(a,'Create').click();
+  await a.waitForFunction(name=>document.querySelector('#space-name')?.textContent===name,spaceName);
+  await a.locator('#new-note').click();
+  await a.locator('.ve-title').fill(noteTitle);await field(a).fill(initial);await back(a);
+
+  const publish=await signIn(a);
+  await capture(publish,'choose-project-dark');
+  await button(publish,'Connect this space…').click();
+  await capture(publish,'publish-dark');
+  await button(publish,'Create and connect').click();
+  await publish.waitFor({state:'hidden',timeout:30000});
+  await a.getByRole('treeitem',{name:noteTitle,exact:true}).waitFor();
+  await toggleProject(b,false);
+  const download=await signIn(b);
+  await download.getByRole('combobox',{name:'Server project',exact:true}).selectOption({label:spaceName});
+  await capture(download,'open-project-light');
+  await button(download,'Open project').click();
+  await download.waitFor({state:'hidden',timeout:30000});
+  await open(b,noteTitle);await expectText(b,initial);await back(b);
+  await open(a,noteTitle);await field(a).fill(edit);await back(a);
+  await a.locator('#status[data-delivery="confirmed"]').waitFor({timeout:40000});
+  assert.equal(await a.locator('#status').textContent(),'Saved to server');
+  await a.locator('#workspace-status-toggle').click();
+  await capture(a.locator('#workspace-status-details'),'confirmed-dark');
+  await a.locator('#workspace-status-close').click();
+  await findOnPeer(b,edit);await open(b,noteTitle);await expectText(b,edit);await back(b);
+  assert.equal(await b.getByRole('treeitem',{name:'Private control',exact:true}).count(),0);
+  assert.deepEqual(errors,[]);
+}
+async function exerciseEditVsDelete({a,b}){
+  const title='Inspection', revised='Edited offline on B while A deleted the note';
+  await stopServer();
+  await a.getByRole('treeitem',{name:title,exact:true}).click({button:'right'});
+  await a.getByRole('menuitem',{name:'Delete note',exact:true}).click();
+  await button(a.getByRole('dialog',{name:'Delete note?',exact:true}),'Delete').click();
+  await open(b,title);await field(b).fill(revised);await back(b);
+  for(const p of [a,b])await p.locator('#status[data-delivery="queued"]').waitFor({timeout:40000});
+  await resumeServer();
+  const dialog=a.locator('dialog.workspace-conflicts');
+  await dialog.getByText('Note deleted',{exact:true}).waitFor({timeout:65000});
+  assert.ok(await dialog.getByRole('region',{name:'From the shared space'}).getByText(revised,{exact:true}).isVisible());
+  assert.equal(await dialog.locator('input:checked').count(),0);
+  await dialog.locator('input[value=local]').check();
+  await button(dialog,'Delete note').waitFor();
+  await dialog.locator('input[value=remote]').check();
+  await button(dialog,'Keep shared version').click();
+  await dialog.waitFor({state:'hidden'});
+  await b.locator('dialog.workspace-conflicts').waitFor({state:'hidden',timeout:45000});
+  for(const p of [a,b]){await open(p,title);await expectText(p,revised);await back(p)}
   assert.deepEqual(errors,[]);
 }
 let running=result;
@@ -289,6 +372,14 @@ try{
   await exerciseIndependentOfflineEdits(peers);
   offlineMerge.status='pass';
   offlineMerge.note='Both clients changed different note titles and bodies while the server was stopped. After reconnecting each client showed both saved versions without a conflict dialog.';
+  running=publishSpace;publishSpace.status='fail';
+  await exercisePublishAndOpen(peers);
+  publishSpace.status='pass';
+  publishSpace.note='Created a local space through the UI, published its existing note as a separate server project, opened it on a second computer, then matched a server acknowledgement with the edit read on the peer.';
+  running=deletionConflict;deletionConflict.status='fail';
+  await exerciseEditVsDelete(peers);
+  deletionConflict.status='pass';
+  deletionConflict.note='One desktop deleted the note offline and the other edited it. The comparison initially had no choice. Selecting deletion showed an explicit Delete note action, and changing the selection restored the edited shared note on both clients.';
 }catch(e){running.reason=String(e.stack||e).replaceAll(dir,'[private test profile]').replaceAll(password,'[test password]');process.exitCode=1}
 finally{
   for(const app of clients.reverse())await app.stop();
@@ -299,6 +390,6 @@ finally{
 }
 if(report){
   await mkdir(path.dirname(path.resolve(report)),{recursive:true});
-  await writeFile(report,JSON.stringify({started,catalog:[],results:[result,conflict,paragraphHistory,offlineMerge]},null,2)+'\n');
+  await writeFile(report,JSON.stringify({started,catalog:[],results:[result,conflict,paragraphHistory,offlineMerge,publishSpace,deletionConflict]},null,2)+'\n');
 }
-for(const row of [result,conflict,paragraphHistory,offlineMerge])console.log(row.status,row.id,row.reason??row.note??'');
+for(const row of [result,conflict,paragraphHistory,offlineMerge,publishSpace,deletionConflict])console.log(row.status,row.id,row.reason??row.note??'');

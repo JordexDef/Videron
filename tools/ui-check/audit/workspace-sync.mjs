@@ -28,7 +28,8 @@ export async function scriptedPeer(page,draftFields={},serverBridge={}) {
     InspectSpaceFolder:()=>({folder,exists:true,encrypted:false}),
     OpenFolderSpace:()=>JSON.stringify(shared), CloseFolderSpace:()=>{}, ServerConnection:()=>null,
     FolderPatchRevision:()=>String(version),
-    SaveFolderPatch:(_,head,raw)=>{
+    SaveFolderPatch:async(_,head,raw)=>{
+      await gate('save');
       if(head!==String(version))throw Error('VD_CHANGED');
       const patch=JSON.parse(raw);
       for(const [key,value] of Object.entries(patch)){
@@ -139,9 +140,9 @@ export const syncCases={
       }
     });
     await page.locator('#workspace-switch').click();
-    await page.getByRole('menuitem',{name:'Your server…',exact:true}).click();
+    await page.getByRole('menuitem',{name:'Connect to server…',exact:true}).click();
     const panel=page.locator('.space-server-dialog'), address=panel.getByLabel('Server address'), password=panel.getByLabel('Server password');
-    const check=panel.getByRole('button',{name:'Check connection'}), error=panel.getByRole('alert');
+    const check=panel.getByRole('button',{name:'Sign in to server'}), error=panel.getByRole('alert');
     const focused=field=>field.evaluate(el=>document.activeElement===el);
     await address.fill('');await check.click();
     assert.ok(await focused(address));assert.equal(await address.getAttribute('aria-invalid'),'true');
@@ -305,15 +306,16 @@ export const syncCases={
       assert((await conflict.getByRole('region',{name:'From the shared space'}).innerText()).includes(remote));
     }
     await verifyVersions();
-    await conflict.getByRole('button',{name:'Later'}).click();
+    await conflict.getByRole('button',{name:'Decide later'}).click();
     await switchTo(page,'Other');
     await openNote('draft');
     await assertUndo(ctx,'Other project');
     await back(page);
     await switchTo(page,'Shared');
+    await page.locator('#sync-review').click();
     await verifyVersions();
     await conflict.locator('input[value=remote]').check();
-    await conflict.getByRole('button',{name:'Apply choices'}).click();
+    await conflict.getByRole('button',{name:'Keep shared version'}).click();
     await openNote('draft');
     await assertUndo(ctx,remote);
     await page.keyboard.press(primary+'+Shift+z');
@@ -346,7 +348,7 @@ export const syncCases={
     await conflict.waitFor();
     assert.match(await conflict.getByRole('region',{name:'This computer'}).innerText(),/Base local after request and again/);
     await conflict.locator('input[value=local]').check();
-    await conflict.getByRole('button',{name:'Apply choices'}).click();
+    await conflict.getByRole('button',{name:'Keep local version'}).click();
     await switchTo(page,'Other');
     await switchTo(page,'Shared');
     await openNote('draft');

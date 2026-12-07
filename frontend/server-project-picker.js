@@ -10,11 +10,11 @@ const validName = name => validSpaceName(name.trim()) && !/[\u0000-\u001f\u007f-
 const sameFolder = (a,b) => a === b || (/^(?:[a-z]:|\\\\)/i.test(a) && a.toLowerCase() === b.toLowerCase())
 
 export function mountServerProjectPicker(host,params) {
-  const {native,catalog,spaceName,connection,projectProtected,run,close,
+  const {native,catalog,spaceName,connection,projectProtected,run,close,clearError,
     onPrepareFolder,onJoin,onConnect,onFindCopies,onNewProject,onMoveFolder,onSync,onTicketError,
     onRenameServerProject,onDeleteServerProject} = params
   let selected=params.verified, customFolder='', copies=[], touched=false, search=0
-  let folder=params.folder, location='', created=null
+  let folder=params.folder, location='', created=null, managing=!!connection, publishForm=false
   const projects=[...catalog.projects]
   const currentId=()=>selected.projectId || ''
   host.replaceChildren()
@@ -24,16 +24,29 @@ export function mountServerProjectPicker(host,params) {
     row.className='field';row.append(document.createTextNode(label),input);parent.append(row)
     return {row,input}
   }
-  const project=field(tr('Проект на сервере','Server project'),'select')
+  const projectLine=document.createElement('div')
+  projectLine.className='server-project-line';host.append(projectLine)
+  const project=field(tr('Проект на сервере','Server project'),'select',projectLine)
   const mounted=()=>host.isConnected && host.contains(project.input)
   const links=document.createElement('div'), panel=document.createElement('div'), settings=document.createElement('div')
   links.className='server-project-links';panel.className='server-project-change';panel.hidden=true
   panel.setAttribute('role','group')
-  host.append(links,panel,settings)
-  const path=field(tr('Рабочая папка на этом компьютере','Working folder on this computer'),'select',settings)
-  const content=field(tr('Что сохранить в выбранной папке','Contents of the selected folder'),'select',settings)
+  const manage=action('','icon-button server-project-manage',()=>{managing=!managing;update()},'more')
+  const manageLabel=tr('Действия с проектом на сервере','Server project actions')
+  manage.setAttribute('aria-label',manageLabel);manage.title=manageLabel
+  links.id='server-project-actions';manage.setAttribute('aria-controls',links.id)
+  projectLine.append(manage);host.append(links,panel,settings)
   const name=field(tr('Название нового проекта','New project name'),'input',settings)
   name.input.maxLength=80;name.input.autocomplete='off'
+  const source=field(tr('Содержимое нового проекта','New project contents'),'select',settings)
+  source.input.add(new Option(tr('Заметки из «{name}»','Notes from “{name}”',{name:spaceName}),'space'))
+  source.input.add(new Option(tr('Пустой проект','Empty project'),'empty'))
+  const details=document.createElement('details'),summary=document.createElement('summary')
+  details.className='server-project-options'
+  details.open=!!connection
+  details.append(summary);settings.append(details)
+  const path=field(tr('Рабочая папка на этом компьютере','Working folder on this computer'),'select',details)
+  const content=field(tr('Что сохранить в выбранной папке','Contents of the selected folder'),'select',details)
   const encryption=spaceEncryptionFields(projectProtected)
   const hint=document.createElement('p')
   hint.className='space-hint server-project-hint';hint.setAttribute('aria-live','polite')
@@ -41,6 +54,11 @@ export function mountServerProjectPicker(host,params) {
   apply.type='button';apply.className='button primary'
   actions.className='dialog-actions';actions.append(apply)
   settings.append(encryption.row,hint,actions)
+  // An occupied server project can only be opened. Publish local notes to a separate project.
+  const canPublish=!connection && !!(folder || onPrepareFolder)
+  const publish=action(tr('Подключить это пространство…','Connect this space…'),'button secondary',()=>beginNew(true))
+  const back=action(tr('Назад','Back'),'button secondary',()=>{populateAvailable();project.input.focus()})
+  actions.prepend(back,publish)
 
   function action(label,style,click,symbol) {
     const button=document.createElement('button')
@@ -57,7 +75,7 @@ export function mountServerProjectPicker(host,params) {
     info.className='space-hint'
     info.textContent=tr('Для переименования и удаления проектов обновите Videron Sync на сервере.',
       'Update Videron Sync on the server to rename or delete projects.')
-    host.insertBefore(info,settings)
+    host.insertBefore(info,panel)
   }
   function showSettings(focus) {
     panel.hidden=true;panel.replaceChildren();project.input.disabled=false;update()
@@ -68,7 +86,8 @@ export function mountServerProjectPicker(host,params) {
     if(!target || !catalog.canManage || !panel.hidden)return
     const title=projectTitle(target),isRename=mode==='rename'
     const trigger=isRename?rename:remove
-    panel.hidden=false;settings.hidden=true;links.hidden=true;project.input.disabled=true;apply.disabled=true
+    panel.hidden=false;settings.hidden=true;links.hidden=true;project.input.disabled=true;manage.disabled=true;apply.disabled=true
+    manage.setAttribute('aria-expanded','false')
     encryption.setAvailable(false)
     const summary=document.createElement('strong'),detail=document.createElement('p')
     summary.className='space-confirm-name'
@@ -124,6 +143,7 @@ export function mountServerProjectPicker(host,params) {
 
   function isCurrent(){return !!connection && currentId()===(connection.projectId||'')}
   function isNew(){return project.input.value===newProject || (!content.row.hidden && content.input.value==='empty') || !!created}
+  function publishingCurrent(){return canPublish && (project.input.value===newProject || !!created) && source.input.value==='space'}
   function isCustom(){return location===custom && !!customFolder}
   function chosenFolder(){return isCustom()?customFolder:copies.find(copy=>copy.folder===location)?.folder||''}
   function populateProjects(value) {
@@ -137,7 +157,7 @@ export function mountServerProjectPicker(host,params) {
     project.row.hidden=!catalog.supported
   }
   function populateLocations() {
-    const useCurrent=project.input.value!==newProject && (isCurrent() || (!connection && !selected.hasSpace && folder))
+    const useCurrent=publishingCurrent() || (!isNew() && (isCurrent() || (!connection && !selected.hasSpace && folder)))
     const defaultLabel=useCurrent && folder ? tr('Текущая папка','Current folder')+' · '+folderLabel(folder)
       : tr('По умолчанию','Default folder')
     path.input.replaceChildren(new Option(defaultLabel,''))
@@ -151,40 +171,67 @@ export function mountServerProjectPicker(host,params) {
     path.input.value=location
     if(path.input.selectedIndex<0){location='';path.input.value=''}
     path.input.title=chosenFolder() || (useCurrent && folder) || defaultLabel
+    summary.textContent=tr('Папка на компьютере · {folder}','Local folder · {folder}',{
+      folder:chosenFolder()?folderLabel(chosenFolder()):useCurrent && folder?folderLabel(folder):tr('автоматически','automatic')
+    })
+    summary.title=path.input.title
   }
   function update() {
     const value=project.input.value
-    links.hidden=!panel.hidden || !catalog.canManage || !onRenameServerProject || !onDeleteServerProject ||
-      value===newProject || value===chooseProject || !!created
-    settings.hidden=!panel.hidden || value===chooseProject
+    manage.hidden=!catalog.canManage || !onRenameServerProject || !onDeleteServerProject || value===newProject || value===chooseProject || !!created
+    manage.disabled=!panel.hidden
+    links.hidden=manage.hidden || !managing || manage.disabled
+    manage.setAttribute('aria-expanded',String(!links.hidden))
+    projectLine.hidden=project.row.hidden || publishForm
+    settings.hidden=!panel.hidden
     const same=isCurrent(),has=selected.hasSpace
     const keepText=same || (!has && (folder || onPrepareFolder) && !connection)
       ? tr('Перенести содержимое текущего пространства','Move the current workspace here')
       : tr('Открыть рабочую копию проекта с сервера','Open a copy of the server project')
     content.input.options[0].textContent=keepText
     content.row.hidden=!isCustom() || !catalog.supported || project.input.value===newProject || !!created
-    const fresh=isNew()
+    const fresh=isNew(),publishing=publishingCurrent(),needsChoice=value===chooseProject
+    publish.hidden=!canPublish || !catalog.supported || fresh || !needsChoice && !has
+    back.hidden=!publishForm || !projects.length
+    apply.hidden=needsChoice
+    details.hidden=needsChoice
     name.row.hidden=!fresh
     name.input.readOnly=!!created
-    encryption.setAvailable(!settings.hidden && (fresh || (!has && !same && (!!connection || !folder))))
+    source.row.hidden=publishForm || !canPublish || value!==newProject && !created
+    source.input.disabled=!!created
+    encryption.setAvailable(!settings.hidden && !needsChoice && (fresh ? !publishing || !folder : !has && !same && (!!connection || !folder)))
     let label
-    if(fresh)label=tr('Создать проект','Create project')
+    if(publishing)label=tr('Создать и подключить','Create and connect')
+    else if(fresh)label=tr('Создать проект','Create project')
     else if(same)label=isCustom()?tr('Перенести в эту папку','Move to this folder'):chosenFolder()?tr('Открыть копию','Open working copy'):tr('Синхронизировать','Sync now')
     else if(has)label=tr('Открыть проект','Open project')
     else label=connection || (!folder && !onPrepareFolder)?tr('Создать рабочую копию','Create working copy'):tr('Подключить это пространство','Connect this space')
     apply.textContent=label
-    apply.disabled=settings.hidden || fresh && !validName(name.input.value)
-    if(fresh)hint.textContent=tr('На сервере появится новый пустой проект.','A new empty project will be created on the server.')
+    apply.disabled=settings.hidden || needsChoice || fresh && !validName(name.input.value)
+    if(needsChoice)hint.textContent=''
+    else if(publishing)hint.textContent=tr('Карта и заметки из «{name}» будут синхронизироваться с отдельным проектом на сервере.',
+      'The map and notes from “{name}” will sync to a separate project on the server.',{name:spaceName})
+    else if(fresh)hint.textContent=tr('На сервере появится новый пустой проект.','A new empty project will be created on the server.')
     else if(same && isCustom())hint.textContent=tr('Заметки и подключение переедут вместе с рабочей копией.','The working copy will move with its notes and server connection.')
     else if(!has && !connection && (folder || onPrepareFolder))hint.textContent=tr('Заметки из «{name}» будут отправлены в этот проект.','Notes from “{name}” will be uploaded to this project.',{name:spaceName})
-    else if(has && !same && !chosenFolder())hint.textContent=tr('Videron найдёт рабочую копию или создаст её в папке приложения.','Videron will find a working copy or create one in the app’s storage folder.')
+    else if(has && !same)hint.textContent=tr('«{name}» откроется на этом компьютере как отдельное пространство.',
+      '“{name}” will open as a separate space on this computer.',{name:projectTitle(selectedProject())})
     else hint.textContent=''
     hint.hidden=!hint.textContent
   }
   function resetLocation() {
-    encryption.clear()
+    clearError();encryption.clear()
     customFolder='';location='';copies=[];touched=false;created=null;content.input.value='keep';name.input.value=''
+    source.input.value='empty'
+    managing=!!connection;publishForm=false
+    details.open=!!connection
     populateLocations();update()
+  }
+  function selectedProject(){return projects.find(item=>item.id===currentId()) || {name:selected.projectName}}
+  function beginNew(current){
+    ++search;project.input.value=newProject;resetLocation()
+    if(current){publishForm=true;source.input.value='space';name.input.value=spaceName}
+    populateLocations();update();name.input.focus();name.input.select()
   }
   async function findCopies() {
     const attempt=++search
@@ -206,6 +253,7 @@ export function mountServerProjectPicker(host,params) {
     populateProjects(available?currentId():projects.length?chooseProject:newProject)
     resetLocation()
     if(available)void findCopies()
+    else if(project.input.value===newProject && canPublish)beginNew(true)
   }
   async function reloadProjects() {
     const fresh=await native.ListServerProjects(selected.ticket)
@@ -220,7 +268,7 @@ export function mountServerProjectPicker(host,params) {
   project.input.onchange=()=>{
     const id=project.input.value
     encryption.clear()
-    if(id===newProject){++search;resetLocation();name.input.focus();return}
+    if(id===newProject){beginNew(false);return}
     run(async()=>{
       try {selected=await native.SelectServerProject(selected.ticket,id)}
       catch(error){
@@ -254,16 +302,37 @@ export function mountServerProjectPicker(host,params) {
   content.input.add(new Option('','keep'))
   content.input.add(new Option(tr('Начать новый пустой проект','Start a new empty project'),'empty'))
   content.input.onchange=()=>{encryption.clear();update();if(!name.row.hidden)name.input.focus()}
-  name.input.oninput=update
+  source.input.onchange=()=>{clearError();encryption.clear();populateLocations();update()}
+  name.input.oninput=()=>{clearError();update()}
+  function closeProjectActions(e){
+    if(e.key==='Escape' && !links.hidden){
+      e.preventDefault();e.stopPropagation();managing=false;update();manage.focus()
+    }
+  }
+  links.onkeydown=manage.onkeydown=closeProjectActions
+  async function uploadSpace(dest,report){
+    if(!folder){
+      report(tr('Готовим рабочую копию…','Preparing the working copy…'))
+      folder=await onPrepareFolder(dest,encryption.password,selected.ticket)
+      if(!folder || !mounted())return false
+      update()
+    }else if(isCustom() && !sameFolder(folder,dest)){
+      report(tr('Переносим рабочую копию…','Moving the working copy…'))
+      if(await onMoveFolder(dest)===false || !mounted())return false
+      folder=dest
+    }
+    report(tr('Подключаем пространство…','Connecting the space…'))
+    return onConnect(selected.ticket)
+  }
   async function applySelection(report){
-    const fresh=isNew(),dest=chosenFolder()
+    const fresh=isNew(),publishing=publishingCurrent(),dest=chosenFolder()
     try {
       let result
       if(fresh){
         const title=name.input.value.trim()
         report(tr('Создаём проект…','Creating the project…'))
         if(!created){
-          if(dest && native.InspectSpaceFolder && (await native.InspectSpaceFolder(dest)).exists)
+          if(dest && !(publishing && folder && sameFolder(folder,dest)) && native.InspectSpaceFolder && (await native.InspectSpaceFolder(dest)).exists)
             throw new Error('VD_SPACE_EXISTS')
           if(!mounted())return
           selected=await native.CreateServerProject(selected.ticket,title)
@@ -272,8 +341,11 @@ export function mountServerProjectPicker(host,params) {
           projects.push({id:currentId(),name:title})
           populateProjects(currentId());update()
         }
-        report(tr('Готовим рабочую копию…','Preparing the working copy…'))
-        result=await onNewProject(selected.ticket,title,dest,encryption.password)
+        if(publishing)result=await uploadSpace(dest,report)
+        else{
+          report(tr('Готовим рабочую копию…','Preparing the working copy…'))
+          result=await onNewProject(selected.ticket,title,dest,encryption.password)
+        }
       }else if(isCurrent() && isCustom()){
         report(tr('Переносим рабочую копию…','Moving the working copy…'))
         result=await onMoveFolder(dest)
@@ -286,20 +358,7 @@ export function mountServerProjectPicker(host,params) {
       }else if(connection || (!folder && !onPrepareFolder)){
         report(tr('Создаём рабочую копию…','Creating the working copy…'))
         result=await onNewProject(selected.ticket,selected.projectName||tr('Основной проект','Main project'),dest,encryption.password)
-      }else{
-        if(!folder){
-          report(tr('Готовим рабочую копию…','Preparing the working copy…'))
-          folder=await onPrepareFolder(dest,encryption.password,selected.ticket)
-          if(!folder || !mounted())return
-          update()
-        }else if(isCustom() && !sameFolder(folder,dest)){
-          report(tr('Переносим рабочую копию…','Moving the working copy…'))
-          if(await onMoveFolder(dest)===false || !mounted())return
-          folder=dest
-        }
-        report(tr('Подключаем пространство…','Connecting the space…'))
-        result=await onConnect(selected.ticket)
-      }
+      }else result=await uploadSpace(dest,report)
       if(!mounted())return
       if(result?.savedFolder){
         copies=[{folder:result.savedFolder},...copies.filter(copy=>!sameFolder(copy.folder,result.savedFolder))]
@@ -311,5 +370,5 @@ export function mountServerProjectPicker(host,params) {
   }
   apply.onclick=()=>{if(encryption.validate())return run(applySelection)}
   populateAvailable()
-  return {apply,actions,clear:encryption.clear,focus:()=> (project.row.hidden?path.input:project.input).focus()}
+  return {apply,actions,clear:encryption.clear,focus:()=> (publishForm?name.input:projectLine.hidden?apply:project.input).focus()}
 }

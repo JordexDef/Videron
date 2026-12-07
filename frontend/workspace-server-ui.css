@@ -15,7 +15,18 @@
 .server-projects select {min-width:0;text-overflow:ellipsis}
 .server-project-hint {margin-bottom:0}
 .server-projects .dialog-actions {margin-top:15px}
-.server-project-links {display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;margin:-9px 0 14px}
+.server-project-line {display:flex;align-items:flex-end;gap:6px;margin:15px 0}
+.dialog .server-project-line label.field {min-width:0;flex:1;margin:0}
+.server-project-manage {flex:none;align-self:flex-end;height:37px}
+.server-project-options {min-width:0;margin:6px 0 12px}
+.server-project-options summary {width:fit-content;max-width:100%;padding:5px 2px;color:var(--muted);font-size:12px;line-height:1.45;overflow-wrap:anywhere;cursor:pointer}
+.server-project-options summary:hover,.server-project-options summary:focus-visible {color:var(--text)}
+.server-project-options[open] summary {margin-bottom:5px}
+.server-project-links {display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;margin:-7px 0 6px}
+.server-projects .dialog-actions .secondary {margin-right:auto}
+@media(max-width:480px){
+  .server-projects .dialog-actions:has(.secondary:not([hidden])) > button:not([hidden]) {flex:1 0 100%;margin-right:0}
+}
 .server-project-link {display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:0 2px;color:var(--muted);font-size:12px}
 .server-project-link:hover,.server-project-link:focus-visible {color:var(--text)}
 .server-project-link .ico {width:14px;height:14px}

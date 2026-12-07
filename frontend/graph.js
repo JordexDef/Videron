@@ -13,7 +13,7 @@ import { animateTitleSpoiler, titleParticles, titleSpoilerWidth } from './note-t
 import { dragPaintLayer, releaseDragPaint } from './map-drag-paint.js';
 import { MapZoomPreview } from './map-zoom-preview.js';
 import { areaContactFamilies, measureAreaHulls, separateAreaSiblings } from './area-physics.js';
-import { intersectsNote, mapAreaButton, selectionRect } from './map-selection.js';
+import { intersectsNote, mapAreaButton, marqueeLabel, selectionRect } from './map-selection.js';
 import { appearanceOf, badgeRadius, contact, containsPoint, contentRadius, edgeRadius, geometryFor, lockSticker, maxNoteRadius } from './icons/node-art.js';
 
 const NEUTRAL = '#b3b3b3';
@@ -184,6 +184,13 @@ export class Graph {
     this.searchMatches = null;
     this.selectedInkIds = new Set();
     this.selectedAreaIds = new Set();
+    if (callbacks.onMapDrop) {
+      this.dropHint = canvas.ownerDocument.createElement('span');
+      this.dropHint.className = 'map-drop-hint';
+      this.dropHint.setAttribute('role','status');
+      this.dropHint.hidden = true;
+      canvas.after(this.dropHint);
+    }
     this.areaAction = callbacks.onAreaAction && mapAreaButton(canvas, anchor => {
       if (this.selectedIds.size) callbacks.onAreaAction([...this.selectedIds], anchor);
     }, action => callbacks.onGroupAction?.(action));
@@ -350,6 +357,7 @@ export class Graph {
     this.hoverGrid = this.hoverSeat = this.hoverGrip = this.hoverGridArea = this.hoverStage = this.hoverHandle = null;
     this.gridLabels = [];
     this.areaLabels = [];
+    this.labelCells = null;
     this.stageHeaders = [];
     // A placement keeps the same records and their links. Preserve simulation
     // objects and skip normalizing unrelated notes, including their icon and tags.
@@ -367,8 +375,10 @@ export class Graph {
     }
     let changed = this.nodes.size !== notes.length || previousAreas.size !== areas.length;
     let placementLayoutChanged = false;
+    const taskNotes = [];
     notes.forEach((note, index) => {
       let node = this.nodes.get(note.id);
+      if (note.agentTask || node?.taskRoot) taskNotes.push(note);
       const group = areaMap.get(note.areaId);
       if (placementOnly && !placementIds.has(note.id)) {
         if (group) group.nodes.push(node);
@@ -387,10 +397,8 @@ export class Graph {
       const heatTarget = 1 - Math.exp(-Math.max(0, Number(note.opens) || 0) / 10);
       const titleConcealed = protectedNote && (this.callbacks.concealsTitle?.(note) ?? true);
       const title = titleConcealed ? tr('Зашифрованная заметка','Encrypted note') : note.title || tr('Без названия', 'Untitled');
-      const task = agentTaskInfo(note);
       const appearanceAndLayout = {
         index, title, titleConcealed, protectedNote, quickEntry:note.type==='quick' && !protectedNote, inputX: x, inputY: y, mapGroupId:note.mapGroupId,
-        taskRoot:task?.rootId, taskStatus:task?.status,
         r, naturalRadius, pinned: !!note.pinned, areaId:note.areaId ?? null, slot:note.slot, seated, tags, links, layoutKey,
         geometry: geometryFor(appearance.shape), icon: appearance.icon || (protectedNote ? lockSticker : null), customColor: !!appearance.color,
         lockBadge: protectedNote && !!appearance.icon && appearance.icon !== lockSticker, badgeSize: appearance.badgeSize,
@@ -422,6 +430,14 @@ export class Graph {
       if (node.heat !== heatTarget) this.heating.add(node);
       next.set(node.id, node);
     });
+    for (const record of taskNotes) {
+      const task = agentTaskInfo(record);
+      const parent = task && next.get(task.rootId);
+      const visible = parent && !Object.hasOwn(notes[parent.index], 'sealed') ? task : null;
+      const node = next.get(record.id);
+      node.taskRoot = visible?.rootId;
+      node.taskStatus = visible?.status;
+    }
     this.nodes = next;
     const ordered = [...areaMap.values()];
     // Folders from older projects can be empty and have no saved map anchor.
@@ -657,7 +673,9 @@ export class Graph {
       const dx = p.x - n.x, dy = p.y - n.y, d = dx*dx + dy*dy;
       if (d < best && containsPoint(n,dx,dy,4 / this.zoom)) { closest = n; best = d; }
     }
-    return closest;
+    if (closest || !this.view?.labels) return closest;
+    const cell = this.labelCells?.get(Math.floor(point.x/96))?.get(Math.floor(point.y/32));
+    return cell?.find(box => box.note && point.x>=box.l && point.x<=box.r && point.y>=box.t && point.y<=box.b)?.note ?? null;
   }
 
   // Ink and notes keep their own IDs. Count both kinds before anchoring notes:
@@ -942,20 +960,22 @@ export class Graph {
   dropTarget(world,drag) {
     // Children win over their parents. Among siblings, an explicit seat wins,
     // then the closer centre breaks ties for unavoidably overlapping contents.
-    let best = null, bestSlot = null, bestScore = Infinity, overFreeformArea = false;
+    let best = null, bestSlot = null, bestScore = Infinity;
     for (const [group,hull] of drag.dropAreas) {
-      if (best && group.depth < best.depth) continue;
+      const depth = best ? group.depth-best.depth : 0;
+      const seat = best ? Number(!!group.grid)-Number(!!best.grid) : 0;
+      // Free layouts may deliberately overlay a grid and a deeper folder.
+      // The visible seat remains reachable in that case.
+      const priority = this.view?.manualLayout ? seat || depth : depth || seat;
+      if (priority < 0) continue;
       const slot = group.grid ? slotAt(group.grid,world) : null;
       if (group.grid ? slot===null : !insideContour(hull,world)) continue;
-      // Free layout can reposition a note over a folder without refiling it.
-      if (!group.grid && this.view?.manualLayout) { overFreeformArea = true; continue; }
       const score = group.grid ? Math.hypot(world.x-group.grid.x,world.y-group.grid.y) :
         Math.hypot(world.x-hull.x,world.y-hull.y)/hull.r;
-      if (best && group.depth===best.depth && (best.grid && !group.grid ||
-          !!best.grid===!!group.grid && score>=bestScore)) continue;
+      if (priority===0 && score>=bestScore) continue;
       best = group; bestSlot = slot; bestScore = score;
     }
-    if (!best) return drag.releasesArea && !overFreeformArea ? openMapDrop : null;
+    if (!best) return drag.releasesArea ? openMapDrop : null;
     if (drag.mapTarget?.group===best && drag.mapTarget.slot===bestSlot) return drag.mapTarget;
     if (best.grid) {
       const seats = planGridSlots(best.grid,best.nodes,drag.seatOrder,bestSlot);
@@ -1702,6 +1722,39 @@ export class Graph {
     this.measuredGroups = this.groups;
   }
 
+  showDropHint(text, blocked) {
+    const hint = this.dropHint;
+    if (!hint || (!text && hint.hidden)) return;
+    if (!text) {
+      hint.hidden = true;
+      hint.textContent = '';
+      return;
+    }
+    const changed = hint.textContent !== text;
+    if (changed) hint.textContent = text;
+    if (hint.hidden) hint.hidden = false;
+    if (hint.classList.contains('is-blocked') !== !!blocked) hint.classList.toggle('is-blocked',!!blocked);
+    const {x,y} = this.drag.prev;
+    let flip = x > this.width/2, above = y > this.height/2;
+    if (this.drag.preview) {
+      // Keep the label outside the selection wherever the viewport allows.
+      // Measure on a count or size change, never on every pointer movement.
+      let size = this.drag.hintSize;
+      if (changed || !size || size.viewport !== this.width) {
+        size = this.drag.hintSize = {width:hint.offsetWidth,height:hint.offsetHeight,viewport:this.width};
+      }
+      const gapX = size.width+14, gapY = size.height+16;
+      flip = x >= gapX && (x < this.drag.start.x || x+gapX > this.width);
+      above = y >= gapY && (y < this.drag.start.y || y+gapY > this.height);
+    }
+    const position = 'translate('+Math.round(x+(flip?-14:14))+'px,'+Math.round(y+(above?-16:16))+'px)'
+      +' translate('+(flip?'-100%':'0')+','+(above?'-100%':'0')+')';
+    if (this.drag.hintPosition !== position) {
+      hint.style.transform = position;
+      this.drag.hintPosition = position;
+    }
+  }
+
   draw() {
     const c = this.ctx, w = this.width, h = this.height, z = this.zoom;
     if (!this.dpr) return;
@@ -1719,9 +1772,10 @@ export class Graph {
     this.areaLabels = [];
     this.stageHeaders = [];
     const target = this.drag?.mapTarget;
+    let dropMessage = '', marqueeGrid;
     // Show the same outlines that receive the drop. A source folder can
     // otherwise stretch after the pointer and still look like its destination.
-    const dropHulls = target && !target.blocked ? this.drag.dropAreas : null;
+    const dropHulls = this.drag?.dropAreas;
     const view = {ox,oy,zoom:z,width:w,height:h,dropHulls};
     for (const g of this.groups) {
       if (g.containerOnly) continue;
@@ -1735,10 +1789,12 @@ export class Graph {
           : !this.drag && this.hoverGridArea===g && this.tool==='select' && !this.linking && !this.spacePan && !this.callbacks.recordingRoute?.()
             ? {hoverStage:this.hoverStage,hoverHandle:this.hoverHandle} : undefined;
         const selected = (this.drag?.preview ? this.drag.previewAreaId : this.selectedAreaId) === g.id;
+        if (selected && this.drag?.preview) marqueeGrid = g;
         const label = drawSlotGrid(c,g,{ox,oy,zoom:z,width:w,height:h},{...style,selected});
         if (label) {
           if(label.stageHeader)this.stageHeaders.push(label.stageHeader);
-          if (active || hover) labels.push(label);
+          if (active) dropMessage = label.text;
+          else if (hover) labels.push(label);
           const title = active || hover ? label.titleLabel : label;
           if (title) labels.push({...title,grid:g,concealed:!selected && (!title.text || !this.view.labels) && this.hoverGridArea!==g && this.drag?.grid!==g});
         }
@@ -1762,13 +1818,15 @@ export class Graph {
       traceContour(c,target.hull,ox,oy,z);
       c.fillStyle=rgba(target.group.tint,0.11); c.fill();
       c.lineWidth=2.5; c.strokeStyle=palette.ink; c.stroke();
-      const count=this.drag.noteIds?.length || 1;
-      labels.push({text:count>1 ? target.group.name+' · '+count : target.group.name,x:this.drag.prev.x,y:Math.max(14,this.drag.prev.y-30),
-        tint:palette.ink,group:true,rank:6});
+      dropMessage = tr('В область «{name}»','Move to “{name}”',{name:target.group.name});
     } else if (target === openMapDrop) {
-      labels.push({text:tr('Без области','No area'),x:this.drag.prev.x,y:Math.max(14,this.drag.prev.y-30),
-        tint:palette.ink,group:true,rank:6});
+      dropMessage = tr('На верхний уровень','Move to top level');
+    } else if (!target && this.drag?.releasesSeats && !this.drag.offMap) {
+      dropMessage = tr('Вынуть из сетки','Take out of grid');
     }
+    if (dropMessage && !target?.blocked && this.drag.noteIds.length>1)
+      dropMessage += ' · '+tr('Выбрано: {count}','{count} selected',{count:this.drag.noteIds.length});
+    this.showDropHint(this.drag?.preview ? marqueeLabel(this.drag,marqueeGrid) : dropMessage,target?.blocked);
     const selected = this.drag?.preview || this.selectedIds;
     // On a wide view hundreds of bright links and captions can cover the
     // destination. Keep the grabbed note as the visual reference until release.
@@ -1892,12 +1950,14 @@ export class Graph {
             top:Math.min(bounds.top,top),bottom:Math.max(bounds.bottom,bottom)} : {left,right,top,bottom};
       }
     }
-    this.areaAction?.place(showAction ? bounds : null,inks?.size ? 0 : selected.size,w,h,action);
+    this.areaAction?.place(showAction ? bounds : null,selected.size,w,h,action,inks?.size ?? 0);
     this.callbacks.onMapFrame?.(this);
   }
 
   drawLabels(labels, obstacles, view, palette=mapPalette()) {
     const c = this.ctx, cells = new Map();
+    // The paint pass already indexes only the labels that fit on screen.
+    this.labelCells = cells;
     const siblings = new Map();
     let visibleTitleSpoilers;
     for (const family of this.areaFamilies || []) for (const area of family) siblings.set(area,family);
@@ -1926,7 +1986,7 @@ export class Graph {
             buckets.push(cell);
           }
         if (blocked) continue;
-        const box = {l,r,t,b};
+        const box = {l,r,t,b,note:item.note};
         if (item.area) this.areaLabels.push({...box,area:item.area});
         if (item.grid) this.gridLabels.push({...box,b:box.b+4,grid:item.grid});
         // Even with map labels hidden, hovering or tapping the title can reach this grid.
@@ -1964,6 +2024,7 @@ export class Graph {
   }
 
   destroy() {
+    this.dropHint?.remove();
     this.clearReturnCue();
     this.clearAgentPulses();
     this.clearTitleSpoilers();

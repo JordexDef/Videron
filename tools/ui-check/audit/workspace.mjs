@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {syncCases} from './workspace-sync.mjs';
+import {spaceCreateUXCases} from './workspace-create-ux.mjs';
+import {workspaceConnectUXCases} from './workspace-connect-ux.mjs';
+import {deliveryStatusCases} from './workspace-status-ux.mjs';
+import {privateConflictCases} from './conflict-private-ux.mjs';
+import {conflictChoiceUXCases} from './conflict-choice-ux.mjs';
+import {conflictDiffCases} from './conflict-diff-ux.mjs';
+import {conflictLaterCases} from './conflict-later-ux.mjs';
+import {vaultIdleCases} from './vault-idle-ux.mjs';
+import {vaultFormCases} from './vault-form-ux.mjs';
+import {noteProtectionCases} from './vault-note-ux.mjs';
+import {vaultSpaceUXCases} from './vault-space-ux.mjs';
+import {noteImportUXCases} from './note-import-ux.mjs';
+import {noteExportUXCases} from './note-export-ux.mjs';
+import {openTaskCases} from './open-tasks-ux.mjs';
 
 const pack={apiVersion:1,type:'language',id:'qa.audit-locale',locale:'fr',name:'Audit French',messages:{Settings:'Audit réglages'}};
 const name='Audit space';
@@ -47,7 +61,22 @@ async function chooseTheme(page,value) {
   await field.click(); assert.ok(await field.locator('input').isChecked());
 }
 
+
 export const cases={
+  ...openTaskCases,
+  ...noteImportUXCases,
+  ...noteExportUXCases,
+  ...vaultIdleCases,
+  ...vaultFormCases,
+  ...noteProtectionCases,
+  ...vaultSpaceUXCases,
+  ...spaceCreateUXCases,
+  ...workspaceConnectUXCases,
+  ...deliveryStatusCases,
+  ...privateConflictCases,
+  ...conflictChoiceUXCases,
+  ...conflictDiffCases,
+  ...conflictLaterCases,
   ...syncCases,
   async 'workspace.demo-extension-return'({page,openNote}) {
     const initial=await page.locator('#space-name').innerText();

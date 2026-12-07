@@ -68,6 +68,7 @@ func Connect(dir string, p syncclient.Profile, use FolderAccess) error {
 			return syncclient.ErrSpace
 		}
 		index = c.indexCache()
+		p.SyncedHead = s.Head()
 		copy.session = s
 		return nil
 	}); err != nil {
@@ -100,6 +101,9 @@ func Sync(dir string, use FolderAccess) (string, error) {
 			return syncclient.ErrSpace
 		}
 		index = c.indexCache()
+		// A save can finish during the request. Only acknowledge the revision
+		// that already existed before the transfer captured its file list.
+		p.SyncedHead = s.Head()
 		copy.session = s
 		return nil
 	}); err != nil {

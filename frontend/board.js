@@ -1,4 +1,5 @@
 import { tr } from './i18n.js';
+import {arrangeCanvasTools} from './canvas-tool-menu.js';
 import { boardPaper, boardInk, lightPaper } from './board-theme.js';
 import { historyDirection, primaryCommand, shortcutLabel } from './shortcuts.js';
 import {packEditorHistory,restoreEditorHistory} from './editor-history.js';
@@ -663,6 +664,14 @@ export function mountBoard(container, options = {}) {
       selection = new Set([id]);
       updateUI();
     },
+    onSelectObject(id) {
+      const item = elements.find(el => el.id === id);
+      if (!item || item.locked) return;
+      tableUI.clearSelection();
+      selection = new Set(groupIds(item));
+      updateUI();
+      stage.focus({preventScroll:true});
+    },
     onChange(id, patch) {
       const item = elements.find((e) => e.id === id && e.type === 'table');
       if (!item || item.locked) return;
@@ -767,7 +776,8 @@ export function mountBoard(container, options = {}) {
   stage.tabIndex = 0;
   stage.setAttribute('role', 'group');
   stage.setAttribute('aria-label', tr('Холст для рисования', 'Drawing canvas'));
-  hint.textContent = tr('Двойной щелчок — добавить текст', 'Double-click to add text');
+  const defaultHint = tr('Двойной щелчок — добавить текст', 'Double-click to add text');
+  hint.textContent = defaultHint;
   bounds.hidden = marquee.hidden = true;
   const guides = [node('div', 'vb-guide vb-guide-x'), node('div', 'vb-guide vb-guide-y')];
   for (const guide of guides) guide.hidden = true;
@@ -790,7 +800,7 @@ export function mountBoard(container, options = {}) {
   root.append(stage, swatches, actions, zoom, panel, file, alert);
   if (toolbarHost) {
     top.setAttribute('role', 'group');
-    top.setAttribute('aria-label', tr('Инструменты рисования', 'Drawing tools'));
+    top.setAttribute('aria-label', tr('Инструменты холста', 'Canvas tools'));
     toolbarHost.append(top);
   } else stage.after(top);
   // WebKit can leave focus on the page after a pointer click on a toolbar button.
@@ -820,6 +830,7 @@ export function mountBoard(container, options = {}) {
     b.type = 'button';
     b.title = label + (shortcut ? ' (' + shortcutLabel(shortcut) + ')' : '');
     b.setAttribute('aria-label', label);
+    if (shortcut && /^[A-Z]$/.test(shortcut)) b.setAttribute('aria-keyshortcuts',shortcut);
     b.innerHTML = pict(key);
     b.onclick = fn;
     host.append(b);
@@ -843,17 +854,18 @@ export function mountBoard(container, options = {}) {
     ['ellipse', 'circle', tr('Эллипс', 'Ellipse'), 'O'],
     ['arrow', 'arrowUpRight', tr('Стрелка', 'Arrow'), 'A'],
     ['line', 'line', tr('Линия', 'Line'), 'L'],
-    ['pen', 'pen', tr('Перо', 'Pen'), 'P'],
+    ['pen', 'pen', toolbarHost ? tr('Рисовать', 'Draw') : tr('Перо', 'Pen'), 'P'],
     ['text', 'text', tr('Текст', 'Text'), 'T'],
     ['erase', 'erase', tr('Ластик', 'Eraser'), 'E']
   ]) {
-    const b = button(top, key, label, () => setTool(name), shortcut);
+    const b = button(top, key, label, () => setTool(toolbarHost && name === 'pen' && tool === 'pen' ? 'select' : name), shortcut);
     b.dataset.tool = name;
     toolButtons.set(name, b);
     if (name === 'hand') top.append(node('span', 'vb-divider'));
   }
   const imageButton = button(top, 'image', tr('Вставить изображение', 'Insert image'), () => file.click());
-  button(top, 'table', tr('Добавить таблицу', 'Add table'), () => addTable());
+  const tableButton = button(top, 'table', tr('Добавить таблицу', 'Add table'), () => addTable());
+  const drawingPalette = toolbarHost && arrangeCanvasTools(top,toolButtons,imageButton,tableButton,listen);
   const toolsToggle = inline && button(top, 'drawingTools', tr('Инструменты рисования', 'Drawing tools'), toggleDrawingTools);
   const compactFit = inline && button(top, 'fit', tr('Показать весь холст', 'Fit canvas'), fit, 'F');
   if (options.onFileMenu) {
@@ -873,9 +885,20 @@ export function mountBoard(container, options = {}) {
     panel.hidden = !panel.hidden;
     updateUI();
   });
+  if (toolbarHost) {
+    styleButton.classList.add('vb-labeled-action');
+    styleButton.append(document.createTextNode(tr('Стиль', 'Style')));
+  }
   swatches.append(node('span', 'vb-divider'));
   const undoBtn = button(swatches, 'undo', tr('Отменить', 'Undo'), () => undo(false), 'Ctrl+Z');
   const redoBtn = button(swatches, 'redo', tr('Повторить', 'Redo'), () => undo(true), 'Ctrl+Shift+Z');
+  const editButton = toolbarHost && node('button', 'vb-button vb-labeled-action');
+  if (editButton) {
+    editButton.type = 'button';
+    editButton.hidden = true;
+    editButton.onclick = editSelectedContent;
+    actions.append(editButton);
+  }
   const duplicateBtn = button(actions, 'duplicate', tr('Дублировать', 'Duplicate'), duplicate, 'Ctrl+D');
   const groupBtn = button(
     actions,
@@ -1063,6 +1086,7 @@ export function mountBoard(container, options = {}) {
     return elements.filter((e) => selection.has(e.id));
   }
   function setTool(next, focus = true) {
+    if (drawingPalette) drawingPalette.close();
     tableUI.clearSelection();
     finishGesture();
     finishChain();
@@ -1373,7 +1397,11 @@ export function mountBoard(container, options = {}) {
       compactFit.hidden = !compact;
       for (const [name, b] of toolButtons) b.hidden = compact && name !== 'select' && name !== 'hand';
     }
-    for (const [name, b] of toolButtons) b.setAttribute('aria-pressed', String(name === tool));
+    for (const [name, b] of toolButtons) {
+      const state = b.getAttribute('role') === 'menuitemradio' ? 'aria-checked' : 'aria-pressed';
+      b.setAttribute(state, String(name === tool));
+    }
+    if (drawingPalette) drawingPalette.refresh(tool);
     styleButton.setAttribute('aria-expanded', String(!panel.hidden));
     refreshHistory();
     const items = selected();
@@ -1384,6 +1412,15 @@ export function mountBoard(container, options = {}) {
     actions.hidden = !items.length;
     duplicateBtn.disabled = !items.length;
     const locked = items.some((e) => e.locked);
+    if (editButton) {
+      const label = tool === 'select' && items.length === 1 && editContentLabel(items[0]);
+      editButton.hidden = !label;
+      if (label && editButton.textContent !== label) {
+        editButton.textContent = label;
+        editButton.title = label + ' (Enter)';
+      }
+      groupBtn.hidden = items.length < 2;
+    }
     groupBtn.disabled = items.length < 2 || locked || containsPartialGroup(items);
     const grouped = isWholeGroup(items);
     const outlines = items.length > 1 && !grouped ? selection : new Set();
@@ -1449,7 +1486,10 @@ export function mountBoard(container, options = {}) {
     bounds.hidden = !items.length;
     if (items.length) layout(bounds, gesture?.liveBox || selectionBox(items));
     placeHandles();
-    hint.hidden = !!elements.length || !!gesture || !!chain;
+    hint.hidden = !!elements.length || !!gesture || !!chain || (toolbarHost && tool !== 'select' && tool !== 'text');
+    if (!hint.hidden && toolbarHost) {
+      hint.textContent = tool === 'text' ? tr('Щёлкните на холсте, чтобы начать писать', 'Click the canvas to start typing') : defaultHint;
+    }
   }
   function updateTextHeights(items = selected()) {
     const delta = new Map();
@@ -1572,6 +1612,20 @@ export function mountBoard(container, options = {}) {
     } else if (e.body) {
       wrap.classList.add('vb-rich-frame');
       content = node('div', 'vb-rich-item');
+      if (options.mountRichText) {
+        const grip = node('button', 'vb-rich-grip');
+        grip.type = 'button';
+        grip.title = tr('Переместить текстовую область', 'Move text area');
+        grip.setAttribute('aria-label', grip.title);
+        grip.onfocus = () => {
+          const item = elements.find(el => el.id === e.id);
+          if (!item || item.locked || selection.has(item.id)) return;
+          selection = new Set(groupIds(item));
+          updateUI();
+        };
+        grip.onclick = () => stage.focus({preventScroll:true});
+        wrap.append(grip);
+      }
       content.addEventListener('focusin', () => {
         const item = elements.find(el => el.id === e.id);
         if (item && !item.locked && (selection.size !== 1 || !selection.has(e.id))) {
@@ -2244,14 +2298,19 @@ export function mountBoard(container, options = {}) {
     const hit = e.target.closest('.vb-object'),
       item = hit ? elements.find((n) => n.id === hit.dataset.id) : null;
     const handle = e.target.closest('[data-handle]')?.dataset.handle;
+    const richBlank = e.target.matches('.vb-rich-item,.ve-embedded-editor') && !!options.mountRichText;
+    let enterRichOnClick = false;
     if (e.button === 0 && tool === 'select' && !spaceDown && !item?.locked) {
       if (e.target.closest('.vb-rich-item') && !e.altKey &&
           (!groupPath(item).length || selection.size === 1 && selection.has(item.id)) &&
           (!e.shiftKey || selection.size === 1 && selection.has(item.id))) {
-        tableUI.clearSelection();
-        selection = new Set([item.id]);
-        updateUI();
-        return;
+        if (!richBlank) {
+          tableUI.clearSelection();
+          selection = new Set([item.id]);
+          updateUI();
+          return;
+        }
+        enterRichOnClick = !e.shiftKey && !e.ctrlKey && !e.metaKey;
       }
       if (
         e.target.closest('.vt-chart-controls') ||
@@ -2389,6 +2448,7 @@ export function mountBoard(container, options = {}) {
         gesture.mode = 'move';
         gesture.copyOnDrag = e.altKey;
         gesture.textPress = clickingText;
+        if (enterRichOnClick) gesture.enterRichId = item.id;
         gesture.base = elements;
         gesture.ids = new Set(selection);
         gesture.box = { ...selectionBox(selected()) };
@@ -2733,6 +2793,7 @@ export function mountBoard(container, options = {}) {
       if (['w', 'e', 'nw', 'sw', 'ne', 'se'].includes(g.mode)) updateTextHeights();
     } else updateUI();
     placeHandles();
+    if (g.enterRichId && !g.moved) views.get(g.enterRichId)?.rich?.focusEnd();
   }
   function endGesture(e, cancel = false) {
     const g = gesture;
@@ -3015,6 +3076,24 @@ export function mountBoard(container, options = {}) {
     KeyT: 'text',
     KeyE: 'erase'
   };
+  function editContentLabel(item) {
+    if (item.locked) return '';
+    if (shapes.has(item.type)) return tr('Подпись', 'Caption');
+    if (item.type === 'table') return tr('В ячейку', 'Edit cell');
+    if (item.type === 'text' && !item.folderPath) return tr('К тексту', 'Edit text');
+    return '';
+  }
+  function editSelectedContent() {
+    if (selection.size !== 1) return false;
+    const [item] = selected(), view = item && views.get(item.id);
+    if (!view || !editContentLabel(item)) return false;
+    if (view.rich) view.rich.focus();
+    else if (item.type === 'text' && !item.folderPath && !item.body) view.content.focus({preventScroll:true});
+    else if (shapes.has(item.type)) shapeCaption(view, item).start();
+    else if (item.type === 'table') tableUI.editLastCell(item.id);
+    else return false;
+    return true;
+  }
   function keyboardTools(e) {
     if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.altKey) return;
     if (e.target.closest('.vb-rich-item')) {
@@ -3088,13 +3167,13 @@ export function mountBoard(container, options = {}) {
         setTool('select');
       } else if (inline && options.onExit) options.onExit();
       else return;
+    } else if (toolbarHost && tool === 'text' && e.key === 'Enter' && !e.shiftKey && e.target === stage) {
+      addText(worldPoint({x:stage.clientWidth/2,y:stage.clientHeight/2}));
     } else if (e.key === ' ' && e.target === stage) {
       spaceDown = true;
       root.classList.add('vb-space');
     } else if (e.key === 'Enter' && !e.shiftKey && e.target === stage && selection.size === 1) {
-      const [item] = selected();
-      if (!item || item.locked || !shapes.has(item.type)) return;
-      shapeCaption(views.get(item.id), item).start();
+      if (!editSelectedContent()) return;
     } else if (!e.shiftKey && e.code === 'KeyF') {
       fit();
     } else if (!e.shiftKey && keys[e.code]) setTool(keys[e.code]);
@@ -3189,7 +3268,7 @@ export function mountBoard(container, options = {}) {
     if (!w || !h) return;
     if (!hasView || (inline && !manualCamera && (w !== previousWidth || h !== previousHeight))) fit();
     else {
-      if (inline && previousWidth && previousHeight) {
+      if (previousWidth && previousHeight) {
         tx += (w - previousWidth) / 2;
         ty += (h - previousHeight) / 2;
       }

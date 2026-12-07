@@ -1,5 +1,23 @@
 {
   "actions": [
+    {"id":"workspace.open-tasks","label":"Review open tasks in the active space","entry":"Library → Open tasks","source":"frontend/workspace-tasks.js"},
+    {"id":"workspace.import-notes","label":"Import an Obsidian vault or a Markdown export","entry":"Use the import command in Add or in the workspace menu.","source":"frontend/app.js"},
+    {"id":"workspace.export-notes","label":"Export a workspace or an area","entry":"Choose Export to Markdown or ZIP in the workspace menu.","source":"frontend/workspace-note-export.js"},
+    {"id":"workspace.note-password","label":"Manage a note password","entry":"Note header or note menu → Password","source":"frontend/note-vault.js"},
+    {"id":"workspace.space-password","label":"Check or change the protection of the active space","entry":"Space menu → Space protection","source":"frontend/vault-ui.js"},
+    {"id":"workspace.relock","label":"Choose when to request a password again","entry":"Settings → Auto-lock or the note unlock dialog","source":"frontend/vault-ui.js"},
+    {
+      "id": "workspace.review-conflict",
+      "label": "Compare versions of a shared item",
+      "entry": "Compare versions or Connection details → Compare versions",
+      "source": "frontend/workspace-conflicts.js"
+    },
+    {
+      "id": "workspace.defer-conflict",
+      "label": "Return to a pending decision",
+      "entry": "Version comparison → Decide later or Escape",
+      "source": "frontend/app.js"
+    },
     {
       "id": "workspace.settings",
       "label": "Open settings",
@@ -123,7 +141,7 @@
     {
       "id": "workspace.check-server-credentials",
       "label": "Verify a server address and password",
-      "entry": "Space menu → Your server… → Check connection",
+      "entry": "Space menu → Connect to server… → Sign in to server",
       "source": "frontend/workspace-server-ui.js"
     },
     {
@@ -212,6 +230,81 @@
     }
   ],
   "scenarios": [
+    {"id":"workspace.open-tasks-ux","actions":["workspace.open-tasks"],"steps":["Open the task list and navigate to a matching paragraph, canvas text item and linked task.","Finish work at the source, create a checklist, return and reload."],"expected":"The list shows real unfinished items from the current space with their source. Navigation focuses the original control. Changes persist across reloads.","risk":"high"},
+    {"id":"workspace.note-import-ux","actions":["workspace.import-notes"],"steps":["Open Import from the empty map and from Add. Select a vault folder or file and inspect the preview.","Cancel, retry after an unreadable source, and dismiss the dialog with a picker pending."],"expected":"The preview shows the chosen source, destination and import counts. Cancellation leaves the workspace intact and keyboard focus follows the current step.","risk":"high"},
+    {"id":"workspace.export-obsidian-ux","actions":["workspace.export-notes"],"steps":["Open Export from a nested area and compare the selected scope with the entire workspace.","Save the chosen area as a Markdown folder and ZIP. Cancel and retry the picker and check the resulting location."],"expected":"Only notes in scope are exported, relative folder paths are preserved, and protected content exclusions are visible.","risk":"high"},
+    {"id":"workspace.desktop-protection","runtimes":["webview2"],"requires":"Runs against the Windows desktop app and isolated files on disk.","actions":["workspace.note-password","workspace.space-password","workspace.relock"],"steps":["Set different passwords on a note and its library, lock and reopen both.","Create an encrypted copy of a plain folder, edit its note, inspect stored history and reopen after restarting the app."],"expected":"The note and library require their own passwords. The new folder and history contain no readable sample text. The original retains the earlier version.","risk":"high"},
+    {"id":"workspace.auto-lock","actions":["workspace.relock"],"steps":["Change the app idle timeout, then unlock a note for a time limit.","Reopen it before and after the deadline and inspect the saved edit."],"expected":"The settings distinguish inactivity from time since note unlock. Expiry locks the note and preserves edits.","risk":"high"},
+    {"id":"workspace.note-protection","actions":["workspace.note-password"],"steps":["Protect a note from the map or its editor, then close, reopen and lock it.","Inspect the protected and unlocked indicators and the separate action for removing its password."],"expected":"The entry is discoverable in context. Locking ends access while the saved note stays encrypted.","risk":"high"},
+    {"id":"workspace.space-protection","actions":["workspace.space-password"],"steps":["Open protection for a local space and inspect what the library password covers.","Compare with a folder-backed space and create a protected copy when needed."],"expected":"The protection state and password scope identify the active space. An encrypted copy keeps the original and uses a separate history.","risk":"high"},
+    {"id":"workspace.password-form","actions":["workspace.note-password","workspace.space-password"],"steps":["Reveal the field being edited, correct a mismatch and submit.","Interrupt an unlock while the backend is busy."],"expected":"Errors identify the field, other passwords stay masked and interrupting clears all fields before the outstanding request finishes.","risk":"high"},
+    {
+      "id":"workspace.live-edit-vs-delete",
+      "requires":"Runs in two Windows desktop clients with a local Videron Sync server.",
+      "runtimes":["webview2"],
+      "actions":["workspace.review-conflict","workspace.status"],
+      "steps":["Disconnect the server, delete a note on one desktop and edit it on another.", "Reconnect and inspect the deletion choice, then keep the shared edit and reopen the note on both desktops."],
+      "expected":"No choice is preselected. Selecting deletion names that action explicitly. Confirming the other choice restores the edited note on both clients.",
+      "risk":"high"
+    },
+    {
+      "id":"workspace.compare-differences",
+      "actions":["workspace.review-conflict"],
+      "steps":["Compare a note with two separate edits and an inserted paragraph.", "Inspect the highlighted fragments and reveal the surrounding text."],
+      "expected":"The changed phrases and the new paragraph stand out. Unchanged paragraphs stay readable and are not marked as edits.",
+      "risk":"high"
+    },
+    {
+      "id":"workspace.conflict-choice-ux",
+      "actions":["workspace.review-conflict","workspace.defer-conflict"],
+      "steps":["Review both alternatives and select a version by keyboard.", "Compare an edit with a deletion, then review and apply a group of choices.", "Compare a changed table cell and a moved shape in a canvas note and an embedded drawing."],
+      "expected":"The outcome of each choice is explicit. No replacement or deletion is preselected. The canvas comparison identifies changed cells and objects and lets the reader open the entire drawing.",
+      "risk":"high"
+    },
+    {
+      "id":"workspace.resume-conflict",
+      "actions":["workspace.review-conflict","workspace.defer-conflict","workspace.status","workspace.switch"],
+      "steps":["Defer the decision and continue working.", "Leave and return to the space, then reopen the pending comparison and apply a version."],
+      "expected":"The correct space shows the outstanding decision and the user can resume it without a stale choice being applied.",
+      "risk":"high"
+    },
+    {
+      "id":"workspace.private-version-preview",
+      "actions":["workspace.review-conflict","workspace.defer-conflict"],
+      "steps":["Unlock the local preview and then the shared preview of a separately protected note.", "Inspect the differences, close the comparison, and open it again in the other theme."],
+      "expected":"Each preview requires its own successful unlock. Once both are open their differences are highlighted on both sides. Credential values remain private.",
+      "risk":"high"
+    },
+    {
+      "id": "workspace.create-ux",
+      "actions": ["workspace.new", "workspace.name", "workspace.create"],
+      "steps": ["Start a space from the sidebar, cancel, then create with just a name.", "Choose a custom folder and return to the default using the keyboard. Repeat in both themes."],
+      "expected": "Creation is visible from the sidebar, cancellation preserves the current space, and the chosen storage location is explicit.",
+      "risk": "medium"
+    },
+    {
+      "id": "workspace.connect-ux",
+      "actions": ["workspace.check-server-credentials", "workspace.status"],
+      "steps": ["Sign in to a server which already holds a project.", "Open an existing project or publish the current notes separately, including cancellation and retry after interruption."],
+      "expected": "Opening and publishing have distinct outcomes. A retry reuses the project created by the original attempt.",
+      "risk": "high"
+    },
+    {
+      "id": "workspace.delivery-status",
+      "actions": ["workspace.status", "workspace.switch"],
+      "steps": ["Edit in a connected space and distinguish local persistence from the server acknowledgement.", "Observe an offline or interrupted exchange and a later successful delivery in both themes."],
+      "expected": "The last edit stays pending until the server confirms the relevant saved revision. The editor and map show the current space's delivery state.",
+      "risk": "high"
+    },
+    {
+      "id": "workspace.publish-and-open",
+      "requires": "Runs in two Windows desktop clients with a local Videron Sync server.",
+      "runtimes": ["webview2"],
+      "actions": ["workspace.new", "workspace.check-server-credentials", "workspace.status"],
+      "steps": ["Create a local space and write a note before connecting.", "Connect it as a new project on a server that already holds notes. Open that project on the second client.", "Edit on the first client and check the server acknowledgement and the new text on the second."],
+      "expected": "The original note reaches the second computer and the subsequent edit is acknowledged and readable there. Each client chooses its own working folder automatically.",
+      "risk": "high"
+    },
     {
       "id": "workspace.server-signin-recovery",
       "actions": ["workspace.check-server-credentials"],
@@ -311,7 +404,7 @@
       "actions": ["workspace.space-menu", "workspace.switch"],
       "steps": [
         "Stop the loopback server. Write different endings in the same note on two clients, close the peer's editor, and restart the server while the first editor remains open.",
-        "With a conflict pending, undo and redo local input, append a final phrase, close the editor and inspect both versions. Choose Later, switch projects and return.",
+        "With a conflict pending, undo and redo local input, append a final phrase, close the editor and inspect both versions. Choose Decide later, switch projects and return, then open the comparison from connection details.",
         "Apply the local version, reopen the note, undo the last local phrase and redo it. Read the result on the other computer."
       ],
       "expected": "Both conflict previews include the complete latest edits. Choosing the unchanged local version preserves its typing history. Undo and redo work on the final phrase, and both computers receive the selected text.",

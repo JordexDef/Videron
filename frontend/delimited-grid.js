@@ -1,5 +1,5 @@
 import { tr, getLanguage } from './i18n.js'
-import { primaryCommand, shortcutAria, shortcutLabel } from './shortcuts.js'
+import { primaryCommand, shortcutAria } from './shortcuts.js'
 import { openDelimitedSession } from './delimited-worker.js'
 
 const rowHeight = 28, headerHeight = 34, columnWidth = 164, gutter = 62
@@ -31,10 +31,24 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
   const first = node('input','vd-grid-first-row'); first.type = 'checkbox'; first.checked = header
   const headerLabel = node('label','vd-grid-header-option')
   headerLabel.append(first,document.createTextNode(tr('Первая строка — заголовки','First row contains headers')))
-  const unique = button('vd-grid-unique',tr('Удалить дубликаты','Remove duplicates'))
-  const keys = node('span','vd-grid-key-count')
-  unique.append(keys)
-  unique.title = tr('Отметьте столбцы для сравнения. Первое совпадение сохраняется.','Check columns to compare. The first occurrence is kept.')
+  const removeLabel = tr('Удалить дубликаты…','Remove duplicates…')
+  const unique = button('vd-grid-unique',removeLabel)
+  const comparison = node('section','vd-grid-comparison')
+  comparison.id = 'vd-comparison-'+crypto.randomUUID()
+  comparison.hidden = true
+  comparison.setAttribute('aria-label',tr('Удаление дубликатов','Duplicate removal'))
+  unique.setAttribute('aria-controls',comparison.id)
+  unique.setAttribute('aria-expanded','false')
+  const scopeLabel = node('label','vd-grid-compare-scope',tr('Сравнивать','Compare'))
+  const scope = node('select','')
+  scope.add(new Option(tr('Все столбцы','All columns'),'all'))
+  scope.add(new Option(tr('Выбранные столбцы','Selected columns'),'keys'))
+  scopeLabel.append(scope)
+  const keySummary = node('span','vd-grid-key-summary')
+  keySummary.setAttribute('aria-live','polite')
+  const rule = node('span','vd-grid-compare-rule',tr('Из совпадающих строк останется первая.','The first matching row is kept.'))
+  const apply = button('vd-grid-apply',tr('Удалить дубликаты','Remove duplicates'))
+  comparison.append(scopeLabel,keySummary,apply,rule)
   toolbar.append(headerLabel,unique)
   const scroll = node('div','vd-grid-scroll'), space = node('div','vd-grid-space'), plane = node('div','vd-grid-plane')
   scroll.tabIndex = 0; scroll.setAttribute('role','grid'); scroll.setAttribute('aria-label',tr('Таблица данных','Data table'))
@@ -52,38 +66,71 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
   status.setAttribute('role','status')
   const cancel = button('vd-grid-cancel',tr('Отмена','Cancel'))
   const edit = button('vd-grid-edit',tr('Открыть в тексте','Open in text'))
+  const enterData = button('vd-grid-enter-data',tr('Ввести данные','Enter data'))
+  enterData.hidden = true
+  enterData.onclick = () => onSourceRange?.(0,0)
   cancel.title=cancel.textContent+' (Esc)';cancel.setAttribute('aria-keyshortcuts','Escape')
   edit.title=edit.textContent+' (Enter / F2)';edit.setAttribute('aria-keyshortcuts','Enter F2')
   foot.append(count,status,cancel,edit)
-  root.append(toolbar,scroll,foot); host.replaceChildren(root)
+  root.append(toolbar,comparison,scroll,enterData,foot); host.replaceChildren(root)
   root.style.setProperty('--vd-grid-row',rowHeight+'px'); root.style.setProperty('--vd-grid-head',headerHeight+'px')
   root.style.setProperty('--vd-grid-col',columnWidth+'px'); root.style.setProperty('--vd-grid-gutter',gutter+'px')
 
-  const checked = new Set(), id = 'vd-grid-'+crypto.randomUUID()
+  const checked = new Set(), keyNames = new Map(restore?.keyNames), id = 'vd-grid-'+crypto.randomUUID()
   let session, meta, windowData, request, sort, task, frame, errorOffset
   let active = null, headFirst = -1, headNames = [], finished = false, state = 'opening'
   function setState(value,message='') {
     state = value; root.dataset.state = state; status.textContent = message
+    if (state!=='ready' && !comparison.hidden) {
+      comparison.hidden = true
+      unique.setAttribute('aria-expanded','false')
+    }
     scroll.setAttribute('aria-busy', String(state==='opening' || state==='working'))
     first.disabled = state!=='ready'
+    enterData.hidden = !onSourceRange || state!=='ready' || meta?.rowCount!==0
     cancel.hidden = state!=='working'
     edit.hidden = !onSourceRange || (state==='error' ? errorOffset==null : state!=='ready' || !active)
     refreshControls()
   }
+  function updateSortButton(cell,target,sorted) {
+    const name=target.firstChild.textContent
+    if(sorted)cell.setAttribute('aria-sort',sorted==='asc'?'ascending':'descending')
+    else cell.removeAttribute('aria-sort')
+    target.setAttribute('aria-label',tr('Сортировать по столбцу ','Sort by column ')+name)
+    target.title=sorted==='asc'
+      ? tr('{column} · сортировать по убыванию','{column} · sort descending',{column:name})
+      : tr('{column} · сортировать по возрастанию','{column} · sort ascending',{column:name})
+    target.lastChild.textContent=sorted==='asc'?'↑':sorted==='desc'?'↓':'↕'
+  }
   function refreshControls() {
-    unique.disabled = state!=='ready' || !checked.size || dataRows()<2
-    keys.textContent = checked.size ? String(checked.size) : ''
+    const picking = !comparison.hidden && scope.value==='keys'
+    const launchLabel = comparison.hidden ? removeLabel : tr('Отмена','Cancel')
+    if (unique.textContent!==launchLabel) unique.textContent = launchLabel
+    unique.disabled = state!=='ready' || dataRows()<2
+    apply.disabled = unique.disabled || (picking && !checked.size)
+    root.classList.toggle('vd-grid-picking',picking)
     for (const cell of headings.children) {
       const column = Number(cell.dataset.column), chosen = checked.has(column)
       const sorted = sort?.column===column ? sort.direction : null
-      cell.classList.toggle('vd-grid-key',chosen)
-      cell.setAttribute('aria-sort',sorted==='asc'?'ascending':sorted==='desc'?'descending':'none')
-      const check = cell.firstChild, target = cell.lastChild
+      cell.classList.toggle('vd-grid-key',picking && chosen)
+      const check = cell.firstChild.firstChild, target = cell.lastChild
       check.disabled = target.disabled = state!=='ready'
       check.checked = chosen
-      target.querySelector('.vd-grid-arrow').textContent = sorted==='asc'?'↑':sorted==='desc'?'↓':'↕'
+      updateSortButton(cell,target,sorted)
     }
-    for (const cell of body.querySelectorAll('[data-column]')) cell.classList.toggle('vd-grid-key',checked.has(+cell.dataset.column))
+    for (const cell of body.querySelectorAll('[data-column]')) cell.classList.toggle('vd-grid-key',picking && checked.has(+cell.dataset.column))
+    keySummary.hidden = !picking
+    if (picking) {
+      const labels = []
+      for (const col of checked) {
+        labels.push(keyNames.get(col) || columnLetter(col))
+        if (labels.length===3) break
+      }
+      const extra = checked.size-labels.length
+      const summary = labels.length ? labels.join(', ')+(extra?' +'+numeric.format(extra):'') :
+        tr('Отметьте столбцы в заголовке таблицы.','Select columns in the table header.')
+      if (keySummary.textContent!==summary) {keySummary.textContent = summary; keySummary.title = summary}
+    }
   }
   const headerOffset = () => Number(first.checked && !!meta?.rowCount)
   function dataRows(){return (meta?.rowCount || 0)-headerOffset()}
@@ -131,15 +178,16 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
       const index=col+i, title=label || columnLetter(index)
       const cell=node('div','vd-grid-heading');cell.dataset.column=index;cell.setAttribute('role','columnheader')
       cell.setAttribute('aria-colindex',String(index+2))
+      const choice=node('label','vd-grid-key-choice')
       const check=node('input','vd-grid-keybox');check.type='checkbox';check.dataset.key=index
+      if (checked.has(index)) keyNames.set(index,title)
       const hint=tr('Сравнивать по столбцу ','Compare duplicates by column ')+title
       check.title=hint;check.setAttribute('aria-label',hint)
       const target=button('vd-grid-sort','');target.dataset.sort=index
       target.append(node('span','vd-grid-col-name',title),node('span','vd-grid-arrow'))
-      target.setAttribute('aria-label',tr('Сортировать по столбцу ','Sort by column ')+title)
-      target.title=title+' · '+shortcutLabel(tr('Сортировать. Ctrl + щелчок — выбрать для поиска дубликатов','Sort. Ctrl + click to select for duplicate removal'))
       target.lastChild.setAttribute('aria-hidden','true')
-      cell.append(check,target);next.append(cell)
+      choice.append(check,node('span','vd-grid-col-name',title))
+      cell.append(choice,target);next.append(cell)
     })
     headings.replaceChildren(next)
     if(focus){
@@ -218,6 +266,7 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
       meta=info
       if(bookmark){
         for(const col of bookmark.columns || [])if(Number.isInteger(col) && col>=0)checked.add(col)
+        if (bookmark.comparisonScope === 'keys') scope.value = 'keys'
         const validPosition=bookmark.active
         if(validPosition && Number.isInteger(validPosition.row) && validPosition.row>=0 &&
             Number.isInteger(validPosition.col) && validPosition.col>=0)active={...validPosition}
@@ -225,7 +274,7 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
         if(lastSort && Number.isInteger(lastSort.column) && lastSort.column>=0 && lastSort.column<meta.columnCount &&
             ['asc','desc'].includes(lastSort.direction))sort={...lastSort}
       }
-      for(const col of checked)if(col>=meta.columnCount)checked.delete(col)
+      for(const col of checked)if(col>=meta.columnCount){checked.delete(col);keyNames.delete(col)}
       if(active && (active.row>=dataRows() || active.col>=meta.columnCount))active=null
       layOut()
       if(bookmark){scroll.scrollTop=bookmark.scrollTop || 0;scroll.scrollLeft=bookmark.scrollLeft || 0;restore=null}
@@ -239,19 +288,28 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
   }
   function toggleKey(column) {
     if(state!=='ready')return
-    if(checked.has(column))checked.delete(column);else checked.add(column)
+    if(checked.has(column)){checked.delete(column);keyNames.delete(column)}
+    else {checked.add(column);keyNames.set(column,headNames[column-headFirst] || columnLetter(column))}
     refreshControls()
   }
   async function run(op) {
     if(state!=='ready')return
+    let sortMessage
+    if(op.kind==='sort'){
+      const column=headNames[op.column-headFirst] || columnLetter(op.column)
+      sortMessage=op.direction==='asc'
+        ? tr('{column} · по возрастанию','{column} · ascending',{column})
+        : tr('{column} · по убыванию','{column} · descending',{column})
+    }
     const current=session, controller=new AbortController();task=controller
     scroll.focus({preventScroll:true})
     setState('working',op.kind==='sort'?tr('Сортировка…','Sorting…'):tr('Поиск дубликатов…','Finding duplicates…'))
     try{
       const result=await current.transform({...op,header:first.checked,language:getLanguage()})
       if(finished || task!==controller || controller.signal.aborted)return
-      const message=op.kind==='sort'?tr('Отсортировано','Sorted'):
-        result.removed ? tr('Удалено повторов: ','Duplicates removed: ')+numeric.format(result.removed) : tr('Дубликатов нет','No duplicates')
+      const message=sortMessage ?? (result.removed
+        ? tr('Удалено повторов: ','Duplicates removed: ')+numeric.format(result.removed)
+        : tr('Дубликатов нет','No duplicates'))
       if(result.text!==null){
         await onChange(result.text,controller.signal)
         if(finished || task!==controller || controller.signal.aborted)return
@@ -263,6 +321,12 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
       if(!finished && task===controller){
         task=null;setState('ready',error?.name==='AbortError'?tr('Операция отменена','Operation cancelled'):tr('Не удалось применить изменение','Could not apply change'))
       }
+    }finally{
+      // Re-indexing replaces the heading. Keep Enter/Space on the same sort
+      // button unless the user moved focus elsewhere while the worker was busy.
+      if(op.kind==='sort' && !finished && !controller.signal.aborted && session===current &&
+        state==='ready' && document.activeElement===scroll)
+        headings.querySelector('[data-sort="'+op.column+'"]')?.focus({preventScroll:true})
     }
   }
   function sortColumn(col) {
@@ -272,10 +336,29 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
   headings.addEventListener('click',event=>{
     const target=event.target.closest('[data-sort]')
     if(!target)return
-    if(primaryCommand(event))toggleKey(+target.dataset.sort)
+    if(primaryCommand(event)){
+      scope.value='keys'
+      setComparison(true)
+      toggleKey(+target.dataset.sort)
+      headings.querySelector('[data-key="'+target.dataset.sort+'"]')?.focus({preventScroll:true})
+    }
     else if(!event.ctrlKey && !event.metaKey && !event.altKey)sortColumn(+target.dataset.sort)
   })
-  unique.onclick=()=>{if(checked.size)void run({kind:'unique',columns:[...checked]})}
+  function setComparison(open) {
+    comparison.hidden = !open
+    unique.setAttribute('aria-expanded',String(open))
+    refreshControls()
+    if(open)scope.focus({preventScroll:true})
+    else unique.focus({preventScroll:true})
+  }
+  unique.onclick=()=>setComparison(comparison.hidden)
+  scope.onchange=refreshControls
+  apply.onclick=()=>void run(scope.value==='all' ? {kind:'unique',allColumns:true} : {kind:'unique',columns:[...checked]})
+  root.addEventListener('keydown',event=>{
+    if (event.key==='Escape' && !event.defaultPrevented && !event.isComposing && !comparison.hidden) {
+      event.preventDefault();event.stopPropagation();setComparison(false)
+    }
+  })
   function cancelOperation() {
     if(!task)return false
     scroll.focus({preventScroll:true})
@@ -284,7 +367,7 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
   }
   cancel.onclick=cancelOperation
   first.onchange=()=>{
-    sort=null;active=null;onHeaderChange?.(first.checked);clearWindow();layOut();refreshControls();schedule()
+    sort=null;active=null;keyNames.clear();onHeaderChange?.(first.checked);clearWindow();layOut();refreshControls();schedule()
   }
   function setActive(row,col,ensure=false) {
     if(state!=='ready' || !dataRows() || !meta.columnCount)return
@@ -364,7 +447,7 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
   return {ready,cancelOperation,focus(){scroll.focus({preventScroll:true})},
     snapshot(){
       if(!meta && restore && state==='opening')return restore
-      return {scrollTop:scroll.scrollTop,scrollLeft:scroll.scrollLeft,columns:[...checked],
+      return {scrollTop:scroll.scrollTop,scrollLeft:scroll.scrollLeft,columns:[...checked],keyNames:[...keyNames],comparisonScope:scope.value,
         active:active && {...active},sort:sort && {...sort}}
     },
     refresh(raw){sort=null;return load(raw,'')},

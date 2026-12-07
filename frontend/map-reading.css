@@ -28,6 +28,9 @@
   color:var(--text); font:600 14px/1.35 var(--sans);
 }
 .map-reading .map-reading-title:hover { background:transparent; text-decoration:underline; text-underline-offset:3px; }
+.map-reading-task:not([hidden]) { display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 7px; color:var(--muted); font:12px/1.45 var(--sans); }
+.map-reading-task strong { color:var(--text); font-weight:600; }
+.map-reading-task:not([hidden]) + .map-reading-body:not([hidden]) { margin-top:7px; }
 .map-reading-body { font:13px/1.55 var(--sans); color:var(--fg-soft,#d1d1d5); overflow:hidden; overflow-wrap:anywhere; user-select:text; }
 .map-reading-body p, .map-reading-body pre {
   margin:0; display:-webkit-box; -webkit-line-clamp:7; -webkit-box-orient:vertical; overflow:hidden; white-space:pre-wrap;

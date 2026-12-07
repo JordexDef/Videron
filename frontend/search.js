@@ -1,11 +1,17 @@
 import { tr, getLanguage } from './i18n.js'
-import { areaTreeRows, descendantAreaIds } from './areas.js'
+import { descendantAreaIds } from './areas.js'
+import { createSearchFilters, searchNoteTypeLabel } from './search-filters.js'
+import { tagRanges } from './note-tags.js'
 import { isPinned } from './area-grid.js'
 import { isProtectedNote } from './note-vault.js'
 
 import { icon } from './art.js'
-import { findNotes, searchPreview, searchWorkerSource } from './search-worker.js'
-import { searchTarget } from './search-location.js'
+import { appearanceOf, iconSvg } from './icons/node-art.js'
+import { findNotes, findOccurrencePage, searchPreview, searchWorkerSource } from './search-worker.js'
+import { mountSearchOccurrences } from './search-occurrences.js'
+import { blockText, searchTarget } from './search-location.js'
+import { isQuickEntryTime } from './quick-note.js'
+import { watchMapMatches } from './map-search-watch.js'
 import { primaryCommand, shortcutAria, shortcutLabel } from './shortcuts.js'
 
 function el(tag, className, text) {
@@ -24,10 +30,50 @@ function highlight(node, value, start, length) {
   node.append(el('mark','',value.slice(start,start+length)),el('span','vs-after',value.slice(start+length)))
 }
 function searchEntry(note) {
+  const type=['canvas','data','quick'].includes(note.type)?note.type:'text'
   return {id:note.id,title:note.title||tr('Без названия','Untitled'),plain:(note.type==='data'?note.dataText:note.plain)||'',
-    tags:(note.tags||[]).map(t=>'#'+t).join(' '),areaId:note.areaId??null,pinned:isPinned(note),modified:note.modified||0}
+    tags:(note.tags||[]).map(t=>'#'+t).join(' '),type,areaId:note.areaId??null,pinned:isPinned(note),modified:note.modified||0}
 }
-export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='', initialState={}, onDismiss, onClose, signal}) {
+function tagPosition(entry, tagMatch) {
+  if (!tagMatch) return null
+  const [offset,length]=tagMatch
+  const start=entry.tags.lastIndexOf('#',offset), space=entry.tags.indexOf(' ',offset)
+  const end=space<0?entry.tags.length:space
+  if(start<0 || offset+length>end)return null
+  const tag=entry.tags.slice(start+1,end).toLowerCase()
+  // Data notes index title tags only. Never scan an entire CSV to locate a title tag.
+  const fields=entry.type==='data'?['title']:['title','body']
+  for(const field of fields){
+    const text=field==='title'?entry.title:entry.plain
+    const hit=tagRanges(text).find(hit=>hit.tag===tag)
+    if(hit)return {field,start:hit.start,end:hit.end}
+  }
+  return null
+}
+function resultPreview(note, entry, match) {
+  if (note.type === 'quick' && match.position?.field === 'body') {
+    const ranges = searchTarget(note,match.position)?.ranges
+    // Keep multi-entry regex hits in their original context.
+    if (ranges?.length === 1) {
+      const {index,start,end} = ranges[0], block = note.body?.[index]
+      if (block && end-start === match.position.end-match.position.start) {
+        const preview = searchPreview({plain:blockText(block)}, {position:{field:'body',start,end}})
+        return {...preview, created:block.created}
+      }
+    }
+  }
+  return searchPreview(entry,match)
+}
+export function watchSearchMap(options) {
+  const watch=watchMapMatches({...options,project:searchEntry})
+  watch.target=note=>{
+    const hit=watch.matches.get(note.id)
+    if(!hit || isProtectedNote(note) || (note.modified||0)!==hit.modified)return null
+    return searchTarget(note,hit.preferred ?? hit.position ?? (hit.tag && tagPosition(searchEntry(note),hit.tag)))
+  }
+  return watch
+}
+export function openSearch({notes, areas=[], spaceName, onOpen, onShowOnMap, initialQuery='', initialState={}, onDismiss, onClose, signal}) {
   if(signal?.aborted)return
   const previous=document.activeElement
   const selection=previous?.isContentEditable?window.getSelection():null
@@ -37,54 +83,34 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
   const heading=el('div','dialog-title')
   const escape=el('button','vs-escape','Esc')
   escape.type='button';escape.title=tr('Закрыть поиск','Close search');escape.setAttribute('aria-label',tr('Закрыть поиск','Close search'))
-  heading.append(el('h2','',tr('Поиск по заметкам','Search notes')),escape)
+  heading.append(el('h2','',tr('Поиск по заметкам','Search notes')))
+  if(spaceName){
+    const scope=el('span','vs-space-name',spaceName)
+    scope.title=spaceName;heading.append(scope)
+  }
+  heading.append(escape)
   const queryRow=el('div','vs-query'),query=el('input','query')
   queryRow.innerHTML=icon('search');queryRow.append(query)
   query.type='text';query.autocomplete='off';query.spellcheck=false;query.placeholder=tr('Название, текст или #тег','Title, text, or #tag')
   query.value=initialState.query??initialQuery;query.setAttribute('aria-label',tr('Поисковый запрос','Search query'))
   query.setAttribute('role','combobox');query.setAttribute('aria-controls','vs-search-results')
   query.setAttribute('aria-autocomplete','list');query.setAttribute('aria-expanded','true')
-  const options=el('div','options'),flags={regex:false,exactCase:false,pinned:false,...initialState.flags}
+  const filters=createSearchFilters(areas,initialState,()=>schedule(0),()=>query.focus({preventScroll:true}))
+  const {flags,area,field,type}=filters
+  queryRow.append(filters.toggleButton)
   let restoreId=initialState.activeId
-  const flagButtons=new Map()
-  function setFlag(key,value){
-    flags[key]=value
-    const b=flagButtons.get(key)
-    b.classList.toggle('on',value);b.setAttribute('aria-pressed',String(value))
-  }
-  function toggle(key,label,title) {
-    const b=el('button','option',label)
-    b.type='button';b.title=title;b.setAttribute('aria-label',title)
-    flagButtons.set(key,b);setFlag(key,flags[key])
-    b.onclick=()=>{setFlag(key,!flags[key]);schedule(0)}
-    return b
-  }
-  const area=el('select','option vs-area')
-  area.setAttribute('aria-label',tr('Область поиска','Search area'))
-  let areaLabels
-  function updateAreas(selected){
-    areaLabels=new Map(areaTreeRows(areas).map(row=>[row.area.id,row.pathLabel]))
-    area.replaceChildren(new Option(tr('Все области','All areas'),''),new Option(tr('Без области','No area'),'_none'))
-    for(const [id,label] of areaLabels)area.add(new Option(label,id))
-    area.value=selected
-    if(area.selectedIndex<0)area.selectedIndex=0
-  }
-  updateAreas(initialState.area||'')
-  options.append(toggle('regex','.*  Regex',tr('Регулярное выражение','Regular expression')),toggle('exactCase','Aa',tr('Учитывать регистр','Match case')),toggle('pinned',tr('Закреплённые','Pinned'),tr('Только закреплённые','Pinned only')),area)
   const summaryRow=el('div','vs-summary'), status=el('div','vs-status'), results=el('div','results vs-results')
   const summaryText=el('div','vs-summary-text'), recovery=el('button','vs-recovery')
   recovery.type='button';recovery.hidden=true
   status.id='vs-search-status'
   recovery.onclick=()=>{
     if(recovery.hidden)return
-    if(recovery.dataset.action==='literal')setFlag('regex',false)
-    else {setFlag('exactCase',false);setFlag('pinned',false);area.value=''}
-    query.focus({preventScroll:true});schedule(0)
+    query.focus({preventScroll:true});filters.useLiteral()
   }
   const mapAction=el('button','button secondary vs-map-action')
   mapAction.type='button';mapAction.disabled=true
   mapAction.innerHTML=icon('map')
-  mapAction.append(document.createTextNode(tr('На карте','Show on map')))
+  mapAction.append(document.createTextNode(tr('Подсветить на карте','Highlight on map')))
   const chord=el('kbd','',shortcutLabel('Ctrl+Enter'))
   chord.setAttribute('aria-hidden','true');mapAction.append(chord)
   mapAction.title=tr('Подсветить найденные заметки на карте','Highlight matching notes on the map')+' ('+chord.textContent+')'
@@ -98,34 +124,51 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
   results.setAttribute('aria-label',tr('Результаты поиска','Search results'))
   const rows=el('div','vs-rows')
   rows.setAttribute('role','presentation');results.append(rows)
-  panel.append(heading,queryRow,options,summaryRow,results,announcement);shade.append(panel);document.body.append(shade)
+  panel.append(heading,queryRow,filters.element,summaryRow,results,announcement);shade.append(panel);document.body.append(shade)
   const background=document.querySelector('.vd-editor')||document.getElementById('shell')
   const wasInert=background?.inert
   if(background)background.inert=true
   let source=[]
-  const byId=new Map(), ambiguousTitles=new Set()
+  const byId=new Map()
   let noteCount=notes.length
-  function indexTitles(){
-    const titleAreas=new Map()
-    ambiguousTitles.clear()
-    for(const {title,areaId} of source){
-      if(!titleAreas.has(title))titleAreas.set(title,areaId)
-      else if(titleAreas.get(title)!==areaId)ambiguousTitles.add(title)
-    }
-  }
   // Only the searchable projection goes to the worker. Keep editor records and attachments here.
   for(const note of notes){
     if(isProtectedNote(note))continue
     const entry=searchEntry(note)
     source.push(entry);byId.set(note.id,{note,entry})
   }
-  indexTitles()
-  const rowHeight=55, mounted=new Map()
+  const rowHeight=74, mounted=new Map()
+  const entryDate = new Intl.DateTimeFormat(getLanguage(),{dateStyle:'medium',timeStyle:'short'})
   rows.style.setProperty('--vs-row-height',rowHeight+'px')
   let worker, blobURL, timer, limitTimer, busy=false, closed=false, serial=0, displayed=-1, list=[], active=-1
-  let pendingTimer, announcementTimer, fallbackTimer
+  let pendingTimer, announcementTimer, fallbackTimer, occurrenceTimer, occurrenceOptions, occurrenceToken
+  const occurrences=mountSearchOccurrences({results,initial:initialState.occurrence,requestPage,
+    queryKey:()=>JSON.stringify([occurrenceOptions.query,occurrenceOptions.regex,occurrenceOptions.exactCase,occurrenceOptions.field]),
+    redraw:()=>redrawAt(active),openCurrent:()=>{if(list[active])open(list[active])}})
+  const selectedMatch=occurrences.selectedMatch
+  function requestPage(id,cursor,token){
+    occurrenceToken=token
+    clearTimeout(occurrenceTimer);occurrenceTimer=null
+    const options=occurrenceOptions
+    if(worker){
+      worker.postMessage({occurrences:{id,cursor,options,token}})
+      if(options.regex)occurrenceTimer=setTimeout(()=>{
+        stopWorker()
+        occurrences.receive({token,positions:[]})
+      },1200)
+    }else{
+      // Regex always runs with a worker time limit. The bounded literal fallback
+      // is also used if the desktop WebView cannot start a worker.
+      queueMicrotask(()=>{
+        if(closed || occurrenceToken!==token || displayed!==serial)return
+        const page=options.regex?{positions:[]}:findOccurrencePage(byId.get(id)?.entry,options,cursor)
+        occurrences.receive({token,...page})
+      })
+    }
+  }
   let useModule=false, unavailable=false, pendingAction=null
   function stopWorker(){
+    clearTimeout(occurrenceTimer);occurrenceTimer=null
     worker?.terminate();worker=null;busy=false
     if(blobURL){URL.revokeObjectURL(blobURL);blobURL=null}
     clearTimeout(limitTimer);limitTimer=null
@@ -146,14 +189,14 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
     }
   }
   function dismiss(){if(!closed){close();onDismiss?.()}}
-  function state(id=list[active]?.id){return {query:query.value,area:area.value,flags:{...flags},activeId:id}}
+  function state(id=list[active]?.id){return {query:query.value,...filters.state(),activeId:id,occurrence:occurrences.saved(id)}}
   // Keep the input (including the platform IME and caret), options and dismiss target mounted during a merge.
   dismiss.refresh=(workspace,delta)=>{
     if(closed)return
     const changed=key=>!delta || Object.hasOwn(delta.lists||{},key) || Object.hasOwn(delta.set||{},key) || delta.unset?.includes(key)
     const notesChanged=changed('notes'),areasChanged=changed('areas')
     if(!notesChanged && !areasChanged)return
-    if(areasChanged){areas=workspace.areas;updateAreas(area.value)}
+    if(areasChanged){areas=workspace.areas;filters.updateAreas(areas)}
     const upsert=[],remove=[]
     let order,emptyChanged=false
     if(notesChanged){
@@ -177,12 +220,11 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
         const next=notes.map(note=>byId.get(note.id)?.entry).filter(Boolean)
         if(next.length!==source.length || next.some((entry,i)=>entry.id!==source[i].id))order=next.map(entry=>entry.id)
         source=next
-        indexTitles()
       }
     }
     if(!areasChanged && !emptyChanged && !upsert.length && !remove.length && !order)return
     restoreId=list[active]?.id??restoreId
-    if(results.contains(document.activeElement))query.focus({preventScroll:true})
+    if(results.contains(document.activeElement)||occurrences.bar.contains(document.activeElement))query.focus({preventScroll:true})
     // A removed or newly sealed hit must vanish even if the next search takes a while.
     rows.replaceChildren();mounted.clear();schedule(0)
     if(worker && (upsert.length || remove.length || order)){
@@ -192,47 +234,98 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
   }
   function open(result){
     if(closed || results.inert)return
+    result=selectedMatch(result)
     const id=result.id,note=byId.get(id)?.note
     if(!note || isProtectedNote(note))return
     const saved=state(id)
-    const target=(note.modified||0)===result.modified?searchTarget(note,result.position):null
+    const target=(note.modified||0)===result.modified?searchTarget(note,result.position||tagPosition(byId.get(id).entry,result.tag)):null
     close();onOpen?.(id,saved,target)
   }
   mapAction.onclick=()=>{
     if(closed || mapAction.disabled || displayed!==serial)return
-    const ids=[]
-    for(const {id} of list){
+    const hits=[]
+    for(const result of list){
+      const {id,modified,position,tag}=result
       const note=byId.get(id)?.note
-      if(note && !isProtectedNote(note))ids.push(id)
+      if(note && !isProtectedNote(note)){
+        const preferred=selectedMatch(result).position
+        hits.push({id,modified,position,tag,preferred:preferred!==position?preferred:null})
+      }
     }
-    if(!ids.length)return
+    if(!hits.length)return
     const saved=state()
-    close();onShowOnMap(ids,saved)
+    close();onShowOnMap(hits,saved)
   }
   function createRow(i){
-    const m=list[i], {entry}=byId.get(m.id), preview=searchPreview(entry,m)
+    const m=selectedMatch(list[i]), {entry,note}=byId.get(m.id), preview=resultPreview(note,entry,m)
     const row=el('button','result');row.type='button';row.tabIndex=-1
     row.id='vs-result-'+i;row.style.top=i*rowHeight+'px'
     row.setAttribute('role','option');row.setAttribute('aria-selected','false')
     row.setAttribute('aria-posinset',i+1);row.setAttribute('aria-setsize',list.length)
-    row.innerHTML=icon(entry.pinned?'pin':'circle')
+    const symbol=el('span','vs-note-symbol')
+    symbol.setAttribute('aria-hidden','true')
+    const customIcon=iconSvg(appearanceOf(note).icon)
+    if(customIcon)symbol.append(customIcon)
+    else symbol.innerHTML=icon(({canvas:'newCanvas',data:'newData',quick:'newQuick'})[note.type] || 'newTextNote')
+    row.append(symbol)
     const summary=el('span','note-summary'),title=el('strong'),excerpt=el('small')
     highlight(title,entry.title,...(m.title||[0,0]))
     highlight(excerpt,preview.snippet,preview.start,preview.length)
-    if(ambiguousTitles.has(entry.title)){
-      const header=el('span','vs-result-heading'),place=el('small','vs-location')
-      place.title=areaLabels.get(entry.areaId)||tr('Без области','No area')
-      place.append(el('bdi','',place.title));header.append(title,place);summary.append(header)
-    }else summary.append(title)
-    if(preview.snippet)summary.append(excerpt)
-    row.append(summary);row.onclick=()=>open(m);row.onfocus=()=>mark(i)
+    const header=el('span','vs-result-heading')
+    header.append(title)
+    if(entry.pinned){
+      const pin=el('span','vs-note-pin')
+      pin.innerHTML=icon('pin');pin.title=tr('Закреплена','Pinned')
+      pin.setAttribute('role','img');pin.setAttribute('aria-label',pin.title);header.append(pin)
+    }
+    summary.append(header)
+    if(preview.snippet){excerpt.title=preview.snippet;summary.append(excerpt)}
+    const meta=el('span','vs-result-meta')
+    let kind=searchNoteTypeLabel(note.type)
+    if(note.type==='data' && note.dataLanguage && note.dataLanguage!=='text')
+      kind+=' · '+note.dataLanguage.toUpperCase()
+    meta.append(el('span','vs-result-type',kind))
+    const path=filters.areaLabels.get(entry.areaId)
+    if(path){
+      const place=el('span','vs-location')
+      place.title=path;place.append(el('bdi','',path));meta.append(place)
+    }
+    if(isQuickEntryTime(preview.created)){
+      const time=el('time','',entryDate.format(preview.created))
+      time.dateTime=new Date(preview.created).toISOString();time.title=time.textContent
+      meta.append(time)
+    }
+    summary.append(meta)
+    row.append(summary);row.onclick=()=>open(list[i]);row.onfocus=()=>mark(i)
     return row
+  }
+  function redrawAt(i){
+    const row=mounted.get(i)
+    if(row && list[i]){
+      row.replaceChildren(...createRow(i).childNodes)
+      const count=row.nextElementSibling?.querySelector('.vs-hit-count')
+      if(count)count.textContent=occurrences.quantity(list[i].id)
+    }
+  }
+  function rowContainer(row){return row.parentElement?.classList.contains('vs-hit-row')?row.parentElement:row}
+  function wrapRow(i,row){
+    if(!list[i].multiple)return row
+    const shell=el('div','vs-hit-row'),browse=el('button','vs-browse-hits')
+    shell.setAttribute('role','presentation');shell.style.top=row.style.top
+    browse.type='button';browse.tabIndex=-1
+    browse.title=tr('Совпадения в «{title}»','Matches in “{title}”',{title:byId.get(list[i].id).entry.title})
+    browse.setAttribute('aria-label',browse.title)
+    browse.append(el('span','vs-hit-count',occurrences.quantity(list[i].id)))
+    browse.insertAdjacentHTML('beforeend',icon('chevron'))
+    browse.onclick=()=>{mark(i,true);occurrences.browse();query.focus({preventScroll:true})}
+    shell.append(row,browse)
+    return shell
   }
   function paint(){
     if(closed || results.inert)return
     const first=Math.max(0,Math.floor(results.scrollTop/rowHeight)-3)
     const end=Math.min(list.length,Math.ceil((results.scrollTop+results.clientHeight)/rowHeight)+3)
-    for(const [i,row] of mounted)if(i!==active && (i<first || i>=end)){row.remove();mounted.delete(i)}
+    for(const [i,row] of mounted)if(i!==active && (i<first || i>=end)){rowContainer(row).remove();mounted.delete(i)}
     // Keep the active option mounted for the keyboard and the combobox, even during mouse scrolling.
     const indices=[]
     if(active>=0 && active<first)indices.push(active)
@@ -242,17 +335,20 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
     for(let j=indices.length-1;j>=0;j--){
       const i=indices[j]
       if(!mounted.has(i)){
-        const row=createRow(i);rows.insertBefore(row,next);mounted.set(i,row)
+        const row=createRow(i);rows.insertBefore(wrapRow(i,row),next);mounted.set(i,row)
       }
-      next=mounted.get(i)
+      next=rowContainer(mounted.get(i))
     }
   }
   const resize=new ResizeObserver(paint);resize.observe(results)
   results.addEventListener('scroll',paint,{passive:true})
   function mark(index,reveal=false){
+    const oldIndex=active
     const previous=mounted.get(active)
     if(previous){previous.classList.remove('vs-active');previous.tabIndex=-1;previous.setAttribute('aria-selected','false')}
     active=index
+    occurrences.select(list[index])
+    if(oldIndex!==index)redrawAt(oldIndex)
     if(reveal && index>=0){
       const top=index*rowHeight,bottom=top+rowHeight
       if(top<results.scrollTop)results.scrollTop=top
@@ -283,7 +379,7 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
     const action=document.activeElement===query && pendingAction
     pendingAction=null
     list=response.matches||[];active=-1;mounted.clear();rows.replaceChildren()
-    mapAction.disabled=!list.length || !(query.value || flags.pinned || area.value)
+    mapAction.disabled=!list.length || !(query.value || filters.restrictsNotes)
     query.removeAttribute('aria-activedescendant');rows.style.height=list.length*rowHeight+'px'
     results.inert=false;results.removeAttribute('aria-busy')
     if(response.regexError || response.error){
@@ -296,10 +392,9 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
       showStatus(error,'error');return
     }
     let summary
-    if(list.length)summary=tr('Найдено заметок · ','Notes found · ')+list.length.toLocaleString(getLanguage())
-    else if(source.length && (flags.pinned || flags.exactCase || area.value)){
+    if(list.length)summary=(!query.value && !filters.restrictsNotes ? tr('Недавно изменённые · ','Recently edited · ') : tr('Найдено заметок · ','Notes found · '))+list.length.toLocaleString(getLanguage())
+    else if(source.length && filters.active){
       summary=tr('С этими фильтрами совпадений нет','No matches with these filters')
-      offerRecovery('filters',tr('Сбросить фильтры','Clear filters'))
     }
     else if(source.length)summary=tr('Совпадений нет','No matches')
     else if(noteCount)summary=tr('Заметки с отдельным паролем скрыты из общего поиска.','Notes with their own password are excluded from workspace search.')
@@ -316,7 +411,8 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
   }
   function lookup(){
     if(closed || displayed===serial)return
-    const opts={...flags,query:query.value,area:area.value,deferSnippets:true}
+    const opts={...flags,query:query.value,field:field.value,type:type.value,area:area.value,deferSnippets:true,includeOccurrences:true}
+    occurrenceOptions=opts
     if(opts.area && opts.area!=='_none')opts.areaIds=[...descendantAreaIds(areas,opts.area)]
     // Opening the dialog only needs recency and filters. Transfer bodies on the first nonempty query.
     if(!opts.query){display(findNotes(source,opts));return}
@@ -355,6 +451,7 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
       worker.onerror=e=>{
         e.preventDefault()
         if(closed||worker!==currentWorker)return
+        if(!busy && displayed===serial)occurrences.receive({token:occurrenceToken,positions:[]})
         stopWorker()
         if(useModule)unavailable=true
         else useModule=true
@@ -362,6 +459,13 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
       }
       worker.onmessage=e=>{
         if(closed||worker!==currentWorker)return
+        if(e.data.occurrences){
+          if(e.data.occurrences.token===occurrenceToken){
+            clearTimeout(occurrenceTimer);occurrenceTimer=null
+            occurrences.receive(e.data.occurrences)
+          }
+          return
+        }
         clearTimeout(limitTimer);limitTimer=null;busy=false
         if(token===serial)display(e.data)
         else if(timer==null)lookup()
@@ -388,7 +492,7 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
     recovery.hidden=true;query.removeAttribute('aria-invalid');query.removeAttribute('aria-describedby')
     // Reuse the worker's copy of the workspace for ordinary queries. A regex
     // can run indefinitely, so still interrupt it immediately when superseded.
-    if(limitTimer!=null)stopWorker()
+    if(limitTimer!=null || occurrenceTimer!=null)stopWorker()
     results.inert=true;results.setAttribute('aria-busy','true')
     list=[];mark(-1)
     clearTimeout(pendingTimer);clearTimeout(announcementTimer)
@@ -400,7 +504,7 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
     },250)
     timer=setTimeout(()=>{timer=null;lookup()},delay)
   }
-  area.onchange=()=>schedule(0);query.oninput=()=>schedule(50);query.onblur=()=>{pendingAction=null}
+  query.oninput=()=>schedule(50);query.onblur=()=>{pendingAction=null}
   escape.onclick=dismiss
   shade.onpointerdown=e=>{if(e.target===shade)dismiss()}
   shade.onkeydown=e=>{
@@ -412,6 +516,11 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
         else pendingAction='map'
       }
       return
+    }
+    if(e.altKey && !e.ctrlKey && !e.metaKey && (e.key==='ArrowLeft'||e.key==='ArrowRight') &&
+       (e.target===query||results.contains(e.target)||occurrences.bar.contains(e.target)) &&
+       occurrences.step(e.key==='ArrowLeft'?-1:1)){
+      e.preventDefault();e.stopPropagation();return
     }
     if(e.ctrlKey||e.metaKey||e.altKey)return
     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismiss();return}
@@ -429,9 +538,10 @@ export function openSearch({notes, areas=[], onOpen, onShowOnMap, initialQuery='
       if(list[active])open(list[active])
       else if(displayed!==serial)pendingAction='open'
     }else if(e.key==='Tab'){
-      const last=mounted.get(active)||(recovery.hidden?area:recovery)
-      if(e.shiftKey&&e.target===escape){e.preventDefault();last.focus()}
-      else if(!e.shiftKey&&e.target===last){e.preventDefault();escape.focus()}
+      const stops=[...panel.querySelectorAll('button,input,select,[tabindex]')].filter(n=>n.tabIndex>=0 && !n.disabled && !n.closest('[inert]') && n.getClientRects().length)
+      const first=stops[0],last=stops.at(-1)
+      if(e.shiftKey&&e.target===first){e.preventDefault();last?.focus()}
+      else if(!e.shiftKey&&e.target===last){e.preventDefault();first?.focus()}
     }
   }
   signal?.addEventListener('abort',interrupt,{once:true})

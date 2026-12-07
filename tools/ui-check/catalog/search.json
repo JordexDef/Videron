@@ -1,5 +1,7 @@
 {
   "actions": [
+    {"id":"search.occurrences","label":"Browse individual matches within a note","entry":"Use the match control beside a result, then the previous or next arrow or Alt+Left/Right.","source":"frontend/search-occurrences.js"},
+    {"id":"search.filters","label":"Choose where and what to search","entry":"Use Filters to choose a field, note type or area; clear active filters to broaden the search.","source":"frontend/search-filters.js"},
     {
       "id": "search.map",
       "label": "Open search across the current space",
@@ -63,11 +65,17 @@
     {
       "id": "search.highlight",
       "label": "Highlight workspace search results on the map",
-      "entry": "Show on map or primary+Enter in Search query",
+      "entry": "Highlight on map or primary+Enter in Search query",
       "source": "frontend/app.js"
     }
   ],
   "scenarios": [
+    {"id":"search.map-task-return","actions":["search.highlight","search.dismiss"],"steps":["Expand the workspace checklist beyond a page, then focus a task and highlight its note on the map.","Press Escape to resume work."],"expected":"The original list page, scroll offset and keyboard focus are restored.","risk":"medium"},
+    {"id":"search.map-ux","actions":["search.query","search.occurrences","search.highlight","search.back","search.dismiss"],"steps":["Switch to a later match, highlight results on the map, then open its highlighted note.","Edit matching and unrelated notes, return to results and close the highlight mode."],"expected":"The note opens at the chosen match, map membership follows edits, and leaving restores the previous camera.","risk":"high"},
+    {"id":"search.result-context","actions":["search.map","search.query","search.navigate"],"steps":["Search for text shared by a CSV file and a regular note in nested areas.","Read the file type, area and matching line, then open the CSV result in each theme."],"expected":"The preview shows only the matching line, the search names the current workspace, and opening reveals the highlighted value in the editor.","risk":"medium"},
+    {"id":"search.occurrences-ux","actions":["search.query","search.occurrences","search.navigate","search.back"],"steps":["Look for repeated text in a note and browse its matches by pointer and keyboard.","Open a later match, return to its results, and exercise a large set of occurrences."],"expected":"The preview and editor use the same selected occurrence. The result count on the map counts notes once.","risk":"high"},
+    {"id":"search.filters-ux","actions":["search.query","search.filters","search.area","search.back"],"steps":["Look for a term by title, contents or tags, then combine the scope with a note type.","Return from a result, clear active filters and recover from an empty or invalid search."],"expected":"The scope stays visible while collapsed. Returning keeps the controls and query. Clearing restrictions preserves the typed text.","risk":"high"},
+    {"id":"search.quick-entry-location","actions":["search.map","search.query","search.navigate","search.back"],"steps":["Look for a word in the middle entry of a quick note from the map, then open the result.","Return to results and repeat in the other theme and language."],"expected":"The preview shows only the matching entry and its date. Opening focuses and highlights that entry and returning keeps the query.","risk":"medium"},
     {
       "id": "search.highlight-map",
       "actions": ["search.map", "search.query", "search.area", "search.highlight", "search.dismiss"],

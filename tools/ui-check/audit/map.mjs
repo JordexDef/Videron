@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { scriptedPeer } from './workspace-sync.mjs';
+import { gridUXCases } from './map-grid-ux.mjs';
+import { mapMoveCases } from './map-move-ux.mjs';
+import { selectionCases } from './map-selection-ux.mjs';
+import { quickMapUXCases } from './quick-map-ux.mjs';
+import { quickVoiceUXCases } from './quick-voice-ux.mjs';
+import { importMapUXCases } from './import-map-ux.mjs';
 
 const libraryKey = 'videron.library.v1',
   cameraKey = 'videron.map-camera.v1.personal';
@@ -110,7 +116,83 @@ async function switchProject(p, name) {
   await eventually(() => p.locator('#space-name').innerText(), label => assert.equal(label, name));
 }
 
+
 export const cases = {
+  ...importMapUXCases,
+  ...quickMapUXCases,
+  ...quickVoiceUXCases,
+  ...gridUXCases,
+  ...mapMoveCases,
+  ...selectionCases,
+  async 'map.task-status-card'({page, seed}) {
+    for (const [theme,language] of [['light','en'],['dark','ru']]) {
+      const task = (id, x, y, rootId, status, text = '') => note(id,x,y,{
+        plain:text,body:text ? [{type:'paragraph',runs:[{text}]}] : [],
+        agentTask:{rootId,key:'step',weight:1,status,result:'Agent report outside the reading card'}
+      });
+      await page.setViewportSize({width:1100,height:740});
+      await page.emulateMedia({colorScheme:theme});
+      await seed({areas:[],notes:[
+        task('Verify release',0,0,'idea','blocked'),note('idea',190,0),
+        note('Release guide',-105,0),task('Orphan',-105,90,'missing','done','Public passage'),
+        task('Private parent',-105,-90,'private','working','Independent text'),
+        note('private',0,90,{title:'',plain:'',body:[],sealed:'opaque'})
+      ]});
+      await page.locator('#language-select').selectOption(language);
+      await page.waitForFunction(mode=>document.documentElement.dataset.theme===mode,theme);
+      const box = await onMap(page).boundingBox(), x = box.x+box.width/2, y = box.y+box.height/2;
+      const card = page.locator('.map-reading'), status = card.locator('.map-reading-task');
+      await page.mouse.move(x,y,{steps:5});
+      await page.mouse.wheel(0,-475);
+      await status.getByText(language==='en'?'Blocked':'Нужна помощь',{exact:true}).waitFor();
+      assert.equal(await card.locator('.map-reading-body').isVisible(),false);
+      assert.doesNotMatch(await card.innerText(),/Empty note|Пока пусто|Agent report/);
+      const scale = Math.exp(.00165*475);
+      for (const [dx,dy,text] of [[-105,0,'Release guide'],[-105,90,'Public passage'],[-105,-90,'Independent text']]) {
+        await page.mouse.move(x+dx*scale,y+dy*scale);
+        await card.locator('.map-reading-body').getByText(text,{exact:true}).waitFor();
+        assert.equal(await status.isVisible(),false);
+        assert.equal(await status.textContent(),'');
+      }
+      await page.mouse.move(x,y+90*scale);
+      await card.waitFor({state:'hidden'});
+      assert.equal(await card.locator('.map-reading-title').textContent(),'');
+      assert.equal(await card.locator('.map-reading-body').textContent(),'');
+    }
+  },
+  async 'map.compact-create-menu'({page:p, seed}){
+    for (const [theme,language] of [['light','en'],['dark','ru']]) {
+      await p.setViewportSize({width:980,height:720});
+      await p.emulateMedia({colorScheme:theme});
+      await seed({notes:[note('One')],areas:[]});
+      await p.locator('#language-select').selectOption(language);
+      const english=language==='en';
+      for (const width of [390,320]) {
+        await p.setViewportSize({width,height:720});
+        const bounds=await p.locator('.surface-actions button:visible').evaluateAll(buttons=>
+          buttons.map(b=>b.getBoundingClientRect().toJSON()));
+        for (const [i,box] of bounds.entries()) {
+          assert.ok(box.left>=0 && box.right<=width, 'Every map action must fit');
+          for (const other of bounds.slice(i+1)) {
+            assert.ok(other.left>=box.right || other.right<=box.left || other.top>=box.bottom || other.bottom<=box.top,
+              'Map actions must not overlap');
+          }
+        }
+      }
+      const add=button(p,english?'Add':'Добавить');
+      await add.press('Enter');
+      assert.equal(await add.getAttribute('aria-expanded'),'true');
+      const choices=p.getByRole('menu');
+      assert.deepEqual(await choices.getByRole('menuitem').allTextContents(),
+        english?['Data note','Quick note','Area…','Grid…']:['Заметка с данными','Быстрая заметка','Область…','Сетка…']);
+      await press(p,'Escape');
+      assert.ok(await add.evaluate(b=>b===document.activeElement));
+      await add.click();await menu(p,english?'Quick note':'Быстрая заметка');
+      const entry=p.locator('.quick-capture-input');
+      await entry.fill('First thought');await p.locator('.quick-capture-save').click();
+      await saved(p,s=>assert.ok(s.notes.some(n=>n.type==='quick' && n.plain.includes('First thought'))));
+    }
+  },
   async 'map.mixed-delete'({ page: p, primary, seed }) {
     const ink = [stroke('One', -100), stroke('Two', 15)];
     await setup(seed, [note('Outside', 200, 90)], [], ink);
@@ -393,7 +475,7 @@ export const cases = {
     await button(d, 'Grid').click();
     await d.getByLabel('Columns', { exact: true }).fill('2');
     await d.getByLabel('Rows', { exact: true }).fill('2');
-    await button(d, 'Create area').click();
+    await button(d, 'Create grid').click();
     const lib = await saved(p, (s) => {
       assert.equal(s.areas.length, 1);
       assert.equal(s.areas[0].name, '');

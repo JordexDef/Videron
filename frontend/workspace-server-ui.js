@@ -30,7 +30,7 @@ export function openWorkspaceServer(options){
   const {dialog,native,folder:initialFolder,spaceName,projectProtected,connection,onPrepareFolder,onFindCopies,onConnect,onJoin,onDisconnect,onSync,onError}=options
   let folder=initialFolder
   dismissWorkspaceServer()
-  const {box,error,run,close}=spaceDialog(dialog,tr('Свой сервер','Your server'),onError)
+  const {box,error,run,close}=spaceDialog(dialog,connection?tr('Настройки синхронизации','Sync settings'):tr('Подключиться к серверу','Connect to server'),onError)
   box.classList.add('space-server-dialog')
 
   let clearCredentials=()=>{}
@@ -83,7 +83,7 @@ export function openWorkspaceServer(options){
         if((result.projectId||'')===(connection.projectId||''))projectName.textContent=result.projectName
         return result
       })
-      const picker=mountServerProjectPicker(projects,{...options,verified:profile,catalog,run,close:dismiss,onTicketError:reset,
+      const picker=mountServerProjectPicker(projects,{...options,verified:profile,catalog,run,clearError:()=>{error.textContent=''},close:dismiss,onTicketError:reset,
         onRenameServerProject:rename})
       clearCredentials=()=>{picker.clear();discard(profile.ticket)}
       const back=action(tr('Назад','Back'),false,reset)
@@ -291,7 +291,7 @@ export function openWorkspaceServer(options){
       password.input.value='';verified=result
       status.replaceChildren(mark,document.createTextNode(tr('Доступ к серверу подтверждён','Server access verified')))
       checkedAddress.textContent=result.address
-      if(catalog)picker=mountServerProjectPicker(projectHost,{...options,verified:result,catalog,run,close:dismiss,onTicketError:retryCredentials})
+      if(catalog)picker=mountServerProjectPicker(projectHost,{...options,verified:result,catalog,run,clearError:()=>{error.textContent=''},close:dismiss,onTicketError:retryCredentials})
       update()
       if(picker)picker.focus()
       else{defaultAction().focus();if(result.hasSpace && onFindCopies)void findCopies(result.ticket,attempt)}
@@ -317,7 +317,7 @@ export function openWorkspaceServer(options){
     check.hidden=ready
     check.disabled=!!checkProgress
     check.classList.toggle('is-busy',!!checkProgress)
-    const checkLabel=checkProgress || tr('Проверить подключение','Check connection')
+    const checkLabel=checkProgress || tr('Войти на сервер','Sign in to server')
     if(check.textContent!==checkLabel)check.textContent=checkLabel
     const knownCopies=copies.childElementCount
     const canConnect=!differentSpace && verified?.hasSpace!==true && (!!folder || !!onPrepareFolder)

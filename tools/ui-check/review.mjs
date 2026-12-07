@@ -27,6 +27,10 @@ if (process.platform==='win32') {
   const shell=values['windows-shell']?['--system-clipboard','--explorer']:[];
   desktopStatus=await run('./windows-credentials.mjs',[desktop,...shell]);
   reports.push(desktop);
+  const vault=path.join(dir,'desktop-vault.json');
+  const vaultStatus=await run('./windows-vault.mjs',[vault]);
+  desktopStatus=desktopStatus||vaultStatus;
+  reports.push(vault);
   const sync=path.join(dir,'desktop-sync.json');
   const syncStatus=await run('./windows-sync.mjs',[sync]);
   desktopStatus=desktopStatus||syncStatus;

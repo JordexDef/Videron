@@ -189,13 +189,13 @@ test('free layout previews, commits and undoes a group drop into a nested grid',
   assert.deepEqual(notes,before);
 });
 
-test('a free layout drag onto a different folder keeps membership and saves the exact position of a pinned note',()=>{
+test('a free layout drag onto another folder requests that destination and the exact position of a pinned note',()=>{
   const notes=[{id:'pin',x:-200,y:0,areaId:'a',pinned:true},{id:'other',x:150,y:20,areaId:'b'}];
   const {graph,point,calls}=map(notes,[{id:'a'},{id:'b'}]);
   graph.setView({manualLayout:true});
   graph.pointerDown(point(-200));graph.pointerUp(point(150,20));
-  assert.deepEqual(calls.move,[{id:'pin',x:150,y:20}]);
-  assert.deepEqual(calls.drop,[]);
+  assert.deepEqual(calls.move,[]);
+  assert.deepEqual(calls.drop,[[['pin'],'b',null,[{id:'pin',x:150,y:20}]]]);
   assert.equal(graph.nodes.get('pin').areaId,'a');
   assert.equal(graph.remaining,0);
   assert.equal(graph.nodes.get('other').x,150);

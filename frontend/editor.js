@@ -18,9 +18,11 @@ import {canRestoreRelations,packEditorHistory,restoreEditorHistory} from './edit
 import { blockTagText } from './board-rich-text.js'
 import { readClipboardParagraphs } from './clipboard-runs.js'
 import { sliceRuns, selectedBlocks, replaceTextRange, moveTextRange } from './editor-text-range.js'
-import { installTextMove } from './editor-text-move.js'
+import { installTextMove, textPointAt } from './editor-text-move.js'
+import { mountBlockInsert } from './editor-block-insert.js'
 import { createCredentialBlock } from './credential-block.js'
-import { attachVerticalReorder, moveListItem } from './vertical-reorder.js'
+import { blockBoundaryAtY, moveListItem } from './vertical-reorder.js'
+import { mountBlockMove } from './editor-block-move.js'
 import { hasCredentialBlock } from './data.js'
 import { offsetAt, textRangeCursor } from './note-text-dom.js'
 import { mountNoteFind } from './note-find.js'
@@ -46,6 +48,9 @@ const icons = {
   findInNote: 'M10 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v1 M13 3v5h5 M18 15a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0m-1 2.5 4 4',
   back: 'M19 12H5m7 7-7-7 7-7', file: 'M6 3h8l4 4v14H6z M14 3v5h4',
   plus: 'M12 5v14M5 12h14',
+  more: 'M4 12h1m6.5 0h1m6.5 0h1',
+  paragraph: 'M13 20V4m5 16V4M20 4H9a4 4 0 0 0 0 8h4',
+  rule: 'M3 12h18',
   folder: 'M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z M3 9h18',
   bold: 'M6 4h7a4 4 0 0 1 0 8H6z M6 12h8a4 4 0 0 1 0 8H6z',
   italic: 'M19 4h-9m4 16H5m11-16-8 16', link: 'm10 13 4-4m-5 6-2 2a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 1 2-2a3.5 3.5 0 0 1 5 5l-4 4a3.5 3.5 0 0 1-5 0',
@@ -340,31 +345,43 @@ function noteSearchButton(onSearch){
   return control
 }
 
-function notePrivacyButton(manageProtection, isProtected) {
-  const control = button('', null, async () => {
+function notePrivacyButton(manageProtection, isProtected, openPrivacyMenu) {
+  const control = button('', null, () => {
+    if(isProtected() && openPrivacyMenu)openPrivacyMenu(control,changePassword)
+    else void changePassword()
+  })
+  control.classList.add('ve-note-privacy')
+  async function changePassword() {
     control.disabled = true
     try { await manageProtection() }
-    finally { control.disabled = false; refresh() }
-  })
+    finally {
+      control.disabled = false; refresh()
+      if(control.isConnected && document.activeElement===document.body)control.focus({preventScroll:true})
+    }
+  }
   function refresh() {
     const protectedNow = isProtected()
-    const label = protectedNow ? tr('Снять шифрование заметки', 'Remove note encryption') : tr('Зашифровать заметку', 'Encrypt note')
-    control.title = label
-    control.setAttribute('aria-label', label)
-    control.setAttribute('aria-haspopup', 'dialog')
-    control.replaceChildren(icon(protectedNow ? 'padlock' : 'openPadlock'))
+    const label = protectedNow ? tr('Разблокирована','Unlocked') : tr('Задать пароль','Set password')
+    control.title = protectedNow ? tr('Заметка зашифрована и сейчас разблокирована','This note is encrypted and currently unlocked')
+      : tr('Задать отдельный пароль для заметки','Set a separate password for this note')
+    control.setAttribute('aria-label', protectedNow ? tr('Разблокирована · защита заметки','Unlocked · note protection') : label)
+    control.setAttribute('aria-haspopup', protectedNow && openPrivacyMenu ? 'menu' : 'dialog')
+    if(protectedNow && openPrivacyMenu)control.setAttribute('aria-expanded','false')
+    else control.removeAttribute('aria-expanded')
+    const compact=protectedNow?tr('Открыта','Unlocked'):tr('Пароль','Password')
+    control.replaceChildren(icon(protectedNow ? 'openPadlock' : 'key'),el('span','ve-privacy-label',label),el('span','ve-privacy-compact',compact))
   }
   refresh()
   control.refresh=refresh
   return control
 }
 
-async function finishNoteSession(root, beforeClose, beforeRelease) {
+async function finishNoteSession(root, beforeClose, beforeRelease, reason) {
   const previous = document.activeElement, wasInert = root.inert
   let closing = false
   root.inert = true
   try {
-    if(beforeClose)closing=await beforeClose(beforeRelease)
+    if(beforeClose)closing=await beforeClose(beforeRelease,reason!=='lock-note')
     else {await beforeRelease?.();closing=true}
     return closing
   }
@@ -376,7 +393,14 @@ async function finishNoteSession(root, beforeClose, beforeRelease) {
   }
 }
 
-function canvasEditor({note,notes,areas,onChange,onClose,onOpenNote,onSearch,backLabel,onReturn,beforeClose,manageProtection,isProtected,textAreaDefaults,saveIndicator,agentButton,agentTaskActions,historySession}){
+function mountCanvasText(noteId,notes,onOpenNote){
+  return (host,options)=>openEditor({
+    note:{id:noteId,body:options.body,plain:options.text},notes,
+    onChange:options.onChange,onOpenNote,embed:{...options,host}
+  })
+}
+
+function canvasEditor({note,notes,areas,onChange,onClose,onOpenNote,onSearch,backLabel,onReturn,beforeClose,manageProtection,isProtected,openPrivacyMenu,textAreaDefaults,saveIndicator,agentButton,agentTaskActions,historySession}){
   const previousFocus=document.activeElement
   const root=el('section','vd-editor ve-canvas-editor'), head=el('header','ve-head')
   root.setAttribute('role','region')
@@ -417,15 +441,12 @@ function canvasEditor({note,notes,areas,onChange,onClose,onOpenNote,onSearch,bac
   head.append(findBtn)
   if(onSearch)head.append(noteSearchButton(onSearch))
   if(agentButton)head.append(agentButton)
-  if(manageProtection)head.append(notePrivacyButton(manageProtection,isProtected))
+  if(manageProtection)head.append(notePrivacyButton(manageProtection,isProtected,openPrivacyMenu))
   head.append(details.toggle)
   const tasks=mountAgentTaskList(note.id,notes,{...agentTaskActions,openNote:navigateTo})
-  workspace.append(host,details.panel);root.append(head,toolbar,workspace,tasks.element);document.body.append(root)
+  workspace.append(host,details.panel);root.append(head,toolbar,tasks.element,workspace);document.body.append(root)
   const board=mountBoard(host,{document:boardDoc,noteTitle:title,toolbarHost:toolbar,historySession,onFileMenu:openBoardFiles,textAreaDefaults,
-    mountRichText:(host,options)=>openEditor({
-      note:{id:note.id,body:options.body,plain:options.text},notes,
-      onChange:options.onChange,onOpenNote:onOpenNote && navigateTo,embed:{...options,host}
-    }),onChange:doc=>{
+    mountRichText:mountCanvasText(note.id,notes,onOpenNote && navigateTo),onChange:doc=>{
     boardDoc=doc;summary=boardSummary(doc);emit();localFind?.refresh()
   }})
   localFind=mountNoteFind(root,{
@@ -466,7 +487,7 @@ function canvasEditor({note,notes,areas,onChange,onClose,onOpenNote,onSearch,bac
     closePending=(async()=>{
       saveTitle()
       if(!await board.prepareClose())return false
-      if(!await finishNoteSession(root,beforeClose,()=>historySession?.save(board.captureHistory())))return false
+      if(!await finishNoteSession(root,beforeClose,()=>historySession?.save(board.captureHistory()),reason))return false
       localFind.destroy();searchReveal.clear();tagNav.destroy();board.destroy();root.remove();finished=true
       previousFocus?.focus?.({preventScroll:true})
       onClose?.(reason)
@@ -500,8 +521,8 @@ function canvasEditor({note,notes,areas,onChange,onClose,onOpenNote,onSearch,bac
   }}
 }
 
-export function openEditor({note, notes = [], areas = [], onChange, onClose, onOpenNote, onSearch, onReturn, beforeClose, manageProtection, isProtected, textAreaDefaults, saveIndicator, agentButton, agentTaskActions, historySession, embed, backLabel=tr('К карте','Back to map')}) {
-  if(note.type==='canvas')return canvasEditor({note,notes,areas,onChange,onClose,onOpenNote,onSearch,backLabel,onReturn,beforeClose,manageProtection,isProtected,textAreaDefaults,saveIndicator,agentButton,agentTaskActions,historySession})
+export function openEditor({note, notes = [], areas = [], onChange, onClose, onOpenNote, onSearch, onReturn, beforeClose, manageProtection, isProtected, openPrivacyMenu, textAreaDefaults, saveIndicator, agentButton, agentTaskActions, historySession, embed, backLabel=tr('К карте','Back to map')}) {
+  if(note.type==='canvas')return canvasEditor({note,notes,areas,onChange,onClose,onOpenNote,onSearch,backLabel,onReturn,beforeClose,manageProtection,isProtected,openPrivacyMenu,textAreaDefaults,saveIndicator,agentButton,agentTaskActions,historySession})
   let body = Array.isArray(note.body) && note.body.length ? note.body :
     (note.plain || '').split('\n').map(s => ({type:'paragraph',runs:s ? [{text:s}] : []}))
   if (!body.length) body = [paragraph()]
@@ -509,7 +530,7 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
   let active = 0, finished = false, closePending, lastKey = '', lastInput = 0
   const pendingImages = new Set()
   const inlineIds = new WeakMap(), inlineViews = new Map()
-  let activeInline = null
+  let activeInline = null, toolMenu = null
   const previousFocus = document.activeElement
   const root = el('section',embed?'vd-editor ve-embedded-editor':'vd-editor')
   if(!embed)root.setAttribute('role','region')
@@ -519,16 +540,12 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
   const titleBox = el('input','ve-head-title ve-title')
   titleBox.type='text';titleBox.placeholder=tr('Без названия','Untitled');titleBox.setAttribute('aria-label',tr('Название заметки','Note title'));titleBox.value=title
   const toolbar=el('div',embed?'ve-toolbar':'ve-toolbar ve-under-head'), content=el('div','ve-content'), count=el('span','ve-count'), message=el('span','ve-message')
-  const prepend=!embed && button(tr('Текст выше','Add text above'),'plus',()=>{
-    if(finished || closePending || textTypes.has(body[0]?.type))return
-    remember();applyBody([paragraph(),...body],0)
-  },true)
-  if(prepend)prepend.classList.add('ve-add-text-above')
+  let blockInsert
   let privacyControl, localFind, addingCredentials=false
   toolbar.setAttribute('role','group')
   toolbar.setAttribute('aria-label',tr('Форматирование текста','Text formatting'))
   message.setAttribute('role','status')
-  let blockRefs = [], codeViews = new Map()
+  let blockRefs = [], codeViews = new Map(), blockMove
   const textSelection=createTextSelection({
     content,rowAt:i=>textTypes.has(body[i]?.type)?blockRefs[i]:null,
     lengthAt:i=>blockText(body[i]).length,scroll:embed?null:scroll,
@@ -763,8 +780,11 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
   function destroy(){
     stopTextMove()
     if(finished)return
+    blockMove?.destroy()
+    toolMenu?.dismiss()
     removeFloatingTools?.()
     stopColorPicker?.()
+    blockInsert?.destroy()
     finished=true;localFind?.destroy();textSelection.destroy();searchReveal.clear();tagNav.destroy();sizeObserver.disconnect()
     for(const v of inlineViews.values())v.destroy()
     inlineViews.clear()
@@ -776,7 +796,7 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
     if(closePending)return closePending
     closePending=(async()=>{
       if(!await flush())return false
-      if(!await finishNoteSession(root,beforeClose,()=>historySession?.save(packEditorHistory(currentState(),past,future))))return false
+      if(!await finishNoteSession(root,beforeClose,()=>historySession?.save(packEditorHistory(currentState(),past,future)),reason))return false
       destroy();previousFocus?.focus?.({preventScroll:true})
       onClose?.(reason)
       return true
@@ -842,8 +862,17 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
     document.execCommand(command,false,value)
     syncTools()
   }
-  function replaceAtMark(blocks,{index,start,end},appendText=false){
+  function replaceAtMark(blocks,mark,appendText=false){
     remember()
+    if(Number.isInteger(mark.boundary)){
+      const index=Math.max(0,Math.min(mark.boundary,body.length)), next=[...body]
+      next.splice(index,0,...blocks)
+      // Only a terminal non-editable block needs a new typing line.
+      if(appendText && index===body.length)next.push(paragraph())
+      applyBody(next,appendText?index+blocks.length:index,0)
+      return
+    }
+    let {index,start,end}=mark
     index=Math.min(index,body.length-1)
     const b=body[index], next=[...body]
     if(textTypes.has(b.type)){
@@ -865,14 +894,14 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
       applyBody(next,index+blocks.length+Number(appendText),0)
     }
   }
-  async function changeNoteProtection(){
+  async function changeNoteProtection(purpose){
     const wasProtected=isProtected()
     if(wasProtected && hasCredentialBlock(body)){
       message.textContent=tr('Чтобы снять шифрование, сначала удалите блоки с логинами и паролями.',
         'Remove the credential blocks before turning off note encryption.')
       return false
     }
-    const changed=await manageProtection()
+    const changed=await manageProtection(purpose)
     if(changed && wasProtected && !isProtected()){
       // Older undo entries may still contain a removed password block.
       clearHistory()
@@ -885,12 +914,13 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
   }
   async function insertCredentials(mark=position()){
     if(embed || !manageProtection || addingCredentials)return
+    const resolveMark=trackInsertion(mark)
     addingCredentials=true
     try{
-      if(!isProtected() && !await changeNoteProtection())return
+      if(!isProtected() && !await changeNoteProtection('credentials'))return
       if(!isProtected() || closePending || finished || document.querySelector('.vault-lock-screen'))return
       const block={type:'credentials',entries:[{resource:'',login:'',password:''}]}
-      replaceAtMark([block],mark,true)
+      replaceAtMark([block],resolveMark(),true)
       blockRefs[body.indexOf(block)]?.querySelector('[data-credential-field="resource"]')?.focus()
       message.textContent=''
     }finally{addingCredentials=false;syncTools()}
@@ -898,13 +928,27 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
   function position(){
     return currentSelection() || {index:active,start:blockText(body[active]).length,end:blockText(body[active]).length}
   }
+  function trackInsertion(mark){
+    const atBoundary=Number.isInteger(mark.boundary)
+    const boundary=atBoundary?mark.boundary:mark.index+1
+    const left=body[boundary-1],right=body[boundary]
+    return ()=>{
+      const previous=body.indexOf(left)
+      if(!atBoundary && previous>=0)return {...mark,index:previous}
+      // The paragraph may have been rewritten while the picker or file reader
+      // was open. Fall back to its edge without consuming a newer selection.
+      const next=body.indexOf(right)
+      if(next>=0)return {boundary:next}
+      return {boundary:previous>=0?previous+1:Math.min(boundary,body.length)}
+    }
+  }
   const filePicker=el('input','ve-hidden')
   filePicker.type='file';filePicker.multiple=true;filePicker.accept='image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif'
-  let imageMark
+  let pickerPosition
   function insertImages(files, mark) {
     const images=[...files].filter(f=>/^image\/(?:png|jpe?g|webp|gif|bmp|avif)$/i.test(f.type))
     if(!images.length){message.textContent=tr('Выберите PNG, JPEG, WebP, GIF, BMP или AVIF','Choose a PNG, JPEG, WebP, GIF, BMP, or AVIF image.');return}
-    const anchor = body[mark.index]
+    const resolveMark=trackInsertion(mark)
     const task=Promise.all(images.map(file=>new Promise((resolve,reject)=>{
         const reader=new FileReader()
         reader.onload=()=>resolve({type:'image',src:reader.result,alt:file.name||''})
@@ -912,15 +956,15 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
         reader.readAsDataURL(file)
     }))).then(blocks=>{
       if(!finished){
-        const i=body.indexOf(anchor)
-        replaceAtMark(blocks,i<0?position():{...mark,index:i},true);message.textContent=''
+        replaceAtMark(blocks,resolveMark(),true);message.textContent=''
       }
     }).catch(()=>{message.textContent=tr('Не удалось прочитать изображение','Could not read the image.')})
       .finally(()=>pendingImages.delete(task))
     pendingImages.add(task)
     return task
   }
-  filePicker.onchange=()=>{insertImages(filePicker.files,imageMark||position());filePicker.value=''}
+  filePicker.onchange=()=>{insertImages(filePicker.files,pickerPosition?.()||position());filePicker.value='';pickerPosition=null}
+  filePicker.oncancel=()=>{pickerPosition=null}
   function paste(e) {
     e.preventDefault()
     if(e.clipboardData.files.length){insertImages(e.clipboardData.files,position());return}
@@ -1093,8 +1137,10 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
     const next=[...body];next.splice(i,1)
     applyBody(next,focus,offset)
   }
-  function insertDivider({index,start},fromTyping=false) {
+  function insertDivider(mark,fromTyping=false) {
     activeInline?.flush()
+    if(Number.isInteger(mark.boundary)){replaceAtMark([{type:'divider'}],mark,true);return}
+    const {index,start}=mark
     remember()
     const block=body[index], inserted=[]
     const isText=textTypes.has(block.type), splitText=isText && !fromTyping
@@ -1115,7 +1161,7 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
   }
   function insertCode(snippet,mark=position()) {
     activeInline?.flush()
-    const selection=textTypes.has(body[mark.index].type) ? blockText(body[mark.index]).slice(mark.start,mark.end) : ''
+    const selection=textTypes.has(body[mark.index]?.type) ? blockText(body[mark.index]).slice(mark.start,mark.end) : ''
     const block=snippet||{type:'code',language:'auto',text:selection}
     replaceAtMark([block],mark,true)
     const index=body.indexOf(block)
@@ -1211,6 +1257,7 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
     const createView=direct?createDirectTables:createInlineBoard
     view=createView(block,{
       key:id,
+      mountRichText:mountCanvasText(note.id,notes,onOpenNote && navigateTo),
       peerTables:()=>workbooks.peers(id),
       workbook:elements=>workbooks.workbook(id,elements),
       canRenameTable:(_table,name)=>uniqueTableName(workbooks.peers(id),name)===name.trim(),
@@ -1252,9 +1299,8 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
     inlineViews.set(id,view);inlineRows.set(view.row,view)
     return view
   }
-  function insertInline(table){
+  function insertInline(table,mark=position()){
     activeInline?.flush()
-    const mark=position()
     const block=table
       ? newTableBlock(uniqueTableName(workbooks.peers(),tr('Таблица 1','Table 1')))
       : {type:'drawing',presentation:'drawing',board:emptyBoard()}
@@ -1275,7 +1321,7 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
       }
       activateInline(target)
     }
-    else if(tableBtn.contains(event.target))return
+    else if(insertButton?.contains(event.target) || toolMenu?.contains(event.target))return
     else if(activeInline && !event.target.closest('dialog'))leaveInline()
   }
   root.addEventListener('pointerdown',trackInline,true)
@@ -1289,6 +1335,7 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
       const action=selected ? tr('Вернуть в работу','Reopen task') :
         done ? tr('Отметить выполненной','Mark complete') : tr('Отменить задачу','Cancel task')
       control.title=done ? action+' ('+shortcutLabel('Ctrl+Enter')+')' : action
+      if(!done)control.lastElementChild.textContent=selected?tr('Отменено','Cancelled'):tr('Отменить','Cancel')
     }
   }
   function changeTask(i,outcome){
@@ -1304,6 +1351,7 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
     const wrapper=el('div','ve-task-row'), controls=el('div','ve-task-controls')
     wrapper.style.marginInlineStart=indentOf(block)*20+'px'
     row.id='ve-task-text-'+(++taskTextId)
+    wrapper.append(controls,row)
     for(const outcome of block.listStyle==='task-choice'?['done','cancelled']:['done']){
       const done=outcome==='done'
       const control=el('button','ve-task-control')
@@ -1315,14 +1363,18 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
       control.onmousedown=e=>{if(e.button===0)e.preventDefault()}
       control.onfocus=()=>{active=i;syncTools()}
       control.onclick=()=>changeTask(i,outcome)
-      controls.append(control)
+      if(done)controls.append(control)
+      else{
+        control.append(el('span'))
+        wrapper.append(control)
+      }
     }
     row.setAttribute('aria-keyshortcuts',shortcutAria('Ctrl+Enter'))
-    wrapper.append(controls,row)
     syncTaskRow(wrapper,block)
     return wrapper
   }
   function render() {
+    toolMenu?.dismiss()
     textSelection.clear()
     tagNav.clearPaint()
     blockRefs=[]
@@ -1330,7 +1382,6 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
     codeViews=new Map()
     const keep=new Set()
     const markers=listMarkers(body)
-    if(prepend)prepend.hidden=textTypes.has(body[0]?.type)
     const rows=body.map((b,i)=>{
       if(textTypes.has(b.type)){
         const row=el('div','ve-text ve-'+b.type);row.contentEditable='true';row.dataset.index=i
@@ -1379,13 +1430,7 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
           if(finished || !isProtected())return
           remember(key?'credentials-'+i+'-'+key:undefined)
           body=[...body];body[i]=next;emit()
-        },onRemove:()=>removeBlock(i),moveBlock:body.length<2?null:(handle,node)=>{
-          attachVerticalReorder(handle,content,node,(from,to)=>{
-            if(finished || closePending || !isProtected())return
-            remember();applyBody(moveListItem(body,from,to),to)
-            blockRefs[to]?.querySelector('.ve-credential-block-grip')?.focus({preventScroll:true})
-          })
-        }})
+        },onRemove:()=>removeBlock(i)})
         row.addEventListener('focusin',()=>{active=i;syncTools()})
         blockRefs.push(row)
         return row
@@ -1430,6 +1475,8 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
     const scrollTop=scroll.scrollTop, retained=new Set(rows)
     for(const row of [...content.children])if(!retained.has(row))row.remove()
     rows.forEach((row,i)=>{if(content.children[i]!==row)content.insertBefore(row,content.children[i]||null)})
+    blockMove?.refresh(active)
+    blockInsert?.refresh()
     if(scrollTop)scroll.scrollTop=scrollTop
     for(const view of inlineViews.values())view.mount()
     refreshWorkbooks()
@@ -1559,12 +1606,13 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
   kind.add(option('bullet',tr('• Список','• List')))
   kind.add(option('decimal',tr('1. Список','1. List')))
   kind.add(option('parenthesis',tr('1) Список','1) List')))
-  kind.add(option('task',tr('☐ Задача','☐ Task')))
-  kind.add(option('task-choice',tr('☐ Задача с отменой','☐ Cancellable task')))
-  const insertGroup=el('optgroup');insertGroup.label=tr('Вставить','Insert')
-  insertGroup.append(option('divider',tr('Горизонтальная линия','Horizontal rule')))
-  if(!embed && manageProtection)insertGroup.append(option('credentials',tr('Логины и пароли','Logins and passwords')))
-  kind.append(insertGroup)
+  kind.add(option('task',tr('Чек-лист','Checklist')))
+  kind.add(option('task-choice',tr('Чек-лист с отменой','Cancellable checklist')))
+  if(embed){
+    const insertGroup=el('optgroup');insertGroup.label=tr('Вставить','Insert')
+    insertGroup.append(option('divider',tr('Горизонтальная линия','Horizontal rule')))
+    kind.append(insertGroup)
+  }
   let typeMark
   kind.onpointerdown=()=>{typeMark={...position(),range:multiTextRange()}}
   kind.onblur=()=>{typeMark=null}
@@ -1595,24 +1643,23 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
   }
   kind.onchange=()=>{
     const type=kind.value, mark=typeMark||position();typeMark=null
-    if(type==='credentials'){syncTools();void insertCredentials(mark)}
-    else if(type==='divider')insertDivider(mark)
+    if(type==='divider')insertDivider(mark)
     else setParagraphStyle(type,mark)
   }
-  const taskFormats=el('div','ve-task-formats')
-  taskFormats.setAttribute('role','group')
-  taskFormats.setAttribute('aria-label',tr('Формат задачи','Task format'))
-  function taskFormatButton(style,label,symbol){
-    const control=button(label,symbol,()=>{
-      const mark=position()
-      setParagraphStyle(listStyleOf(body[mark.index])===style?'paragraph':style,mark)
-    },true)
-    control.dataset.taskStyle=style
-    return control
-  }
-  const taskBtn=taskFormatButton('task',tr('Задача','Task'),'task')
-  const taskChoiceBtn=taskFormatButton('task-choice',tr('Задача с отменой','Cancellable task'),'taskChoice')
-  taskFormats.append(taskBtn,taskChoiceBtn)
+  const checklistBtn=button(tr('Чек-лист','Checklist'),'task',()=>{
+    const mark=position(),range=multiTextRange()
+    if(!range){
+      setParagraphStyle(isTaskStyle(listStyleOf(body[mark.index]))?'paragraph':'task',mark)
+      return
+    }
+    const last=range.end.offset===0?range.end.index-1:range.end.index
+    const onlyTasks=body.slice(range.start.index,last+1).every(block=>isTaskStyle(listStyleOf(block)))
+    changeParagraphs(range,block=>{
+      if(onlyTasks)return withListStyle(block,null)
+      return isTaskStyle(listStyleOf(block))?block:withListStyle(block,'task')
+    })
+  },true)
+  checklistBtn.dataset.taskStyle='task'
   const boldBtn=button(shortcutLabel(tr('Полужирный (Ctrl+B)','Bold (Ctrl+B)')),'bold',()=>format('bold')),italicBtn=button(shortcutLabel(tr('Курсив (Ctrl+I)','Italic (Ctrl+I)')),'italic',()=>format('italic'))
   function changeParagraphs(range,transform){
     remember()
@@ -1637,32 +1684,135 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
     applyBody(next,index,mark.start,mark.end)
   }
   const undoBtn=button(shortcutLabel(tr('Отменить (Ctrl+Z)','Undo (Ctrl+Z)')),'undo',()=>history(false)),redoBtn=button(shortcutLabel(tr('Повторить (Ctrl+Shift+Z)','Redo (Ctrl+Shift+Z)')),'redo',()=>history(true))
-  const imageBtn=button(tr('Вставить изображение','Insert image'),'image',()=>{imageMark=position();filePicker.click()})
-  const sketchBtn=button(tr('Вставить рисунок','Insert drawing'),'pen',()=>insertInline(false))
-  const tableBtn=button(tr('Вставить таблицу','Insert table'),'table',()=>insertInline(true))
-  const codeBtn=button(tr('Вставить блок кода','Insert code block'),'code',()=>insertCode())
-  const credentialsBtn=!embed && manageProtection?button(tr('Вставить логины и пароли','Insert logins and passwords'),'key',()=>insertCredentials()):null
+  const insertLabel=tr('Вставить','Insert')
+  const insertButton=embed?null:button(insertLabel,'plus',()=>openInsertMenu(insertButton),true)
+  function chooseImage(mark){pickerPosition=trackInsertion(mark);filePicker.click()}
+  function openInsertMenu(anchor,mark=position()){
+    const range=multiTextRange()
+    function insertText(style){
+      const base=paragraph(),current=body[mark.index]
+      if(textTypes.has(current?.type))base.runs=sliceRuns(current.runs,mark.start,mark.end)
+      const block=style?withListStyle(base,style):base
+      replaceAtMark([block],mark)
+      focusBlock(body.indexOf(block),blockText(block).length)
+    }
+    const items=[
+      [tr('Текст','Paragraph'),'paragraph',()=>insertText()],
+      [tr('Пункт чек-листа','Checklist item'),'task',()=>insertText('task')],
+      [tr('Пункт чек-листа с отменой','Cancellable checklist item'),'taskChoice',()=>insertText('task-choice')],
+      null,
+      [tr('Изображение','Image'),'image',()=>chooseImage(mark)],
+      [tr('Рисунок','Drawing'),'pen',()=>insertInline(false,mark)],
+      [tr('Таблица','Table'),'table',()=>insertInline(true,mark)],
+      [tr('Блок кода','Code block'),'code',()=>insertCode(undefined,mark)],
+      [tr('Горизонтальная линия','Horizontal rule'),'rule',()=>insertDivider(mark)]
+    ]
+    if(manageProtection)items.push([tr('Логины и пароли','Logins and passwords'),'key',()=>insertCredentials(mark)])
+    if(mark.boundary==null && body[mark.index]?.type!=='code'){
+      items.push(null,[tr('Ссылка на папку','Link to folder'),'folder',()=>{
+        if(range)selectTextRange(range.start,range.end)
+        else focusBlock(mark.index,mark.start,mark.end,false)
+        void insertFolder()
+      }])
+    }
+    openToolMenu(anchor,insertLabel,items)
+  }
+  function openToolMenu(anchor,label,items){
+    const alreadyOpen=toolMenu?.anchor===anchor
+    toolMenu?.dismiss()
+    if(alreadyOpen)return
+    const menu=el('div','menu ve-insert-menu')
+    menu.anchor=anchor
+    menu.setAttribute('role','menu');menu.setAttribute('aria-label',label)
+    for(const entry of items){
+      if(!entry){menu.append(el('hr'));continue}
+      const [name,symbol,run,disabled=false]=entry
+      const control=button(name,symbol,()=>{menu.dismiss();run()},true)
+      control.setAttribute('role','menuitem');control.disabled=disabled;menu.append(control)
+    }
+    root.append(menu);toolMenu=menu;anchor.setAttribute('aria-expanded','true')
+    function place(){
+      if(!anchor.getClientRects().length){menu.dismiss();return}
+      const rect=anchor.getBoundingClientRect(), gap=5
+      const below=innerHeight-rect.bottom-gap*2,above=rect.top-gap*2
+      const up=menu.scrollHeight+2>below && above>below
+      menu.style.maxHeight=Math.max(32,up?above:below)+'px'
+      menu.style.left=Math.max(gap,Math.min(rect.left,innerWidth-menu.offsetWidth-gap))+'px'
+      menu.style.top=Math.max(gap,up?rect.top-gap-menu.offsetHeight:rect.bottom+gap)+'px'
+    }
+    const listeners=new AbortController(), options={capture:true,signal:listeners.signal}
+    function outside(e){if(!menu.contains(e.target) && !anchor.contains(e.target))menu.dismiss()}
+    menu.dismiss=()=>{
+      listeners.abort();toolMenu=null;menu.remove();anchor.setAttribute('aria-expanded','false')
+    }
+    document.addEventListener('pointerdown',outside,options)
+    document.addEventListener('focusin',outside,options)
+    scroll.addEventListener('scroll',place,{signal:listeners.signal})
+    window.addEventListener('resize',place,{signal:listeners.signal})
+    const choices=[...menu.querySelectorAll('button:enabled')]
+    menu.onkeydown=e=>{
+      if(e.key==='Escape'||e.key==='Tab'){
+        if(e.key==='Escape'){e.preventDefault();e.stopPropagation()}
+        menu.dismiss();anchor.focus({preventScroll:true});return
+      }
+      const index=choices.indexOf(document.activeElement)
+      let next
+      if(e.key==='ArrowDown')next=(index+1)%choices.length
+      else if(e.key==='ArrowUp')next=(index+choices.length-1)%choices.length
+      else if(e.key==='Home')next=0
+      else if(e.key==='End')next=choices.length-1
+      else return
+      e.preventDefault();e.stopPropagation();choices[next].focus()
+    }
+    place();choices[0].focus({preventScroll:true})
+  }
   const findBtn=!embed && button(shortcutLabel(tr('Найти в заметке (Ctrl+F)','Find in note (Ctrl+F)')),'findInNote',()=>localFind.open())
   if(findBtn)findBtn.setAttribute('aria-keyshortcuts',shortcutAria('Ctrl+F'))
   const colorBtn=button(tr('Цвет текста','Text color'),'color',colors),linkBtn=button(tr('Вставить ссылку','Insert link'),'link',()=>linkDialog())
   linkBtn.title+=' ('+shortcutLabel('Ctrl+K')+')'
   for(const [control,key] of [[boldBtn,'Ctrl+B'],[italicBtn,'Ctrl+I'],[linkBtn,'Ctrl+K']])control.setAttribute('aria-keyshortcuts',shortcutAria(key))
-  const folderBtn=button(tr('Ссылка на папку','Link to folder'),'folder',insertFolder)
+  const folderBtn=embed?button(tr('Ссылка на папку','Link to folder'),'folder',insertFolder):null
   const outdentBtn=button(tr('Уменьшить отступ','Decrease indent'),'outdent',()=>indent(-1)),indentBtn=button(tr('Увеличить отступ','Increase indent'),'indent',()=>indent(1))
-  toolbar.append(kind,el('span','ve-divider'),taskFormats,el('span','ve-divider'),boldBtn,italicBtn,colorBtn,linkBtn,folderBtn,el('span','ve-divider'),outdentBtn,indentBtn,el('span','ve-divider'),imageBtn,...(embed?[]:[sketchBtn,tableBtn]),codeBtn,...(credentialsBtn?[credentialsBtn]:[]),el('span',embed?'ve-spacer':'ve-divider'),...(findBtn?[findBtn]:[]),undoBtn,redoBtn)
+  const divider=()=>el('span','ve-divider')
+  if(embed){
+    toolbar.append(kind,checklistBtn,divider(),boldBtn,italicBtn,colorBtn,linkBtn,folderBtn,divider(),outdentBtn,indentBtn,divider(),
+      button(tr('Вставить изображение','Insert image'),'image',()=>chooseImage(position())),
+      button(tr('Вставить блок кода','Insert code block'),'code',()=>insertCode()),el('span','ve-spacer'),undoBtn,redoBtn)
+  }else{
+    insertButton.classList.add('ve-insert-trigger')
+    const secondary=el('div','ve-toolbar-secondary')
+    secondary.append(divider(),outdentBtn,indentBtn,divider(),findBtn,undoBtn,redoBtn)
+    const moreLabel=tr('Ещё','More actions')
+    const more=button(moreLabel,'more',()=>{
+      const mark=position(),range=multiTextRange()
+      function action(control,symbol){
+        return [control.title,symbol,()=>{
+          if(range)selectTextRange(range.start,range.end)
+          else focusBlock(mark.index,mark.start,mark.end,false)
+          control.click()
+        },control.disabled]
+      }
+      openToolMenu(more,moreLabel,[action(outdentBtn,'outdent'),action(indentBtn,'indent'),null,
+        action(findBtn,'findInNote'),null,action(undoBtn,'undo'),action(redoBtn,'redo')])
+    })
+    more.classList.add('ve-more-trigger')
+    for(const trigger of [insertButton,more]){
+      trigger.setAttribute('aria-haspopup','menu');trigger.setAttribute('aria-expanded','false')
+      trigger.onkeydown=e=>{if(e.key==='ArrowDown'){e.preventDefault();trigger.click()}}
+    }
+    toolbar.append(insertButton,divider(),kind,checklistBtn,boldBtn,italicBtn,colorBtn,linkBtn,secondary,more)
+  }
   toolbar.addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault()})
   function syncTools(){
     const b=body[active]
     if(!b)return
     const style=listStyleOf(b)
     kind.value=style || (textTypes.has(b.type)?b.type:'paragraph')
-    for(const control of [kind,taskBtn,taskChoiceBtn,boldBtn,italicBtn,colorBtn,linkBtn,folderBtn,outdentBtn,indentBtn])control.disabled=b.type==='code'
-    for(const control of [taskBtn,taskChoiceBtn]){
-      const pressed=style===control.dataset.taskStyle
-      control.setAttribute('aria-pressed',String(pressed))
-      control.title=pressed?tr('Убрать чекбокс и оставить текст','Remove the checkbox and keep the text'):
-        control===taskBtn?tr('Добавить чекбокс для выполнения','Add a task you can check off'):tr('Добавить задачу с галочкой и крестиком','Add a task you can complete or cancel')
-    }
+    for(const control of [kind,checklistBtn,boldBtn,italicBtn,colorBtn,linkBtn,outdentBtn,indentBtn])control.disabled=b.type==='code'
+    if(folderBtn)folderBtn.disabled=b.type==='code'
+    const pressed=isTaskStyle(style)
+    checklistBtn.setAttribute('aria-pressed',String(pressed))
+    checklistBtn.title=pressed?tr('Убрать чекбокс и оставить текст','Remove the checkbox and keep the text'):tr('Преобразовать текст в чек-лист','Turn paragraphs into a checklist')
     // May be called before toolbar insertion on initial render.
     for(const [btn,cmd] of [[boldBtn,'bold'],[italicBtn,'italic']])btn.setAttribute('aria-pressed',String(!!currentSelection()&&document.queryCommandState(cmd)))
   }
@@ -1734,9 +1884,11 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
   content.ondrop=e=>{
     if(e.target.closest('.ve-inline-board') || (e.target.matches('.ve-code-source') && !e.dataTransfer.files.length))return
     e.preventDefault()
-    const target=blockRefs.indexOf(e.target.closest('.ve-text,.ve-code,.ve-media,.ve-rule,[data-note-embed]'))
-    if(target>=0)active=target
-    if(e.dataTransfer.files.length)insertImages(e.dataTransfer.files,position())
+    if(!e.dataTransfer.files.length)return
+    const point=e.target.closest('.ve-text') && textPointAt(content,e.clientX,e.clientY)
+    const mark=point ? {index:point.index,start:point.offset,end:point.offset}
+      : {boundary:blockBoundaryAtY(content.children,e.clientY)}
+    insertImages(e.dataTransfer.files,mark)
   }
   if(embed){
     root.append(toolbar,content,message,filePicker)
@@ -1762,8 +1914,11 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
       if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown'].includes(event.key))embed.onCaretMove?.()
     })
     root.addEventListener('focusin',()=>document.addEventListener('selectionchange',syncTools))
+    let caretOnExit
     root.addEventListener('focusout',event=>{
       if(!root.contains(event.relatedTarget)){
+        const mark=currentSelection()
+        caretOnExit=mark && {...mark,block:body[mark.index]}
         lastKey=''
         document.removeEventListener('selectionchange',syncTools)
       }
@@ -1775,7 +1930,12 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
       }
     })
     render()
-    return {focus:()=>focusBlock(active,blockText(body[active]).length),flush,prepareClose:flush,destroy,overflowHeight,caretBounds,findSelection,
+    function resumeEditing(){
+      const index=caretOnExit?body.indexOf(caretOnExit.block):-1
+      if(index>=0)focusBlock(index,caretOnExit.start,caretOnExit.end)
+      else focusBlock(active,blockText(body[active]).length)
+    }
+    return {focus:resumeEditing,focusEnd:()=>focusBlock(body.length-1,blockText(body.at(-1)).length),flush,prepareClose:flush,destroy,overflowHeight,caretBounds,findSelection,
       refreshHistory:refreshEmbeddedHistory,revealSearchMatch:(target,options)=>searchReveal.reveal(target,options),clearSearchMatch:()=>searchReveal.clear(),
       update(next){
         if(next?.length && body!==next){
@@ -1790,11 +1950,19 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
   head.append(button(backLabel,'back',goBack,true),el('span','ve-head-divider'),titleBox,saveIndicator ?? el('span','ve-spacer'),message,count)
   if(onSearch)head.append(noteSearchButton(onSearch))
   if(agentButton)head.append(agentButton)
-  if(manageProtection){privacyControl=notePrivacyButton(changeNoteProtection,isProtected);head.append(privacyControl)}
+  if(manageProtection){privacyControl=notePrivacyButton(changeNoteProtection,isProtected,openPrivacyMenu);head.append(privacyControl)}
   head.append(details.toggle)
   const tasks=mountAgentTaskList(note.id,notes,{...agentTaskActions,openNote:navigateTo})
-  main.append(prepend,content,tasks.element)
+  main.append(tasks.element,content)
+  blockMove=mountBlockMove(main,content,scroll,(from,to)=>{
+    if(finished || closePending || from<0 || to<0 || to>=body.length || from===to)return
+    activeInline?.flush()
+    remember()
+    applyBody(moveListItem(body,from,to),to)
+    return true
+  })
   layout.append(main,details.panel);scroll.append(layout);root.append(head,toolbar,scroll,filePicker)
+  blockInsert=mountBlockInsert(main,content,(anchor,index)=>openInsertMenu(anchor,{boundary:index}))
   document.body.append(root);document.addEventListener('selectionchange',syncTools)
   let paintedMatches,paintedPage,clearInlineFind
   localFind=mountNoteFind(root,{

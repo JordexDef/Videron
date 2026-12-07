@@ -62,6 +62,15 @@ test('signed, decimal and exponent numbers sort exactly, with empty or missing v
     ['L','K','C','M','E','N','H','J','I','D','A','B','F','G']);
 });
 
+test('whole-row comparison decodes quoting and treats absent cells like trailing empty cells',()=>{
+  const csv='id,value,note\n1,"a,b",\n"1","a,b"\n1,,b\n1,b\n1,0:1:a\n1,0:1:a,\n2,"a\nb"';
+  const index=createDelimitedIndex(csv,',');
+  const whole=index.transform({kind:'unique',allColumns:true,header:true});
+  assert.equal(whole.removed,2);
+  assert.equal(whole.text,'id,value,note\n1,"a,b",\n1,,b\n1,b\n1,0:1:a\n2,"a\nb"');
+  assert.deepEqual(whole,index.transform(unique([0,1,2],true)));
+});
+
 test('cell previews are bounded after decoding escaped quotes even inside a large field',()=>{
   const text='"'+'a""b'.repeat(200000)+'",two';
   const table=createDelimitedIndex(text,',');

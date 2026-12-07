@@ -59,15 +59,21 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding-left: 8px;
+  padding: 0 0 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   cursor: grab;
 }
+.vt-grip:active { cursor: grabbing; }
+.vt-grip:focus-visible { outline: 2px solid var(--vt-muted); outline-offset: -2px; }
+.vt-grip:disabled { pointer-events: none; }
 .vt-grip svg {
   flex: 0 0 14px;
   width: 14px;
   stroke: var(--vt-muted);
   fill: none;
-  stroke-width: 1.4;
+  stroke-width: 2.4;
 }
 .vt-name {
   min-width: 0;
@@ -521,7 +527,7 @@
   transform-origin: top left; transform: scale(var(--vb-inverse));
 }
 .vt-grow:hover, .vt-grow:focus-visible { background: var(--vt-selected); color: var(--vt-ink); }
-.vt-table:not(:hover):not(:focus-within):not(.vt-active) :is(.vt-grow, .vt-more, .vt-grip svg),
+.vt-table:not(:hover):not(:focus-within):not(.vt-active) :is(.vt-grow, .vt-more),
 .vt-no-name:not(:hover):not(:focus-within):not(.vt-active) .vt-head {
   opacity: 0;
   pointer-events: none;

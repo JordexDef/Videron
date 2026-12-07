@@ -24,10 +24,11 @@ import { newLibrary, readLibrary, serializeLibrary, blankWorkspace, isFolderSpac
 import { CatalogRecords } from './catalog-records.js';
 import { spaceTitle, localFallback, catalogWithStartupFolder, folderEntry, readSpaceFolder, createSpaceFolder, saveSpaceFolder } from './workspace-storage.js';
 import { createWorkspaceActivity } from './workspace-activity.js';
-import { openCreateSpace, openSpaceManager } from './workspace-ui.js';
+import { noteTransferChoice, openCreateSpace, openSpaceManager } from './workspace-ui.js';
 import { compareIncoming, commitIncoming, commitPreparedMerge, preservesOpenNote } from './workspace-reconcile.js';
 import { NoteHistorySessions } from './note-history-sessions.js';
 import { openWorkspaceConflicts, dismissWorkspaceConflicts } from './workspace-conflicts.js';
+import { conflictDeferrals } from './conflict-deferral.js';
 import { openWorkspaceServer, dismissWorkspaceServer } from './workspace-server-ui.js';
 import { rememberServerAddress } from './server-address.js';
 import { createEditorSaveStatus, mountWorkspaceStatus } from './workspace-status.js';
@@ -37,8 +38,10 @@ import { deleteNotes } from './note-deletion.js';
 import { deleteTreeSelection } from './tree-deletion.js';
 import { visibleWorkspaceAreas, workspaceAreaVisibility } from './area-visibility.js';
 import { isProtectedNote, protectedNoteTitle, openNoteSession } from './note-vault.js';
+import { searchNoteTypeLabel } from './search-filters.js';
 import { appearanceOf } from './icons/node-art.js';
 import { mountNoteTabs } from './note-tabs.js';
+import { mountWorkspaceTasks } from './workspace-tasks.js';
 import { configureTitleSpoilers } from './note-title-particles.js';
 import { mapNoteColor } from './map-palette.js';
 import { noteImportAction, planImportedAreaLayout, planNoteImport } from './note-import.js';
@@ -47,6 +50,7 @@ import { createQuickEntry, quickNotePatch } from './quick-note.js';
 import { openQuickNoteCapture, dismissQuickNoteCapture, forgetQuickNoteDrafts, updateQuickNoteCapturePosition } from './quick-note-capture.js';
 import { mountMapQuickEntry } from './map-quick-entry.js';
 import { openVaultSettings, openVaultPassword, showVaultUnlock, interruptVaultDialogs } from './vault-ui.js';
+import {concealPasswordField} from './vault-password-field.js';
 import { createIdleLock, normalizeIdleMinutes } from './idle-lock.js';
 import { showLockScreen } from './lock-screen.js';
 import { createAgentSession } from './agent-session.js';
@@ -98,6 +102,7 @@ let deferredStartupFolder='';
 const suspendedSpaceIds=new Set();
 let catalogRecords=null,catalogRevision=null,pendingCatalogPatch=null;
 let folderPoll=null,editorMerge=null,notePrivacyChange=null,reviewing=false,syncTimer,closingApp=false;
+const deferredConflicts=conflictDeferrals();
 const emptyMap=blankWorkspace();
 const workspace=()=>folderSession?.data ?? library.spaces[library.active] ?? emptyMap;
 function historyRef(record,type=record.type){
@@ -204,7 +209,10 @@ async function changeNoteTab(id,close=false,keepTabFocus=false){
         if(keepTabFocus && editor && noteSession?.note.id===next)noteTabs.focus(next);
       }
       else if(next)noteTabs.focus(next);
-      else if(active || keepTabFocus)(showingMap()?$('graph'):listNoteRow(id)||$('new-note')).focus({preventScroll:true});
+      else if(active || keepTabFocus){
+        if(page==='tasks')openTasks.focusReturn();
+        else (showingMap()?$('graph'):listNoteRow(id)||$('new-note')).focus({preventScroll:true});
+      }
     }else await edit(id);
   }catch(error){reportWriteError(error)}
   finally{
@@ -349,19 +357,26 @@ function restoreMapView(){
   }
 }
 const collapsedAreas=new Set(), listSelection=new Set();
+const openTasks=mountWorkspaceTasks($('list-stage'),{
+  open:(id,target)=>edit(id,null,target),create:()=>addNote(graph.worldCenter(),'checklist')
+});
 let lastListId=null;
 const translateStatic=bindStaticTranslations(document);
 const spaceActivity=createWorkspaceActivity();
 spaceActivity.classList.add('workspace-transition');
-$('shell').after(spaceActivity);
+const noteActivity=createWorkspaceActivity();
+noteActivity.classList.add('workspace-transition','note-opening-activity');
+$('shell').after(spaceActivity,noteActivity);
 
 function notify(message,action){
   const toast=$('toast');
-  toast.replaceChildren(element('span','toast-message',message));
+  const content=element('span','toast-message');
+  content.append(message);
+  toast.replaceChildren(content);
   if(action){
-    const undo=element('button','toast-action',action.label);
-    undo.type='button';undo.title=shortcutLabel(action.label+' (Ctrl+Z)');
-    undo.onclick=action.run;toast.append(undo);
+    const control=element('button','toast-action',action.label);
+    control.type='button';control.title=action.shortcut?shortcutLabel(action.label+' ('+action.shortcut+')'):action.label;
+    control.onclick=action.run;toast.append(control);
   }
   const schedule=()=>{
     clearTimeout(toastTimer);
@@ -374,6 +389,7 @@ function notify(message,action){
 }
 let storageState='local';
 const storageIndicator=mountWorkspaceStatus({
+  onReview:reviewPendingChanges,
   onManage:()=>{if(ready&&!lockScreen)void serverSettings()},
   onRetry:()=>syncNow(folderSession).catch(error=>notify(storageErrorMessage(error))),
   onRetrySave:()=>flush().catch(reportWriteError),
@@ -403,18 +419,27 @@ function status(state=storageState){
   if(error)connectionState=String(error?.message||error).split('|')[0]==='VD_SERVER_OFFLINE'?'offline':'error';
   else if(connection?.address){
     if(session.serverPaused)connectionState='paused';
-    else if(!session.serverOnline)connectionState='connecting';
-    else connectionState=session.exchanging?'syncing':'online';
+    else if(session.exchanging)connectionState='syncing';
+    else connectionState=session.serverOnline?'online':'connecting';
   }else if(session && connection===undefined && native?.ServerConnection)connectionState='checking';
-  storageIndicator.update({
-    state:connectionState,storageState:state,folder:session?.folder,encrypted:session?.encrypted,
+  const model={
+    conflictPending:!!session?.incoming?.conflict && !reviewing && !lockScreen,
+    state:connectionState,storageState:state,folder:session?.folder,encrypted:session?session.encrypted:projectProtected,
+    localChanges:(session?.dirtyRevision||0)>saved,uploadState:session?.uploadState,
     address:connection?.address,transport:connection?.transport,lastSync:session?.lastSync||connection?.lastSync,
     keyExchange:connection?.keyExchange,tlsVersion:connection?.tlsVersion,postQuantum:connection?.postQuantum,
     requirePostQuantum:connection?.requirePostQuantum,canSetPolicy:!!native?.SetServerRequirePostQuantum,
     pqBlocked:String(error?.message||error)==='VD_SERVER_POST_QUANTUM_REQUIRED',
     error:error?storageErrorMessage(error):'',canManage:ready&&!!native?.ConnectSpaceServer,
     spaceName:spaceTitle(library.active,session?.link??workspace()),serverProjectDeleted:!!session?.serverProjectDeleted
-  });
+  };
+  const protectedSpace=!!(library.active && model.encrypted),avatar=$('space-avatar');
+  const avatarIcon=protectedSpace?'lock':'layers';
+  if(avatar.dataset.i!==avatarIcon){avatar.dataset.i=avatarIcon;avatar.innerHTML=icon(avatarIcon)}
+  const protectionLabel=$('space-protection-label'),text=protectedSpace?tr('Зашифровано · открыто','Encrypted · unlocked'):tr('Пространство','Space');
+  if(protectionLabel.textContent!==text)protectionLabel.textContent=text;
+  storageIndicator.update(model);
+  editor?.saveStatus?.connection(model);
 }
 function storageErrorMessage(error){
   const message=String(error?.message||error),[code,...parts]=message.split('|');
@@ -462,12 +487,21 @@ function storageErrorMessage(error){
   };
   return Object.hasOwn(messages,code)?[messages[code],...parts].join(' '):message;
 }
-function dirty(scope){
+function dirty(scope,searchableChange=true){
   if(!ready)return;
+  if(mapSearch && searchableChange && (!scope?.spaceId || scope.spaceId===library.active)){
+    if(!scope || scope.all || scope.notes===true || (mapSearch.state.area && (scope.areas===true || scope.areas?.length)))mapSearch.watch.update();
+    else if(scope.notes?.length)mapSearch.watch.update(scope.notes.map(note=>note.id));
+  }
   if(scope?.settings)catalogRecords?.markSettings(scope.settings);
   else if(!scope?.catalogOnly){
     const id=scope?.spaceId??library.active;
-    if(folderSession && id===library.active)folderSession.records?.mark(scope);
+    if(folderSession && id===library.active){
+      folderSession.records?.mark(scope);
+      const alreadyDirty=folderSession.dirtyRevision>saved;
+      folderSession.dirtyRevision=revision+1;
+      if(!alreadyDirty && folderSession.connection?.address)status();
+    }
     else catalogRecords?.markSpace(id,scope);
   }
   revision++;clearTimeout(timer);
@@ -603,6 +637,7 @@ function requestLock(expired=null){
   }
   storageIndicator.close();
   clearSpacePassphrases(document);
+  deferredConflicts.clearDrafts();
   dismissWorkspaceConflicts();dismissWorkspaceServer();
   if(!ready){
     if(!lockScreen){lockDuringStartup=true;void interruptVaultDialogs()}
@@ -614,6 +649,7 @@ function requestLock(expired=null){
   expiringNote=expired;
   saveMapView();
   spaceActivity.setMessage('');
+  noteActivity.setMessage('');
   cancelNoteTransition();
   searchLifetime?.abort();
   clearMapSearch();
@@ -694,10 +730,13 @@ function applyProjectProtection(write,enabled){
   });
   return policyWrite;
 }
-function settings(){
+function settings(focusProtection=false){
   closeMenu();
   openVaultSettings({
     native,agentSession:agents,
+    focusProtection:focusProtection===true,spaceName:library.active?spaceTitle(library.active,folderSession?.link??workspace()):'',
+    folderProtection:folderSession?!!folderSession.encrypted:null,
+    onSeparate:library.active && native?.PickFolder && !folderSession?.encrypted?()=>newSpaceForm(true,true):null,
     available:!!native,protected:projectProtected,canLock:!!folderSession?.encrypted || suspendedSpaceIds.size>0 || hasRememberedNotes(),
     idleMinutes:normalizeIdleMinutes(library.autoLockMinutes),onIdleMinutesChange:setIdleMinutes,
     onEnable:password=>applyProjectProtection(payload=>native.ProtectProject(payload,password),true),
@@ -728,6 +767,7 @@ function menu(anchor, items, {scrollChoices=false}={}){
     const b=element('button'),label=element('span','menu-label',item.name);
     b.setAttribute('role',typeof item.checked==='boolean'?(scrollChoices?'menuitemradio':'menuitemcheckbox'):'menuitem');
     if(typeof item.checked==='boolean')b.setAttribute('aria-checked',String(item.checked));
+    if(item.disabled)b.disabled=true;
     b.append(iconEl(item.icon),label);
     b.title=item.title||item.name;
     if(item.checked){const c=iconEl('check');c.className='check';b.append(c)}
@@ -735,7 +775,7 @@ function menu(anchor, items, {scrollChoices=false}={}){
   }
   document.body.append(box);popover=box;
   box.onkeydown=e=>{
-    const buttons=[...box.querySelectorAll('button')],index=buttons.indexOf(document.activeElement);
+    const buttons=[...box.querySelectorAll('button:enabled')],index=buttons.indexOf(document.activeElement);
     if(e.key==='ArrowDown'||e.key==='ArrowUp'){
       e.preventDefault();buttons[(index+(e.key==='ArrowDown'?1:buttons.length-1))%buttons.length]?.focus();
     }else if(e.key==='Home'||e.key==='End'){e.preventDefault();buttons.at(e.key==='Home'?0:-1)?.focus()}
@@ -750,11 +790,12 @@ function menu(anchor, items, {scrollChoices=false}={}){
   box.anchor?.setAttribute('aria-expanded','true');
   box.dispose=()=>{window.removeEventListener('resize',place);box.anchor?.setAttribute('aria-expanded','false')};
   window.addEventListener('resize',place);place();
-  const first=(scrollChoices && box.querySelector('[aria-checked=true]')) || box.querySelector('button');
+  const first=(scrollChoices && box.querySelector('button:enabled[aria-checked=true]')) || box.querySelector('button:enabled');
   first?.focus({preventScroll:true});if(scrollChoices)first?.scrollIntoView({block:'nearest'});
 }
 function clearSpacePassphrases(root){
-  for(const input of root.querySelectorAll('.space-passphrase input[type="password"]')){
+  for(const input of root.querySelectorAll('.space-passphrase input:is([type="password"],[data-vault-secret])')){
+    concealPasswordField(input);
     input.value='';input.setCustomValidity('');
   }
 }
@@ -809,8 +850,14 @@ function gridSettingsPanel(anchor,staged){
 }
 function gridSpacingField(grid,columns,rows){
   const field=element('fieldset','grid-spacing-field');
-  const label=element('legend','',tr('Шаг сетки','Grid spacing'));
-  field.append(label);
+  const label=tr('Шаг сетки','Grid spacing');
+  const container=grid?field:element('details','grid-spacing-disclosure');
+  if(grid)field.append(element('legend','',label));
+  else{
+    field.setAttribute('aria-label',label);
+    container.append(element('summary','',label),field);
+    field.addEventListener('invalid',()=>{container.open=true},true);
+  }
   function axis(caption,accessibleName,value){
     const controls=element('div','grid-spacing-inputs'),slider=element('input'),number=element('input');
     slider.type='range';number.type='number';number.required=true;
@@ -846,12 +893,15 @@ function gridSpacingField(grid,columns,rows){
   function value(){return {spacing:horizontal.number.valueAsNumber,rowSpacing:vertical.number.valueAsNumber}}
   columns.addEventListener('input',update);rows.addEventListener('input',update);
   preview.append(sample,size);field.append(preview);update();
-  return {field,value,slider:horizontal.slider};
+  return {field,container,value,slider:horizontal.slider};
 }
-function areaDialog(area=null,{parentId=null,point=null,startAsGrid=false,startAsTrack=false,focusSpacing=false,anchor=null,stageIndex=null}={}){
+function areaDialog(area=null,{parentId=null,point=null,startAsGrid=false,focusSpacing=false,anchor=null,stageIndex=null}={}){
   const parent=areaById(parentId);
+  const chooseType=!area && !point && !startAsGrid;
+  const newAreaTitle=parent?tr('Подобласть в «{name}»','New area in “{name}”',{name:areaDisplayName(parent)}):tr('Новая область','New area');
+  const newGridTitle=parent?tr('Сетка в «{name}»','New grid in “{name}”',{name:areaDisplayName(parent)}):tr('Новая сетка','New grid');
   const d=anchor && area?.grid?gridSettingsPanel(anchor,!!area.grid.stages):
-    dialog(area?tr('Изменить область','Edit area'):parent?tr('Подобласть в «{name}»','New area in “{name}”',{name:areaDisplayName(parent)}):tr('Новая область','New area'));
+    dialog(area?tr('Изменить область','Edit area'):startAsGrid?newGridTitle:newAreaTitle);
   const form=element('form'),field=element('label','field',tr('Название','Name')),input=element('input');
   input.maxLength=80;input.value=area?.name||'';field.append(input);
   const palette=element('div','palette');let color=area?.color||colors[workspace().areas.length%colors.length];
@@ -861,7 +911,7 @@ function areaDialog(area=null,{parentId=null,point=null,startAsGrid=false,startA
     function update(){b.classList.toggle('chosen',color===value);b.setAttribute('aria-pressed',String(color===value))}
     b.onclick=()=>{color=value;palette.dispatchEvent(new Event('change'))};palette.addEventListener('change',update);update();palette.append(b);
   }
-  let areaType=area?(area.grid?.stages?'track':area.grid?'grid':'free'):(startAsTrack?'track':startAsGrid?'grid':'free');
+  let areaType=area?.grid?.stages?'track':area?.grid || startAsGrid?'grid':'free';
   const types=element('div','area-type-options');
   types.setAttribute('role','group');types.setAttribute('aria-label',tr('Тип области','Area type'));
   const dimensions=element('div','area-grid-dimensions');
@@ -877,8 +927,7 @@ function areaDialog(area=null,{parentId=null,point=null,startAsGrid=false,startA
   const message=element('p','area-form-status');message.setAttribute('role','status');
   const stageField=element('fieldset','stage-names'),stageInputs=element('div','stage-inputs');
   stageField.append(element('legend','',tr('Этапы слева направо','Stages from left to right')),stageInputs);
-  const stageNames=area?.grid?.stages?.slice()??[tr('Идеи','Ideas'),tr('В работе','In progress'),tr('Готово','Done')];
-  let gridCols=columns.value,trackCols=String(stageNames.length);
+  const stageNames=area?.grid?.stages?.slice()??[];
   function updateStages(){
     const count=columns.valueAsNumber;
     if(areaType!=='track'||!columns.validity.valid)return;
@@ -893,38 +942,41 @@ function areaDialog(area=null,{parentId=null,point=null,startAsGrid=false,startA
     }
   }
   columns.addEventListener('input',updateStages);
+  const submit=element('button','button primary');submit.type='submit';
   function setType(type){
-    if(areaType==='track')trackCols=columns.value;
-    else if(areaType==='grid')gridCols=columns.value;
     areaType=type;
     const grid=type!=='free',track=type==='track';
     input.required=!grid;
     input.placeholder=grid?tr('Необязательно','Optional'):tr('Например, Исследования','For example, Research');
-    if(track)columns.value=trackCols;else columns.value=gridCols;
     dimensions.hidden=!grid;
     rows.disabled=columns.disabled=!grid;
-    spacing.field.hidden=spacing.field.disabled=!grid;
+    spacing.container.hidden=spacing.field.disabled=!grid;
     columns.parentNode.firstChild.textContent=track?tr('Число этапов','Stage count'):tr('Столбцы','Columns');
     rows.parentNode.firstChild.textContent=track?tr('Мест на этапе','Seats per stage'):tr('Строки','Rows');
     stageField.hidden=stageField.disabled=!track;
     columns.dispatchEvent(new Event('input'));
     for(const b of types.children)b.setAttribute('aria-pressed',String(b.dataset.type===type));
+    if(!area){
+      const title=grid?newGridTitle:newAreaTitle;
+      d.box.querySelector('.dialog-title h2').textContent=title;
+      d.box.setAttribute('aria-label',title);
+    }
+    submit.textContent=area?tr('Сохранить','Save'):grid?tr('Создать сетку','Create grid'):tr('Создать область','Create area');
   }
-  if(!area){
-    for(const [type,label,symbol] of [['free',tr('Свободная область','Freeform area'),'circle'],['grid',tr('Сетка','Grid'),'slots'],['track',tr('Дорожка этапов','Stage track'),'track']]){
+  if(chooseType){
+    for(const [type,label,symbol] of [['free',tr('Свободная область','Freeform area'),'circle'],['grid',tr('Сетка','Grid'),'slots']]){
       const b=button(label,()=>setType(type));b.type='button';b.dataset.type=type;b.prepend(iconEl(symbol));types.append(b);
     }
   }
-  if(areaType==='track')columns.value=trackCols;
   setType(areaType);
   const actions=element('div','dialog-actions'),cancel=button(tr('Отмена','Cancel'),d.close);cancel.type='button';
   if(area?.grid){
     const remove=button(areaDeleteLabel(area),()=>{d.close();deleteFolder(area)},'area-delete');
     remove.type='button';actions.append(remove);
   }
-  const submit=element('button','button primary',area?tr('Сохранить','Save'):tr('Создать область','Create area'));submit.type='submit';actions.append(cancel,submit);
-  form.append(field);if(!area)form.append(types);
-  form.append(dimensions,stageField,spacing.field,element('div','nav-label',tr('Цвет','Color')),palette,message,actions);d.box.append(form);
+  actions.append(cancel,submit);
+  if(chooseType)form.append(types);
+  form.append(field,dimensions,stageField,spacing.container,element('div','nav-label',tr('Цвет','Color')),palette,message,actions);d.box.append(form);
   form.onsubmit=e=>{
     e.preventDefault();if(input.required&&!input.value.trim()){input.focus();return}
     const space=workspace(),r=rows.valueAsNumber,c=columns.valueAsNumber,pitch=spacing.value();
@@ -944,7 +996,6 @@ function areaDialog(area=null,{parentId=null,point=null,startAsGrid=false,startA
       const origin=point||graph.worldCenter();
       const grid=areaType!=='free'?(point?{rows:r,cols:c,x:point.x,y:point.y,...pitch}:
         suggestGrid(r,c,origin,{areas:visibleWorkspaceAreas(space),notes:space.notes},pitch)):undefined;
-      if(stages)grid.stages=stages;
       result=createArea(space,{name:input.value.trim(),color,parentId,grid});
       if(!result)return;
       if(!grid)result.anchor=graph.suggestAreaAnchor(origin,parentId);
@@ -1175,6 +1226,7 @@ async function showSpace(next,session){
   reconcileQuickNoteDrafts();
   await noteHistories.reconcile(library.active,workspace().notes,historyRef);
   suspendedSpaceIds.delete(next.active);
+  $('shell').classList.remove('mobile-open');updateSidebarToggle();
   page='map';currentArea=null;selected=null;chooseTool('select');status('local');render();
   graph.resize();restoreMapView();syncIdle();
   queueSync(80);syncBadge();
@@ -1211,12 +1263,12 @@ function switchSpace(id){
     else if(id==='demo')await activateSpace({...library,active:id,demoHidden:false,spaces:{...library.spaces,demo:demoWorkspace()}});
   },tr('Переключаем пространство…','Switching spaces…')).catch(error=>notify(storageErrorMessage(error)));
 }
-async function createSpace({name,folder,password},sourceId){
+async function createSpace({name,folder,password},sourceId,makeCopy=false){
   if(!validSpaceName(name))throw new Error('VD_INVALID');
   await changeSpace(async()=>{
     const migrating=sourceId!==undefined;
-    if(migrating && (library.active!==sourceId || folderSession || !folder))throw new Error('VD_CHANGED');
-    const id=migrating?sourceId:crypto.randomUUID();
+    if(migrating && (library.active!==sourceId || !folder || (makeCopy?!folderSession || !password:!!folderSession)))throw new Error('VD_CHANGED');
+    const id=migrating && !makeCopy?sourceId:crypto.randomUUID();
     const data={...(migrating?workspace():blankWorkspace()),name:name.trim()};
     let doc=null;
     if(folder){
@@ -1265,6 +1317,7 @@ async function deleteSpace(id,deleteFile){
       }
     }
     forgetQuickNoteDrafts(id);
+    deferredConflicts.forget(id);
     await noteHistories.forget(id);
     if(id===deferredStartupFolder)deferredStartupFolder='';
     if(current){
@@ -1276,10 +1329,11 @@ async function deleteSpace(id,deleteFile){
     }
   });
 }
-function newSpaceForm(link=false){
+function newSpaceForm(link=false,requirePassword=false){
   const id=link?library.active:undefined;
-  openCreateSpace({dialog,native,projectProtected,sourceName:link?spaceTitle(id,workspace()):undefined,
-    onCreate:options=>createSpace(options,id),onError:storageErrorMessage});
+  const copy=requirePassword && !!folderSession;
+  openCreateSpace({dialog,native,projectProtected,copy,requirePassword,sourceName:link?spaceTitle(id,workspace()):undefined,
+    onCreate:options=>createSpace(options,id,copy),onCreated:()=>(link?$('graph'):$('first-note')).focus({preventScroll:true}),onError:storageErrorMessage});
 }
 function manageSpaces(){
   const entries=Object.entries(library.spaces).map(([id,space])=>({id,name:spaceTitle(id,space),folder:space.folder,
@@ -1290,7 +1344,20 @@ function manageSpaces(){
 function syncBadge(){
   const b=$('sync-review'),incoming=folderSession?.incoming;
   b.hidden=!incoming || reviewing || !!lockScreen;
+  const changed=b.hasAttribute('data-conflict')!==(!b.hidden && !!incoming?.conflict);
+  b.toggleAttribute('data-conflict',!b.hidden && !!incoming?.conflict);
   b.textContent=incoming?.conflict?tr('Сравнить версии','Compare versions'):tr('Открыть изменения','Review updates');
+  if(changed)status();
+}
+async function reviewPendingChanges(){
+  const session=folderSession;
+  if(lockScreen || !session?.incoming || reviewing || session.reviewRequested)return;
+  session.reviewRequested=true;
+  try{
+    if(editor && !await editor.prepareClose())return;
+    if(folderPoll)await folderPoll;
+    if(session===folderSession && session.reviewRequested && session.incoming && !lockScreen)await pollFolder(true);
+  }finally{session.reviewRequested=false}
 }
 function queueSync(delay=5000){
   clearTimeout(syncTimer);
@@ -1308,7 +1375,9 @@ function blockedForMerge(){
 }
 function branchSaved(session){
   if(!session)return;
-  session.nextExchange=0;session.sendAgain=true;
+  session.sendAgain=true;session.uploadState='pending';
+  if(session.serverError && Date.now()<session.nextExchange)return;
+  session.nextExchange=0;
   if(session.connection?.address && !session.serverPaused && !lockScreen && !closingApp)void exchangeServer(true).catch(()=>{});
 }
 async function finishServerWrites(){
@@ -1330,6 +1399,8 @@ function setServerConnection(session,info){
   if(!info?.address)session.serverPaused=false;
   else if(session.serverPaused===undefined)session.serverPaused=info.autoConnect===false;
   session.connection=info?.address?info:null;
+  if(!info?.address)session.uploadState='';
+  else if(info.uploadState==='pending' || !session.uploadState)session.uploadState=info.uploadState;
   const name=info?.projectName||session.data.name;
   if(info?.address)session.serverProjectDeleted=false;
   if(session.link.name===name)return;
@@ -1351,6 +1422,7 @@ function serverProjectGone(session){
 function serverLinked(session,info){
   clearServerStatus(session);
   session.serverPaused=false;
+  session.uploadState=info?.uploadState;
   setServerConnection(session,info);
   if(info?.address){rememberServerAddress(info.address);session.lastSync=info.lastSync||Date.now();session.serverOnline=true}
   if(session===folderSession)status();
@@ -1362,7 +1434,7 @@ async function syncNow(session){
   await flush();
   if(session!==folderSession)return;
   await exchangeServer(true);
-  if(session===folderSession){session.deferred=null;queueSync(100)}
+  if(session===folderSession)queueSync(100);
 }
 async function watchServer(session,epoch){
   if(session.watching || !native?.WaitSpaceServerChange)return;
@@ -1397,7 +1469,7 @@ async function exchangeServer(force,{finalWrite=false}={}){
       setServerConnection(session,info);session.serverError=null;status();
     }
     if(!session.connection?.address || session.serverPaused || !current())return;
-    session.exchanging=true;status();
+    session.exchanging=true;session.serverError=null;status();
     do{
       session.sendAgain=false;
       const cursor=await native.SyncSpaceServer(session.folder);
@@ -1408,6 +1480,7 @@ async function exchangeServer(force,{finalWrite=false}={}){
       session.cursor=cursor;
       session.lastSync=Date.now();
       session.serverOnline=true;session.serverError=null;
+      if(!session.sendAgain)session.uploadState='confirmed';
       // Read the route the authenticated request actually used (including fallback).
       const info=await native.ServerConnection(session.folder).catch(()=>null);
       if(!current())return;
@@ -1449,7 +1522,6 @@ async function checkIncoming(){
   try{
     const fresh=await checkFolderUpdate(session,shown);
     if(session===folderSession && session.choiceToken===shown && fresh.token!==shown){
-      session.superseded=shown;
       dismissWorkspaceConflicts();
       await folderPoll;
       if(session===folderSession)return pollFolder(true);
@@ -1462,22 +1534,25 @@ function pollFolder(force){
   if(!session || !ready || lockScreen || closingApp || policyWrite || spaceOperation)return Promise.resolve();
   if(graph?.drag || graph?.pinch || ink?.busy){session.pollAfterGesture=true;return Promise.resolve()}
   session.pollAfterGesture=false;
+  let returnToReview=false;
   folderPoll=(async()=>{
     let readHead;
     const readUpdate=(knownToken='',refresh=false)=>{
       readHead=session.head;
       return checkFolderUpdate(session,knownToken,refresh);
     };
-    let update=await readUpdate(force?'':session.incoming?.token||session.deferred,force);
+    const space=library.active;
+    let update=await readUpdate(force?'':session.incoming?.token||'',force);
     for(;;){
       if(session!==folderSession || lockScreen || closingApp)return;
-      if(!update.token){session.incoming=null;return}
+      if(!update.token){session.incoming=null;deferredConflicts.forget(space);return}
       // The native read can finish after the user has started moving a note.
       if(graph?.drag || graph?.pinch || ink?.busy){session.pollAfterGesture=true;return}
       // A save may have finished while the native preview was on its way back.
       // Its local version must still match before we show it or use changedNotes.
       if(readHead!==session.head){update=await readUpdate('',true);continue}
-      if(!force && session.deferred===update.token)return;
+      if(!force && !session.reviewRequested && session.incoming?.conflict && session.incoming.token===update.token &&
+          deferredConflicts.matches(space,update.token))return;
       if(!blockedForMerge()){
         // A search can follow conflict-free changes. Leave conflicts for after dismissal.
         const previous=session.incoming;
@@ -1501,7 +1576,7 @@ function pollFolder(force){
         const write=update.prepared?commitPreparedMerge(native,session,update):commitIncoming(native,session,update,merged,openId);
         editorMerge=write.then(delta=>{refreshOpenSearch(delta);return forgetRemovedNoteAccess()});
         try{await editorMerge}finally{editorMerge=null;$('shell').inert=!!editor}
-        session.incoming=null;session.deferred=null;
+        session.incoming=null;deferredConflicts.forget(space);
         library.spaces[library.active]=session.link;dirty({catalogOnly:true});render();branchSaved(session);
       }else session.incoming={token:update.token,conflict:merged.conflicts.length>0,revision,openId};
       return;
@@ -1516,18 +1591,26 @@ function pollFolder(force){
         if(lockScreen || closingApp || spaceOperation)return;
         if(readHead!==session.head)throw new Error('VD_CHANGED');
       }
-      if(!update.token){session.incoming=null;return}
+      if(!update.token){session.incoming=null;deferredConflicts.forget(space);return}
       let merged=previewFolderUpdate(session,update),choices;
       session.incoming={token:update.token,conflict:merged.conflicts.length>0,revision};
       if(merged.conflicts.length){
-        if(activeSearch || openingSearch)return;
+        if(activeSearch || openingSearch || (!session.reviewRequested && deferredConflicts.matches(space,update.token)))return;
         syncIdle();
+        session.reviewRequested=false;
+        const draft=deferredConflicts.draft(space,update.token);
         session.choiceToken=update.token;
         try{
-          choices=await openWorkspaceConflicts({spaceName:session.link.name,conflicts:merged.conflicts,
+          choices=await openWorkspaceConflicts({spaceName:session.link.name,conflicts:merged.conflicts,draft,getNote:byId,
             previewSealed:(id,sealed,password)=>native.PreviewSealedNote(id,sealed,password)});
         }finally{session.choiceToken=null}
-        if(!choices){session.deferred=session.superseded===update.token?null:update.token;session.superseded=null;return}
+        if(!choices){
+          if(draft.deferred && !lockScreen && !closingApp){
+            deferredConflicts.remember(space,update.token,draft);
+            returnToReview=true;
+          }
+          return;
+        }
         if(!update.prepared)merged=compareIncoming(session,update,choices);
       }
       if(lockScreen || closingApp || spaceOperation || session!==folderSession)return;
@@ -1543,21 +1626,25 @@ function pollFolder(force){
       await forgetRemovedNoteAccess();
       branchSaved(session);
       library.spaces[library.active]=session.link;
-      session.incoming=null;session.deferred=null;session.nextExchange=0;session.syncError='';
+      session.incoming=null;deferredConflicts.forget(space);session.nextExchange=0;session.syncError='';
       routes.reset();reading.suspend();closeMenu();
       if(selected && !byId(selected))selected=null;
       if(currentArea && !areaById(currentArea)){page='map';currentArea=null}
       $('toast').hidden=true;render();dirty({catalogOnly:true});
+      if(choices)notify(tr('Выбор версий применён','Version choices applied'));
       queueSync(250);
     }finally{reviewing=false;$('shell').inert=!!editor || !!activeSearch;syncIdle()}
   })().catch(error=>{
     if(lockScreen || closingApp || session!==folderSession)return;
     const code=String(error?.message||error).split('|')[0];
-    if(code==='VD_CHANGED'){session.deferred=null;queueSync(350);return}
+    if(code==='VD_CHANGED'){queueSync(350);return}
     if(code==='VD_SYNC_PENDING')return;
     if(session.syncError!==code || force)notify(storageErrorMessage(error));
     session.syncError=code;
-  }).finally(()=>{folderPoll=null;syncBadge()});
+  }).finally(()=>{
+    folderPoll=null;syncBadge();
+    if(returnToReview && session===folderSession && !$('sync-review').hidden)$('sync-review').focus({preventScroll:true});
+  });
   return folderPoll;
 }
 async function serverSettings(){
@@ -1722,20 +1809,25 @@ function spaceMenu(anchor){
   if(!library.demoHidden && !ids.includes('demo'))ids.push('demo');
   const items=ids.map(id=>{
     const space=library.spaces[id];
-    return {name:spaceTitle(id,space),title:space?.folder,icon:isFolderSpace(space)?(space.encrypted?'lock':'folder'):id==='demo'?'space':'layers',
+    return {name:spaceTitle(id,space),title:space?.folder,icon:isFolderSpace(space)?(space.encrypted?'lock':'folder'):projectProtected && space?'lock':id==='demo'?'space':'layers',
       checked:id===library.active,run:()=>switchSpace(id)};
   });
   items.push(null,{name:tr('Создать пространство…','Create space…'),icon:'plus',run:()=>newSpaceForm()});
-  if(native)items.push({name:tr('Открыть из папки…','Open from folder…'),icon:'folder',run:attachSpace});
-  if(native?.ReadNoteImport && library.active)items.push({name:tr('Импорт заметок…','Import notes…'),icon:'import',run:showNoteImport});
-  if(native?.WriteNoteExport && library.active)items.push({name:tr('Экспорт заметок…','Export notes…'),icon:'export',run:showNoteExport});
-  if(native?.ConnectSpaceServer)items.push({name:tr('Свой сервер…','Your server…'),icon:'globe',run:serverSettings});
+  if(native?.PickFolder)items.push({name:tr('Открыть из папки…','Open from folder…'),icon:'folder',run:attachSpace});
+  if(native && library.active)items.push({name:tr('Защита пространства…','Space protection…'),icon:'lock',run:()=>settings(true)});
+  if(native?.ConnectSpaceServer)items.push({name:folderSession?.connection?.address
+    ?tr('Настройки синхронизации…','Sync settings…'):tr('Подключиться к серверу…','Connect to server…'),icon:'globe',run:serverSettings});
+  items.push(null);
+  if(native?.ReadNoteImport && library.active)items.push(importMenuItem());
+  if(native?.WriteNoteExport && library.active)items.push({name:tr('Экспорт в Markdown или ZIP…','Export to Markdown or ZIP…'),icon:'export',run:showNoteExport});
   items.push({name:tr('Пространства на этом компьютере…','Spaces on this computer…'),icon:'sliders',run:manageSpaces});
   menu(anchor,items,{scrollChoices:true});
 }
 function noteImportError(error){
   switch(String(error?.message||error).split('|')[0]){
     case 'VD_IMPORT_FORMAT': return tr('Выберите Markdown, CSV, TSV или ZIP с такими файлами.','Choose Markdown, CSV, TSV or a ZIP containing those files.');
+    case 'VD_IMPORT_ZIP_NAME_ENCODING': return tr('Не удалось прочитать имена файлов в ZIP. Выберите распакованную папку с заметками или создайте ZIP с именами в UTF-8.',
+      'Could not read the file names in this ZIP. Choose the unpacked notes folder or create a ZIP with UTF-8 file names.');
     case 'VD_IMPORT_EMPTY': return tr('В источнике нет подходящих заметок.','This source contains no supported notes.');
     case 'VD_IMPORT_LIMIT': return tr('Источник слишком большой. Разделите его на несколько частей.','This source is too large. Split it into smaller batches.');
     case 'VD_IMPORT_READ': return tr('Не удалось прочитать источник. Проверьте доступ к файлам.','Could not read the source. Check access to its files.');
@@ -1749,12 +1841,19 @@ function showNoteExport(){
   const name=spaceTitle(scope,session?.link??workspace());
   const isCurrent=()=>ready && library.active===scope && folderSession===session && !spaceOperation && !lockScreen && !closingApp &&
     encrypted===!!(projectProtected || folderSession?.encrypted);
-  openWorkspaceNoteExport({dialog,native,workspace,folder:session?.folder??'',name,encrypted,isCurrent,onError:storageErrorMessage,
-    onExported:(folder,result)=>{
+  const initialArea=page==='area'?currentArea:page==='map'?graph.selectedAreaId:null;
+  openWorkspaceNoteExport({dialog,native,workspace,folder:session?.folder??'',name,initialArea,encrypted,isCurrent,onError:storageErrorMessage,
+    onExported:(folder,result,kind)=>{
       let message=tr('Заметок экспортировано · {count}','Exported notes · {count}',{count:result.notes});
+      if(result.images)message+=' · '+tr('изображений {count}','images {count}',{count:result.images});
       if(result.skippedImages)message+=' · '+tr('пропущено изображений {count}','{count} images skipped',{count:result.skippedImages});
-      notify(message,button(tr('Открыть папку','Open folder'),()=>native.OpenFolder(folder).catch(error=>notify(storageErrorMessage(error))),'quiet'));
+      if(result.omittedDrawings)message+=' · '+tr('без графики: {count}','drawings omitted: {count}',{count:result.omittedDrawings});
+      const label=kind==='folder'?tr('Открыть папку экспорта','Open export folder'):tr('Показать папку архива','Show archive folder');
+      notify(message,{label,run:()=>native.OpenFolder(folder).catch(error=>notify(storageErrorMessage(error)))});
     }});
+}
+function importMenuItem(){
+  return {name:tr('Импорт из Obsidian и файлов…','Import from Obsidian or files…'),icon:'import',run:showNoteImport};
 }
 function showNoteImport(){
   if(!native?.ReadNoteImport || !ready || !library.active || spaceOperation || editor || openingNote || lockScreen || reviewing || closingApp || dismissNoteImport)return;
@@ -1763,43 +1862,72 @@ function showNoteImport(){
   dismissNoteImport=d.close;
   d.box.classList.add('note-import-dialog');
   const valid=()=>ready && scope===library.active && space===workspace() && !lockScreen && !closingApp;
-  const hint=tr('Выберите папку Obsidian, Logseq или экспорт в Markdown, CSV, TSV или ZIP.',
-    'Choose an Obsidian or Logseq folder, or a Markdown, CSV, TSV or ZIP export.');
+  const name=spaceTitle(scope,folderSession?.link??space);
+  const destination=element('p','space-hint',tr('Копии появятся в отдельной области на карте пространства «{name}».',
+    'Copies will appear in a new area on the map in “{name}”.',{name}));
   let source,files,busy=false;
-  const choices=element('div','note-import-sources');
-  const folder=button(tr('Папка…','Folder…'),()=>void pick('folder'));
-  const file=button(tr('Файл…','File…'),()=>void pick('file'));
-  folder.prepend(iconEl('folder'));file.prepend(iconEl('import'));choices.append(folder,file);
-  const summary=element('p','note-import-summary',hint);
+  const choices=element('div','note-transfer-choices');
+  const folder=noteTransferChoice({label:tr('Папка с заметками…','Notes folder…'),symbol:'folder',
+    description:tr('Хранилище Obsidian, папка Logseq или распакованный экспорт Markdown с картинками.',
+      'An Obsidian vault, a Logseq folder, or an unpacked Markdown export with images.'),run:()=>void pick('folder')});
+  const file=noteTransferChoice({label:tr('ZIP или файл…','ZIP or file…'),symbol:'import',
+    description:tr('ZIP с заметками и картинками или отдельный файл Markdown, CSV или TSV.',
+      'A ZIP with notes and images, or a single Markdown, CSV or TSV file.'),run:()=>void pick('file')});
+  choices.append(folder,file);
+  const summary=element('div','note-import-summary');
+  summary.tabIndex=-1;
   summary.setAttribute('role','status');
-  const confirm=button(tr('Импортировать','Import notes'),()=>void apply(),'primary');confirm.disabled=true;
+  summary.setAttribute('aria-atomic','true');
+  const confirm=button(tr('Добавить на карту','Add to map'),()=>void apply(),'primary');confirm.hidden=true;
   const actions=element('div','dialog-actions');actions.append(button(tr('Отмена','Cancel'),d.close),confirm);
-  d.box.append(choices,summary,actions);folder.focus();
+  d.box.append(destination,choices,summary,actions);folder.focus();
 
   function setBusy(value){
     busy=value;folder.disabled=file.disabled=value;confirm.disabled=value || !files?.length;
     summary.classList.toggle('workspace-activity',value);
     d.box.setAttribute('aria-busy',String(value));
+    if(value)summary.focus({preventScroll:true});
   }
   async function pick(kind){
     if(busy || !valid())return;
-    const previous=summary.textContent;
+    const previous=[...summary.childNodes],wasError=summary.classList.contains('is-error');
+    let prepared=false;
+    summary.classList.remove('is-error');
     summary.textContent=tr('Читаем заметки…','Reading notes…');setBusy(true);
     try{
       const result=await native.ReadNoteImport(kind,kind==='folder'?tr('Выберите папку заметок','Choose a notes folder'):
         tr('Выберите файл экспорта','Choose an export file'));
       if(!d.box.isConnected || !valid())return;
-      if(!result){summary.textContent=previous;return}
+      if(!result){summary.replaceChildren(...previous);summary.classList.toggle('is-error',wasError);return}
       const {parseImportedNotes}=await import('./note-import-markdown.js');
       if(!d.box.isConnected || !valid())return;
       files=parseImportedNotes(result);source=result.name;
       if(!files.length)throw new Error('VD_IMPORT_EMPTY');
-      summary.textContent=tr('«{name}» · подготовлено заметок {count}','“{name}” · {count} notes ready',{name:source,count:files.length});
-      if(result.skipped)summary.textContent+=' · '+tr('пропущено файлов {count}','{count} files skipped',{count:result.skipped});
-      const omitted=files.reduce((sum,note)=>sum+(note.omittedImages||0),0);
-      if(omitted)summary.textContent+=' · '+tr('пропущено изображений {count}','{count} images skipped',{count:omitted});
-    }catch(error){files=null;summary.textContent=noteImportError(error)}
-    finally{setBusy(false);if(d.box.isConnected && files?.length)confirm.focus()}
+      const directories=new Set();
+      let images=0,omitted=0;
+      for(const note of files){
+        let parent=note.path.lastIndexOf('/');
+        while(parent>=0){
+          const path=note.path.slice(0,parent);
+          if(directories.has(path))break;
+          directories.add(path);parent=path.lastIndexOf('/');
+        }
+        for(const block of note.body)if(block.type==='image')images++;
+        omitted+=note.omittedImages||0;
+      }
+      const counts=tr('Заметок: {notes} · Папок: {folders} · Картинок: {images}',
+        'Notes: {notes} · Folders: {folders} · Images: {images}',{notes:files.length,folders:directories.size,images});
+      const skipped=[];
+      if(result.skipped)skipped.push(tr('Пропущено файлов: {count}','Files skipped: {count}',{count:result.skipped}));
+      if(omitted)skipped.push(tr('Пропущено изображений: {count}','Image references skipped: {count}',{count:omitted}));
+      summary.replaceChildren(element('strong','',source),element('span','',counts));
+      if(skipped.length)summary.append(element('span','',skipped.join(' · ')));
+      prepared=true;
+    }catch(error){files=null;summary.classList.add('is-error');summary.textContent=noteImportError(error)}
+    finally{
+      setBusy(false);confirm.hidden=!files?.length;
+      if(d.box.isConnected)(prepared?confirm:kind==='folder'?folder:file).focus();
+    }
   }
   async function apply(){
     if(busy || !files?.length || !valid())return;
@@ -1818,13 +1946,26 @@ function showNoteImport(){
       });
       if(!batch || !valid())return;
       $('graph').focus({preventScroll:true});
-      notify(tr('Импортировано заметок · {count}','Notes imported · {count}',{count:batch.notes.length}),undoButton());
+      const {id,name}=batch.root;
+      const result=element('span','note-import-result');
+      const location=button('',()=>{
+        if(!valid() || !areaById(id) || editor || openingNote || spaceOperation)return;
+        $('toast').hidden=true;
+        navigate('area',id);
+        $('list-stage').querySelector('.area-locate')?.focus({preventScroll:true});
+      },'plain');
+      location.title=tr('Открыть папку «{name}»','Open folder “{name}”',{name});
+      location.setAttribute('aria-label',location.title);
+      location.append(iconEl('folder'),element('span','',name),iconEl('chevron'));
+      result.append(element('span','',tr('Добавлено заметок · {count}','Notes added · {count}',{count:batch.notes.length})),location);
+      notify(result,undoButton());
     }catch(error){
       if(batch)reportWriteError(error);else summary.textContent=noteImportError(error);
     }finally{setBusy(false)}
   }
 }
-function navigate(target,area=null){
+function navigate(target,area=null,{keepTaskList=false}={}){
+  if(page!==target && !keepTaskList)openTasks.reset();
   clearMapSearch();
   dismissQuickNoteCapture();
   ink?.flushText();
@@ -1836,7 +1977,8 @@ function navigate(target,area=null){
   $('shell').classList.remove('mobile-open');updateSidebarToggle();
 }
 function editFromMap(id,searchTarget=null){
-  return edit(id,null,searchTarget,{origin:'map'});
+  const record=mapSearch && byId(id);
+  return edit(id,null,searchTarget ?? (record?mapSearch.watch.target(record):null),{origin:'map'});
 }
 function editFromSidebar(id){
   return edit(id,null,null,{origin:'sidebar'});
@@ -1855,7 +1997,16 @@ function edit(id,returnToResults=null,searchTarget=null,navigation={}){
   // A route can start flying back to its first view as it closes.
   if(origin && visit?.camera)graph.restoreCamera(visit.camera);
   cancelTransfers();closeMenu();
-  openingNote=openRecord(record,returnToResults,searchTarget,visit,fromMap).finally(()=>{openingNote=null});
+  const scope=library.active;
+  const loading=setTimeout(()=>{
+    if(scope===library.active && !lockScreen && !closingApp)
+      noteActivity.setMessage(tr('Открываем заметку…','Opening note…'));
+  },250);
+  openingNote=openRecord(record,returnToResults,searchTarget,visit,fromMap).finally(()=>{
+    clearTimeout(loading);
+    noteActivity.setMessage('');
+    openingNote=null;
+  });
   return openingNote;
 }
 async function openRecord(record,returnToResults,searchTarget,visit,fromMap){
@@ -1919,8 +2070,8 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap){
     if(lockScreen){deadline.destroy();return}
   }
   syncIdle();
-  chooseTool('select');selected=id;graph.select(id);record.opens=(record.opens||0)+1;dirty({notes:[record]});
-  const backLabels={map:tr('К карте','Back to map'),list:tr('К списку','Back to list'),pinned:tr('К закреплённым','Back to pinned'),area:tr('К области','Back to area')};
+  chooseTool('select');selected=id;graph.select(id);record.opens=(record.opens||0)+1;dirty({notes:[record]},false);
+  const backLabels={map:tr('К карте','Back to map'),list:tr('К списку','Back to list'),pinned:tr('К закреплённым','Back to pinned'),area:tr('К области','Back to area'),tasks:tr('К задачам','Back to tasks')};
   const saveStatus=createEditorSaveStatus();
   const source=fromMap && visit.space===library.active && showingMap() && !lockScreen?graph.noteViewportRect(id):null;
   const agentControls=agentEditorButton(record,session);
@@ -1937,17 +2088,21 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap){
       if(record.areaId!==previousArea)mapAreas();
       if(Object.hasOwn(patch,'title'))renderNoteTabs();
     },beforeClose:session.beforeClose,
-    manageProtection:native?()=>{
+    manageProtection:native?purpose=>{
       if(notePrivacyChange)return notePrivacyChange;
       // A concurrent merge may introduce new route stops. Finish applying
       // them before sealing the note and clearing its private passage references.
       notePrivacyChange=(async()=>{
         if(editorMerge)await editorMerge;
         if(noteSession!==session || lockScreen || closingApp)return false;
-        return session.manageProtection();
+        return session.manageProtection(purpose);
       })().finally(()=>{notePrivacyChange=null});
       return notePrivacyChange;
     }:null,isProtected:()=>session.protected,
+    openPrivacyMenu:(anchor,removePassword)=>menu(anchor,[
+      {icon:'lock',name:tr('Заблокировать заметку','Lock note now'),run:()=>editor?.close('lock-note')},
+      {icon:'key',name:tr('Снять пароль заметки…','Remove note password…'),run:removePassword}
+    ]),
     onClose:reason=>{
       deadline?.destroy();
       cancelNoteTransition();
@@ -1964,8 +2119,8 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap){
         returnToNoteMap(graph,id,visit,library.active);
       const treeNote=visit?.origin==='sidebar' && visit.space===library.active && visit.noteId;
       if(reason!=='tab' && document.activeElement===document.body && !(treeNote && sidebarTree?.focusNote(treeNote))){
-        const row=listNoteRow(id);
-        (showingMap()?$('graph'):row||$('new-note')).focus({preventScroll:true});
+        if(page==='tasks')openTasks.focusReturn();
+        else (showingMap()?$('graph'):listNoteRow(id)||$('new-note')).focus({preventScroll:true});
       }
       flush().catch(reportWriteError);
       queueSync(100);
@@ -1974,13 +2129,14 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap){
   });
   editor.agentControls=agentControls;
   editor.saveStatus=saveStatus;
-  if(storageState==='failed')saveStatus.failed();
+  status();
   editor.returnToResults=returnToResults;
   editor.visit=visit;
   const tabs=tabsForSpace();if(!tabs.includes(id))tabs.push(id);renderNoteTabs();
   syncMapVisibility();
   $('shell').inert=true;
-  if(searchTarget)editor.revealSearchMatch(searchTarget);
+  if(searchTarget?.kind==='linkedTask')editor.element.querySelector('.ve-agent-state')?.focus();
+  else if(searchTarget)editor.revealSearchMatch(searchTarget);
   if(source && !lockScreen)playNoteTransition('open',source,editor.element);
 }
 function canQuickCapture(id){
@@ -2005,13 +2161,16 @@ function captureOnMap(id,focusTarget=$('graph'),startDictation=false){
       if(!entry)return false;
       Object.assign(record,quickNotePatch(record.title,[entry,...record.body]),{modified:Date.now()});
       dirty({notes:[record]});render();
+      notify(tr('Запись добавлена','Entry added'));
       flush().catch(reportWriteError);
       return true;
     }});
 }
 function addNote(pos=graph.worldCenter(),type='text',seat=null){
   if(!ready || !library.active || editor || openingNote || spaceOperation || lockScreen)return;
-  const space=workspace(),n=createNote(pos.x,pos.y,null,type);
+  const checklist=type==='checklist';
+  const space=workspace(),n=createNote(pos.x,pos.y,null,checklist?'text':type);
+  if(checklist)n.body=[{type:'paragraph',listStyle:'task',runs:[]}];
   space.notes.push(n);
   const placement=(seat || page==='area')?placeAreaNotes(space,[n.id],seat?.areaId??currentArea,seat?.slot??null):null;
   if(placement && !placement.ok){
@@ -2023,12 +2182,17 @@ function addNote(pos=graph.worldCenter(),type='text',seat=null){
   if(type==='quick' && showingMap()){
     routes?.reset();chooseTool('select');captureOnMap(n.id);
   }
-  else edit(n.id);
+  else edit(n.id,null,checklist?{kind:'body',ranges:[{index:0,start:0,end:0}]}:null);
 }
 function noteTypeItems(pos,seat=null){
   return [
     {icon:'newTextNote', name:tr('Текстовая заметка','Text note'),run:()=>addNote(pos,'text',seat)},
     {icon:'newCanvas',name:tr('Заметка-холст','Canvas note'),run:()=>addNote(pos,'canvas',seat)},
+    ...otherNoteTypes(pos,seat)
+  ];
+}
+function otherNoteTypes(pos,seat=null){
+  return [
     {icon:'newData',name:tr('Заметка с данными','Data note'),run:()=>addNote(pos,'data',seat)},
     {icon:'newQuick',name:tr('Быстрая заметка','Quick note'),run:()=>addNote(pos,'quick',seat)}
   ];
@@ -2098,7 +2262,7 @@ function appearance(n){
   }});
 }
 function undoButton(){
-  return lastMapAction(workspace()) ? {label:tr('Отменить','Undo'),run:undoWorkspaceChange} : null;
+  return lastMapAction(workspace()) ? {label:tr('Отменить','Undo'),shortcut:'Ctrl+Z',run:undoWorkspaceChange} : null;
 }
 function canChangeMapGroup(){
   return ready && library.active && showingMap() && tool==='select' && !spaceOperation && !reviewing && !editor && !openingNote && !lockScreen && !closingApp && !routes?.isEditing();
@@ -2346,7 +2510,6 @@ function context(id,x,y,gridId=null,openNote=edit){
     menu({x,y},[...(gridArea?[...(sizeAction?[sizeAction]:[]),metricAction(gridArea,'area',{x,y}),
       {icon:'trash',name:areaDeleteLabel(gridArea),run:()=>deleteFolder(gridArea)},null]:[]),...noteTypeItems(pos,slot===null?null:{areaId:gridId,slot}),null,{icon:'folder',name:tr('Создать область здесь…','Create area here…'),run:()=>areaDialog(null,{point:pos})},
       {icon:'slots',name:tr('Создать сетку здесь…','Create grid here…'),run:()=>areaDialog(null,{point:pos,startAsGrid:true})},
-      {icon:'track',name:tr('Создать дорожку этапов…','Create stage track…'),run:()=>areaDialog(null,{point:pos,startAsTrack:true})},
       null,{icon:'fit',name:tr('Уместить карту','Fit map'),run:()=>graph.fit()},...extensionMenuItems({x,y},null,pos)]);return;
   }
   const group=showingMap()?graph.selectedIds:listSelection;
@@ -2357,7 +2520,17 @@ function context(id,x,y,gridId=null,openNote=edit){
       {icon:'trash',name:tr('Удалить выбранные заметки','Delete selected notes'),run:()=>removeNotes(ids)}]);return;
   }
   if(!grouping.length){selected=id;graph.select(id);renderSelection()}
-  menu({x,y},[...grouping,{icon:isProtectedNote(n)?'lock':'edit',name:tr('Открыть заметку','Open note'),run:()=>openNote(id)},
+  const protectedNote=isProtectedNote(n), needsPassword=concealsTitle(n);
+  const openLabel=needsPassword?tr('Разблокировать заметку…','Unlock note…'):tr('Открыть заметку','Open note');
+  const protectionAction=!protectedNote?{icon:'key',name:tr('Задать пароль заметки…','Set note password…'),run:async()=>{
+    await openNote(id);
+    if(byId(id)===n && noteSession?.note.id===id && !noteSession.protected)editor?.element.querySelector('.ve-note-privacy')?.click();
+  }}:!needsPassword?{icon:'lock',name:tr('Заблокировать заметку','Lock note now'),run:async()=>{
+    try {await forgetNoteAccess([id]);render();syncIdle()}catch(error){reportWriteError(error)}
+  }}:null;
+  menu({x,y},[...grouping,{icon:protectedNote?'lock':'edit',name:openLabel,run:()=>openNote(id)},
+    ...(inSlot(n) && areaById(n.areaId)?.grid?.stages?[{icon:'track',name:tr('Изменить этап…','Change stage…'),run:()=>chooseNoteStage(n,{x,y})}]:[]),
+    ...(native && protectionAction?[protectionAction]:[]),
     ...(canQuickCapture(id)?[{icon:'plus',name:tr('Добавить запись','Add entry'),run:()=>captureOnMap(id)}]:[]),
     {icon:'appearance',name:tr('Внешний вид','Appearance'),run:()=>appearance(n)},
     ...(isProtectedNote(n)?[]:[metricAction(n,'note',{x,y})]),{icon:inSlot(n)?'slots':'pin',name:pinLabel(n),run:()=>pin(n)},
@@ -2374,6 +2547,27 @@ function renderSelection(){
 }
 function listNoteRow(id){
   return id==null?null:$('list-stage').querySelector('.note-row[data-note-id="'+CSS.escape(id)+'"]');
+}
+function chooseNoteStage(note,anchor){
+  const space=workspace(), area=areaById(note.areaId), grid=area?.grid;
+  const stages=grid?.stages;
+  if(!stages || !inSlot(note))return;
+  const current=note.slot%grid.cols,occupied=new Array(grid.cols).fill(0);
+  for(const item of space.notes){
+    if(item.areaId===area.id && inSlot(item))occupied[item.slot%grid.cols]++;
+  }
+  menu(anchor,stages.map((name,col)=>{
+    const full=col!==current && occupied[col]>=grid.rows;
+    return {name:full?tr('{name} · нет мест','{name} · full',{name}):name,
+      icon:'track',checked:col===current,disabled:full,run:()=>{
+        const live=byId(note.id);
+        if(col===current || space!==workspace() || live?.areaId!==area.id ||
+          areaById(area.id)?.grid?.stages!==stages || live.slot%grid.cols!==current)return;
+        if(placeNotes([note.id],area.id,false,col) && !showingMap()){
+          (listNoteRow(note.id)?.parentElement.querySelector('.note-stage-choice') || listNoteRow(note.id))?.focus();
+        }
+      }};
+  }),{scrollChoices:true});
 }
 function selectListNote(id,range,checkbox,control=checkbox){
   // WebKit leaves focus on the page after pointer selection. Keep subsequent
@@ -2437,11 +2631,19 @@ function renderList(areas){
   const grid=page==='area'&&areaById(currentArea)?.grid;
   const items=notes.filter(n=>page==='pinned'?isPinned(n):page==='area'?n.areaId===currentArea:true)
     .sort((a,b)=>grid?(grid.stages?(a.slot%grid.cols)-(b.slot%grid.cols):0)||a.slot-b.slot:(b.modified||0)-(a.modified||0));
-  if(grid){
-    const info=element('div','area-grid-info');
-    info.append(iconEl('slots'),element('span','',grid.cols+' × '+grid.rows+' · '+tr('Занято ','Occupied ')+items.length+' / '+grid.cols*grid.rows),
-      button(tr('Показать на карте','Show on map'),()=>showArea(currentArea)));
-    list.prepend(info);
+  if(page==='area'){
+    const locate=button(tr('Показать на карте','Show on map'),()=>showArea(currentArea));
+    locate.classList.add('area-locate');
+    locate.prepend(iconEl('map'));
+    const path=list.querySelector('.area-breadcrumbs');
+    if(path && !grid)path.append(locate);
+    else {
+      const info=element('div','area-grid-info');
+      if(grid?.stages)info.append(iconEl('track'),element('span','',tr('Этапов: {stages} · Заметок: {notes}','Stages: {stages} · Notes: {notes}',{stages:grid.cols,notes:items.length})));
+      else if(grid)info.append(iconEl('slots'),element('span','',grid.cols+' × '+grid.rows+' · '+tr('Занято ','Occupied ')+items.length+' / '+grid.cols*grid.rows));
+      else info.append(iconEl('folder'),element('strong','area-list-name',areaDisplayName(areaById(currentArea))));
+      info.append(locate);list.prepend(info);
+    }
   }
   if(listSelection.size){
     const visible=new Set(items.map(item=>item.id));
@@ -2472,12 +2674,13 @@ function renderList(areas){
       quick?tr('Быстрая заметка','Quick note'):tr('Текстовая заметка','Text note');
     symbol.append(iconEl(locked?'lock':canvas?'board':data?'newData':quick?'newQuick':inSlot(n)?'slots':n.pinned?'pin':'list'));
     const content=data?n.dataText:n.plain;
-    const snippet=locked?tr('Открыть по паролю','Open with password'):
+    const snippet=locked?(concealsTitle(n)?tr('Нужен пароль заметки','Note password required'):tr('Разблокирована','Unlocked')):
       typeof content==='string' && content?content:canvas?tr('Холст','Canvas'):tr('Пустая заметка','Empty note');
     const preview=snippet.length>320?snippet.slice(0,320).replace(/[\uD800-\uDBFF]$/u,'')+'…':snippet;
     summary.append(noteTitleElement('strong',n),element('small','',preview));row.append(symbol,summary);
     const area=areaIndex.get(n.areaId);
-    if(area){
+    const trackStage=grid?.stages?.[n.slot%grid.cols];
+    if(area && !trackStage){
       const coords=area.grid&&Number.isInteger(n.slot)?(Math.floor(n.slot/area.grid.cols)+1)+', '+(n.slot%area.grid.cols+1):'';
       const stage=area.grid?.stages?.[n.slot%area.grid.cols];
       const label=areaDisplayName(area)+(stage?' · '+stage:coords?' · '+coords:'');
@@ -2485,12 +2688,23 @@ function renderList(areas){
       pill.title=label+(coords?' ('+tr('Строка, столбец','Row, column')+' · '+coords+')':'');
       pill.append(areaMarker(area),element('span','area-pill-label',label));row.append(pill);
     }
-    row.append(iconEl('chevron'));row.onclick=e=>{
+    if(!trackStage)row.append(iconEl('chevron'));
+    row.onclick=e=>{
       if(e.shiftKey||e.ctrlKey||e.metaKey||listSelection.size)selectListNote(n.id,e.shiftKey,check,row);
       else edit(n.id);
     };
     row.oncontextmenu=e=>{e.preventDefault();context(n.id,e.clientX,e.clientY)};
-    entry.append(check,row);batch.append(entry);
+    entry.append(check,row);
+    if(trackStage){
+      const choice=element('button','note-stage-choice');
+      choice.type='button';choice.setAttribute('aria-haspopup','menu');choice.setAttribute('aria-expanded','false');
+      choice.setAttribute('aria-label',tr('Этап заметки «{note}»: {stage}','Stage of “{note}”: {stage}',{note:noteTitle(n),stage:trackStage}));
+      choice.title=choice.getAttribute('aria-label');
+      choice.append(element('small','',tr('Этап','Stage')),element('span','',trackStage),iconEl('chevronDown'));
+      choice.onclick=()=>chooseNoteStage(n,choice);
+      entry.append(choice);
+    }
+    batch.append(entry);
   }
   list.append(fragment);
   renderListSelection();
@@ -2617,14 +2831,15 @@ function render(){
   editor?.refreshAgentTasks?.(workspace().notes);
   syncMapVisibility();
   const map=showingMap(),area=areaById(currentArea);
-  const views={map:tr('Карта заметок','Note map'),list:tr('Все заметки','All notes'),pinned:tr('Закреплённые','Pinned notes')};
+  const views={map:tr('Карта заметок','Note map'),list:tr('Все заметки','All notes'),pinned:tr('Закреплённые','Pinned notes'),tasks:tr('Открытые задачи','Open tasks')};
   const title=views[page]||(area?areaDisplayName(area):tr('Область','Area'));
   $('crumb-page').textContent=page==='map'?tr('Карта','Map'):title;
   const hasSpace=!!library.active;
   $('space-name').textContent=$('crumb-space').textContent=hasSpace?spaceTitle(library.active,folderSession?.link??workspace()):tr('Выберите пространство','Choose a space');
   $('shell').classList.toggle('no-space',!hasSpace);
   $('space-welcome').hidden=hasSpace;
-  $('welcome-folder').hidden=!native;
+  $('welcome-folder').hidden=!native?.PickFolder;
+  $('welcome-server').hidden=!native?.ConnectSpaceServer;
   if(!hasSpace){
     const existing=Object.keys(library.spaces).length>0;
     $('welcome-create').replaceChildren(iconEl(existing?'layers':'plus'),document.createTextNode(existing?
@@ -2650,7 +2865,16 @@ function render(){
   updateEmptyMap();$('try-demo').hidden=library.active==='demo'||!!library.demoHidden;
   $('view').hidden=!map&&page!=='area';
   $('view').replaceChildren(iconEl(map?'sliders':'folder'),document.createTextNode(map?tr('Вид','View'):tr('Область','Area')));
-  if(!map)renderList(areas);else $('list-selection').hidden=true;
+  document.querySelector('.surface-actions').hidden=page==='tasks';
+  if(page==='tasks'){
+    $('list-selection').hidden=true;
+    if(!hasSpace || lockScreen)$('list-stage').replaceChildren();
+    else if(!editor)openTasks.render(notes,library.active);
+  }else if(!map)renderList(areas);
+  else{
+    $('list-selection').hidden=true;
+    if($('list-stage').firstElementChild?.classList.contains('workspace-tasks'))$('list-stage').replaceChildren();
+  }
   renderSelection();
 }
 let openingSearch=false,searchLifetime=null,activeSearch=null;
@@ -2662,36 +2886,52 @@ function renderSearchHeader(){
   let label=state?.query || '';
   if(state && !label){
     const area=areaById(state.area);
-    label=area?areaDisplayName(area):state.area==='_none'?tr('Без области','No area'):
-      state.flags.pinned?tr('Закреплённые','Pinned'):tr('Результаты поиска','Search results');
+    label=[state.type && searchNoteTypeLabel(state.type),
+      area?areaDisplayName(area):state.area==='_none' && tr('Без области','No area'),
+      state.flags.pinned && tr('Закреплённые','Pinned')].filter(Boolean).join(' · ');
   }
   $('map-search-query').textContent=label;
-  const count=active?tr('Найдено · {count}','Found · {count}',{count:mapSearch.ids.size}):'';
+  const count=active?tr('Результаты · {count}','Results · {count}',{count:mapSearch.watch.matches.size}):'';
   if($('map-search-count').textContent!==count)$('map-search-count').textContent=count;
+  if(active)$('search').setAttribute('aria-label',[tr('К результатам поиска','Back to search results'),label,count].filter(Boolean).join(' · '));
+  else $('search').removeAttribute('aria-label');
 }
-function refreshMapSearch(){
+function refreshMapSearch(force=false){
   // Drop stale IDs before repainting if another device removes or seals a note.
   let changed=false;
-  for(const id of mapSearch.ids){
-    const node=graph.nodes.get(id);
-    if(!node || node.protectedNote){mapSearch.ids.delete(id);changed=true}
+  const {matches}=mapSearch.watch;
+  for(const id of matches.keys()){
+    const record=byId(id);
+    if(!record || isProtectedNote(record)){matches.delete(id);changed=true}
   }
-  if(changed)graph.setSearchMatches(mapSearch.ids);
+  if(changed || force)graph.setSearchMatches(matches.keys());
   renderSearchHeader();
 }
 function clearMapSearch(returnToOrigin=false){
   if(!mapSearch)return;
-  const {origin}=mapSearch;mapSearch=null;
+  const {origin,watch}=mapSearch;mapSearch=null;watch.close();
   graph.setSearchMatches(null);renderSearchHeader();
   graph.restoreCamera(origin.camera);
   if(returnToOrigin){
-    if(origin.page!=='map' && (origin.page!=='area' || areaById(origin.area)))navigate(origin.page,origin.area);
+    let focus;
+    if(origin.page!=='map' && (origin.page!=='area' || areaById(origin.area))){
+      navigate(origin.page,origin.area,{keepTaskList:true});
+      const list=$('list-stage');
+      list.scrollTop=origin.scroll;
+      focus=origin.taskKey?list.querySelector('[data-task-key="'+CSS.escape(origin.taskKey)+'"]'):listNoteRow(origin.rowId);
+    }
     if(origin.note && byId(origin.note))edit(origin.note,origin.back,null,{visit:origin.visit});
-    else (showingMap()?$('graph'):$('search')).focus({preventScroll:true});
+    else (focus || (showingMap()?$('graph'):$('search'))).focus({preventScroll:true});
   }
 }
 function refreshOpenSearch(delta){
-  if(lockScreen || closingApp || !activeSearch)return;
+  if(lockScreen || closingApp)return;
+  if(mapSearch){
+    if(!delta || Object.hasOwn(delta.set||{},'notes') || delta.unset?.includes('notes') ||
+      (mapSearch.state.area && (delta.lists?.areas || Object.hasOwn(delta.set||{},'areas') || delta.unset?.includes('areas'))))mapSearch.watch.update();
+    else if(delta.lists?.notes)mapSearch.watch.update([...(delta.lists.notes.remove||[]),...(delta.lists.notes.upsert||[]).map(note=>note.id)]);
+  }
+  if(!activeSearch)return;
   const space=workspace(),areas=visibleWorkspaceAreas(space);
   // A note arriving or leaving can change which folders appear in the scope picker.
   const changes=delta?.lists?.notes || delta?.set?.notes ? {...delta,set:{...delta.set,areas:true}} : delta;
@@ -2706,16 +2946,19 @@ async function search(initialState=mapSearch?.state ?? {},onDismiss){
   searchLifetime=lifetime;
   const origin=editor,originId=selected;
   const mapOrigin=mapSearch?.origin ?? {camera:routeCamera ?? graph.captureCamera(),page,area:currentArea,
+    scroll:$('list-stage').scrollTop,taskKey:document.activeElement?.dataset.taskKey,
+    rowId:document.activeElement?.closest?.('.note-row[data-note-id]')?.dataset.noteId,
     note:origin?originId:null,visit:origin?.visit,back:origin?.returnToResults};
   const returnToOrigin=origin?edit.bind(null,originId,origin.returnToResults,null,{visit:origin.visit}):onDismiss;
   closeMenu();
   try{
-    const {openSearch}=await import('./search.js');
+    const {openSearch,watchSearchMap}=await import('./search.js');
     if(reviewing)await folderPoll;
     if(editorMerge)await editorMerge.catch(()=>{});
     if(lockScreen||closingApp||spaceOperation||!ready||lifetime.signal.aborted)return;
     editor?.flush?.();
-    const dialog=openSearch({notes:workspace().notes,areas:visibleWorkspaceAreas(workspace()),initialState,signal:lifetime.signal,
+    const dialog=openSearch({notes:workspace().notes,areas:visibleWorkspaceAreas(workspace()),
+      spaceName:spaceTitle(library.active,folderSession?.link??workspace()),initialState,signal:lifetime.signal,
       onClose:()=>{
         if(searchLifetime===lifetime)activeSearch=null;
         if(reviewing)$('shell').inert=true;
@@ -2724,21 +2967,25 @@ async function search(initialState=mapSearch?.state ?? {},onDismiss){
         if(reviewing)await folderPoll;
         if(!lifetime.signal.aborted && !lockScreen && !closingApp)onDismiss?.();
       },
-      onShowOnMap:async(ids,state)=>{
+      onShowOnMap:async(hits,state)=>{
+        const searchRevision=revision;
         if(reviewing)await folderPoll;
         if(editorMerge)await editorMerge.catch(()=>{});
         const unavailable=()=>lifetime.signal.aborted || lockScreen || closingApp || spaceOperation;
         if(unavailable() || editor!==origin)return;
         if(origin && !await origin.prepareClose())return;
         if(unavailable() || editor)return;
-        const matches=new Set(ids.filter(id=>{const note=byId(id);return note && !isProtectedNote(note)}));
-        if(!showingMap())navigate('map');
+        if(!showingMap())navigate('map',null,{keepTaskList:true});
         routes?.reset();cancelNoteTransition();reading?.hide();
         // Cancel an old camera flight before framing the results.
         graph.restoreCamera(graph.captureCamera());graph.resize();
-        mapSearch={origin:mapOrigin,state,ids:matches};
-        graph.setSearchMatches(matches);graph.frameSearchMatches(matches);
-        renderSearchHeader();$('graph').focus({preventScroll:true});
+        mapSearch?.watch.close();
+        const watch=watchSearchMap({hits,state,workspace,getNote:byId,onChange:()=>refreshMapSearch(true),
+          onError:()=>{clearMapSearch();notify(tr('Не удалось обновить подсветку. Откройте поиск и уточните запрос.','Could not update highlights. Open search and refine the query.'))}});
+        mapSearch={origin:mapOrigin,state,watch};
+        refreshMapSearch(true);graph.frameSearchMatches(watch.matches.keys());
+        if(revision!==searchRevision)watch.update();
+        $('graph').focus({preventScroll:true});
       },
       onOpen:async(id,state,target)=>{
         const original=byId(id);
@@ -2840,11 +3087,7 @@ function launchExtensions(command=null,position=null){
     }});
 }
 function bindUI(){
-  $('sync-review').onclick=async()=>{
-    if(lockScreen || !folderSession || reviewing)return;
-    if(editor && !await editor.prepareClose())return;
-    folderSession.deferred=null;await pollFolder(true);
-  };
+  $('sync-review').onclick=reviewPendingChanges;
   window.addEventListener('focus',()=>queueSync(150));
   window.addEventListener('online',()=>{if(folderSession)folderSession.nextExchange=0;queueSync(20)});
   window.addEventListener('offline',()=>{if(folderSession?.connection?.address){folderSession.nextExchange=0;queueSync(20)}});
@@ -2859,15 +3102,23 @@ function bindUI(){
   narrowSidebar.addEventListener('change',updateSidebarToggle);updateSidebarToggle();
   $('language-select').onchange=e=>chooseLanguage(e.target.value);
   $('workspace-switch').onclick=e=>spaceMenu(e.currentTarget);
+  $('workspace-create').onclick=()=>newSpaceForm();
   $('welcome-create').onclick=e=>Object.keys(library.spaces).length?spaceMenu(e.currentTarget):newSpaceForm();
   $('welcome-folder').onclick=attachSpace;
+  $('welcome-server').onclick=serverSettings;
   document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>navigate(b.dataset.page));
   $('sidebar-toggle').onclick=toggleSidebar;
   $('new-area').onclick=()=>areaDialog();$('try-demo').onclick=()=>switchSpace('demo');
   $('new-note').onclick=$('first-note').onclick=()=>addNote();
   $('new-canvas').onclick=()=>addNote(graph.worldCenter(),'canvas');
-  $('new-data').onclick=()=>addNote(graph.worldCenter(),'data');
-  $('new-quick').onclick=()=>addNote(graph.worldCenter(),'quick');
+  $('map-add').onclick=e=>{
+    const items=otherNoteTypes(graph.worldCenter());
+    if(native?.ReadNoteImport && library.active)items.push(importMenuItem());
+    if(showingMap())items.push(null,
+      {icon:'folder',name:tr('Область…','Area…'),run:()=>areaDialog(null,{point:graph.worldCenter()})},
+      {icon:'slots',name:tr('Сетка…','Grid…'),run:()=>areaDialog(null,{startAsGrid:true})});
+    menu(e.currentTarget,items);
+  };
   $('import-notes-empty').hidden=!native?.ReadNoteImport;
   $('import-notes-empty').onclick=showNoteImport;
   $('routes').onclick=e=>{closeMenu();if(tool!=='select')chooseTool('select');routes.open(e.currentTarget)};
@@ -2942,7 +3193,7 @@ function bindUI(){
           if(tool!=='select')chooseTool('select');
           graph.changeSelection(new Set(graph.nodes.keys()),null,new Set((workspace().mapInk??[]).map(item=>item.id)));
         }
-      }else if(!showingMap() && $('list-stage').contains(e.target)){
+      }else if(!showingMap() && page!=='tasks' && $('list-stage').contains(e.target)){
         e.preventDefault();
         if(!e.repeat){
           for(const row of $('list-stage').querySelectorAll('[data-note-id]'))listSelection.add(row.dataset.noteId);
@@ -2975,7 +3226,7 @@ function bindUI(){
             notify(tr('Удалено рисунков · {count}','Drawings deleted · {count}',{count:change.removed.length}),undoButton());
           }
         }else if(graph.selectedIds.size){e.preventDefault();removeNotes([...graph.selectedIds])}
-      }else if(!showingMap() && ($('list-stage').contains(e.target) || $('list-selection').contains(e.target))){
+      }else if(!showingMap() && page!=='tasks' && ($('list-stage').contains(e.target) || $('list-selection').contains(e.target))){
         const row=e.target.closest('[data-note-id]');
         const ids=listSelection.size?[...listSelection]:row?[row.dataset.noteId]:[];
         if(ids.length){e.preventDefault();removeNotes(ids)}
@@ -3138,7 +3389,7 @@ async function init(){
     areaDialog(area,{anchor,stageIndex});
   };
   stageControls=mountStageControls({canvas:$('graph'),onEdit:editMapGrid,onInsert:insertMapStage});
-  mapQuickEntry=mountMapQuickEntry($('graph'),canQuickCapture,(id,button)=>captureOnMap(id,button,true),()=>graph.repaint());
+  mapQuickEntry=mountMapQuickEntry($('graph'),canQuickCapture,captureOnMap,()=>graph.repaint());
   graph=new Graph($('graph'),{onSelect:id=>{selected=id;renderSelection()},onAreaAction:pickForNotes,onOpen:editFromMap,onLink:linkClick,
     concealsTitle,
     getInkItems:()=>workspace().mapInk??[],inkItemAt:point=>ink?.itemAt(point),
@@ -3214,7 +3465,7 @@ async function init(){
         if(!manuallyMoved?.has(p.id))trackMapLayoutMotion(space,n,p);
         n.x=p.x;n.y=p.y;moved.push(n);
       }
-      if(moved.length)dirty({notes:moved});
+      if(moved.length)dirty({notes:moved},false); // Map motion does not change searchable fields.
     },onZoom:scale=>$('actual-size').textContent=Math.round(scale*100)+'%'});
   ink=mountMapInk({graph,getItems:()=>workspace().mapInk ?? [],onExit:()=>chooseTool('select'),
     onChange:(id,before,after)=>{

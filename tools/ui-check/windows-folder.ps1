@@ -17,6 +17,7 @@ public static class FolderDialogControls {
     [DllImport("user32.dll")] private static extern bool EnumThreadWindows(uint thread, Visit visit, IntPtr unused);
     [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, Visit visit, IntPtr unused);
     [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr hwnd);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int count);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr wParam, string text);
@@ -39,7 +40,15 @@ public static class FolderDialogControls {
                     IntPtr edit = IntPtr.Zero, ok = IntPtr.Zero;
                     EnumChildWindows(dialog, (child, ignored) => {
                         int id = GetDlgCtrlID(child);
-                        if (id == 1152 && WindowClass(child) == "Edit") edit = child;
+                        if (WindowClass(child) == "Edit" && IsWindowVisible(child)) {
+                            var parent = GetParent(child);
+                            // The modern Save As picker hosts its filename edit in a
+                            // DirectUI combo. The Explorer address and search boxes
+                            // have different parents; leave those fields alone.
+                            bool fileNameCombo = id == 1001 && WindowClass(parent) == "ComboBox"
+                                && WindowClass(GetParent(parent)) == "FloatNotifySink";
+                            if (id == 1152 || GetDlgCtrlID(parent) == 1148 || fileNameCombo) edit = child;
+                        }
                         if (id == 1 && WindowClass(child) == "Button") ok = child;
                         return true;
                     }, IntPtr.Zero);

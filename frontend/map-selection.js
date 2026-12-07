@@ -25,6 +25,17 @@ export function intersectsNote(rect, note) {
   });
 }
 
+export function marqueeLabel(drag, grid) {
+  if (grid) return grid.name
+    ? tr('Вся сетка «{name}»','Entire grid “{name}”',{name:grid.name})
+    : tr('Вся сетка','Entire grid');
+  if (drag.previewAreas?.size) return tr('Областей: {count}','Areas: {count}',{count:drag.previewAreas.size});
+  const counts = [];
+  if (drag.preview.size) counts.push(tr('Заметок: {count}','Notes: {count}',{count:drag.preview.size}));
+  if (drag.previewInkIds.size) counts.push(tr('Элементов рисунка: {count}','Drawing objects: {count}',{count:drag.previewInkIds.size}));
+  return counts.join(' · ') || tr('Ничего не выбрано','Nothing selected');
+}
+
 export function mapAreaButton(canvas, choose, changeGroup) {
   const bar = document.createElement('div');
   bar.className = 'map-area-action';
@@ -35,21 +46,23 @@ export function mapAreaButton(canvas, choose, changeGroup) {
   area.innerHTML = icon('folder');
   const text = document.createElement('span'), count = document.createElement('span');
   count.className = 'map-selection-count';
-  area.append(text,count);
+  count.setAttribute('role','status');
+  area.append(text);
   const groupLabel = document.createElement('span');
   group.innerHTML = boardIcon('group');
   group.append(groupLabel);
-  bar.append(group,area);
+  bar.append(count,group,area);
   canvas.after(bar);
   area.onclick = () => choose(area);
   group.onclick = () => changeGroup?.(group.dataset.action);
   return {
     button:bar,
-    place(bounds, size, width, height, groupAction) {
-      const hidden = !bounds || (!size && !groupAction);
+    place(bounds, size, width, height, groupAction, inkSize = 0) {
+      const canMoveToArea = size > 0 && !inkSize;
+      const hidden = !bounds || (!canMoveToArea && !groupAction);
       if (bar.hidden !== hidden) bar.hidden = hidden;
       if (hidden) return;
-      area.hidden = !size;
+      area.hidden = !canMoveToArea;
       group.hidden = !groupAction;
       if (groupAction) {
         const ungroup = groupAction === 'ungroup';
@@ -64,8 +77,12 @@ export function mapAreaButton(canvas, choose, changeGroup) {
       }
       const label = tr('В область…','Move to area…');
       if (text.textContent !== label) text.textContent = label;
-      count.hidden = size < 2;
-      if (count.textContent !== String(size)) count.textContent = String(size);
+      const total = size + inkSize;
+      count.hidden = total < 2;
+      if (!count.hidden) {
+        const description = tr('Выбрано: {count}','{count} selected',{count:total});
+        if (count.textContent !== description) count.textContent = description;
+      }
       const gap = 10, w = bar.offsetWidth, h = bar.offsetHeight;
       const x = Math.max(gap, Math.min((bounds.left+bounds.right-w)/2, width-w-gap));
       // Clear the map controls and the bubble titles underneath the selection.

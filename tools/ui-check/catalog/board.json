@@ -189,7 +189,7 @@
     {
       "id": "board.label",
       "label": "Edit a shape caption",
-      "entry": "Double-click the shape or select it and press Enter.",
+      "entry": "Double-click the shape, or select it and choose Caption or press Enter.",
       "source": "frontend/board.js"
     },
     {
@@ -488,6 +488,12 @@
     }
   ],
   "scenarios": [
+    {"id":"board.canvas-resize-center","actions":["board.pan","board.select","board.label"],"steps":["Select a shape near the center, zoom in, then pan slightly. Narrow the window and reopen the shape caption.","Widen the window and check the same region and zoom."],"expected":"Resizing preserves the world point at the center and the chosen zoom. The shape stays in view and editable without using Fit.","risk":"medium"},
+    {"id":"board.canvas-ink-ux","actions":["board.draw","board.move","board.stroke","board.undo"],"steps":["Make a freehand stroke on a blank canvas and leave the drawing tool. Drag the stroke to a new position, then change its color.","Undo the color change and the move separately. Reopen the canvas."],"expected":"The original stroke can be moved by its ink. Editing it preserves its geometry and undo restores its color and original position in both themes.","risk":"high"},
+    {"id":"board.canvas-add-ux","actions":["board.text-frame","board.draw","board.rect","board.select"],"steps":["Open an empty canvas and add text, a drawing and a table using the visible tools.","Switch out of drawing, choose a shape from the keyboard, and repeat in a narrow window."],"expected":"The three primary creation tools are identifiable by their captions, and the drawing choices remain reachable in either theme.","risk":"high"},
+    {"id":"board.canvas-text-ux","actions":["board.text-frame","board.select","board.move","board.undo"],"steps":["Create a text area and type. Move it, return to its text and continue editing.","Use the keyboard to resume editing and verify the selection and text in both themes."],"expected":"Moving the frame preserves its content. Clicking or using the edit command returns to the editor without creating an extra object.","risk":"high"},
+    {"id":"board.canvas-table-ux","actions":["board.select","board.move","board.undo","board.redo"],"steps":["Edit a formula, move the table, and return to the last working cell.","Use keyboard controls to resume the edit. Undo the move and reopen the note."],"expected":"Moving preserves the cells and current draft. Keyboard focus can return to the working cell in either theme.","risk":"high"},
+    {"id":"board.canvas-caption-ux","actions":["board.rect","board.label","board.move","board.lock","board.undo"],"steps":["Move a rectangle and use its visible caption action. Write a label, return to the canvas, then move and undo.","Lock the shape, then unlock and resume editing after reopening. Repeat in the other theme."],"expected":"The caption travels with its shape, undoing the move keeps its text, and a locked shape does not offer a caption edit.","risk":"medium"},
     {
       "id": "board.image-delete",
       "actions": [

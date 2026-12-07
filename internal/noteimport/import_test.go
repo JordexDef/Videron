@@ -113,7 +113,7 @@ func TestReadZipAcceptsExportFoldersAndData(t *testing.T) {
 		zipFixtureEntry{"Export/Database.csv", "x,y\n1,2\n", 0},
 		zipFixtureEntry{"Export/Notes/Picture.png", pngHeader, 0},
 		zipFixtureEntry{"Export/Shortcut.md", "/private/secret.md", fs.ModeSymlink | 0o777},
-		zipFixtureEntry{"Export/.obsidian/preferences.md", "hidden", 0},
+		zipFixtureEntry{"Export/.trash/removed.md", "hidden", 0},
 		zipFixtureEntry{"__MACOSX/Export/Notes/Idea.markdown", "duplicate", 0},
 	)
 	bundle, err := ReadFile(source)
@@ -129,10 +129,29 @@ func TestReadZipAcceptsExportFoldersAndData(t *testing.T) {
 	}
 }
 
+func TestZippedObsidianVaultKeepsVaultRelativePaths(t *testing.T) {
+	files := []zipFixtureEntry{
+		{name: "Backup/Research/.obsidian/app.json", data: "{}"},
+		{name: "Backup/Research/Journal/Today.md", data: "[[Projects/Index]]\n![[Assets/Diagram.png]]"},
+		{name: "Backup/Research/Projects/Index.md", data: "Linked"},
+		{name: "Backup/Research/Assets/Diagram.png", data: pngHeader},
+	}
+	got, err := ReadFile(writeZip(t, files...))
+	if err != nil || len(got.Files) != 2 || got.Files[0].Path != "Journal/Today.md" || got.Files[1].Path != "Projects/Index.md" ||
+		len(got.Images) != 1 || got.Images[0].Path != "Assets/Diagram.png" {
+		t.Fatalf("vault folder and ZIP must use the same paths: %#v, %v", got, err)
+	}
+	mixed, err := ReadFile(writeZip(t, append(files, zipFixtureEntry{name: "Other/Keep.md", data: "Outside vault"})...))
+	if err != nil || len(mixed.Files) != 3 || mixed.Files[0].Path != files[1].name {
+		t.Fatalf("mixed archive lost its top-level folders: %#v, %v", mixed, err)
+	}
+}
+
 func TestReadZipRejectsAmbiguousOrUnsafeEntries(t *testing.T) {
 	for _, names := range [][]string{
 		{"../note.md"}, {"/note.md"}, {"dir/../note.md"}, {"dir\\note.md"}, {"C:/note.md"},
 		{"dir//note.md"}, {"note.md:stream"}, {"dir/a.md", "dir/A.md"}, {"dir/a.md", "DIR/b.md"},
+		{"../\x8f\xab\xa0\xad.md"}, {"opaque\\\x8f\xab\xa0\xad.md"},
 		{"dir", "dir/a.md"}, {"other/a.md", "other"}, {"note.md", "note.md"},
 	} {
 		t.Run(strings.Join(names, ","), func(t *testing.T) {
@@ -144,6 +163,14 @@ func TestReadZipRejectsAmbiguousOrUnsafeEntries(t *testing.T) {
 				t.Fatalf("expected invalid export: %v", err)
 			}
 		})
+	}
+}
+
+func TestReadZipReportsLegacyEntryNameEncoding(t *testing.T) {
+	// CP866 for “План”, as written by Windows tar without hdrcharset=UTF-8.
+	source := writeZip(t, zipFixtureEntry{name: "Projects/\x8f\xab\xa0\xad.md", data: "fixture"})
+	if _, err := ReadFile(source); !errors.Is(err, ErrZipNameEncoding) {
+		t.Fatalf("expected a filename encoding error, got %v", err)
 	}
 }
 

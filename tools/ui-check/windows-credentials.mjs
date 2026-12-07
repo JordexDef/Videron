@@ -33,7 +33,7 @@ const cases = [{ result, action: check }];
 if (values['system-clipboard']) cases.push({
   result: {
     id: result.id, area: 'editor', engine: 'os-clipboard', status: 'fail',
-    note: 'Filtered to the second synthetic login. A separate process verified the exact login:password via the Windows clipboard API and restored the previous clipboard formats.'
+    note: 'Filtered to the second synthetic account. A separate process verified its login, masked password and login:password in the Windows clipboard, restoring the previous formats after each copy.'
   },
   action: copyThroughWindows
 });
@@ -105,10 +105,14 @@ async function check() {
   await btn(page, 'New note').click();
   await page.locator('.ve-title').fill(title);
   await page.locator('.ve-content .ve-text').first().fill(body);
-  const insert = () => btn(page, 'Insert logins and passwords').click();
+  async function insert() {
+    await btn(page, 'Insert').click();
+    await page.getByRole('menuitem',{name:'Logins and passwords',exact:true}).click();
+  }
   await insert();
   const enc = page.getByRole('dialog', { name: 'Encrypt note', exact: true });
   await enc.waitFor();
+  await enc.getByText('Set a password for this note to add your first account.', {exact:true}).waitFor();
   await btn(enc, 'Cancel').click();
   assert.equal(await page.locator('.ve-credentials').count(), 0);
   await insert();
@@ -118,13 +122,15 @@ async function check() {
   const block = page.locator('.ve-credentials'),
     entries = block.locator('.ve-credential-entry');
   const field = (key, i) => entries.nth(i).locator('input[data-credential-field="' + key + '"]');
+  await field('resource', 0).waitFor();
+  assert.ok(await field('resource', 0).evaluate(input=>document.activeElement===input));
   for (let i = 0; i < 2; i++) {
-    if (i) await btn(block, 'Add entry').click();
+    if (i) await btn(block, 'Add account').click();
     await field('resource', i).fill(resource[i]);
     await field('login', i).fill(login[i]);
     await field('password', i).fill(secret[i]);
   }
-  await btn(block, 'Add entry').click();
+  await btn(block, 'Add account').click();
   await field('resource', 2).fill('Discard this fixture');
   await field('login', 2).fill('discarded-login');
   const search = block.getByRole('searchbox');
@@ -214,15 +220,25 @@ async function copyThroughWindows() {
   await block.getByRole('searchbox').fill(login[1]);
   const row = block.locator('.ve-credential-entry:visible');
   assert.equal(await row.count(), 1);
-  const copy = btn(row, 'Copy login:password');
+  for (const [label, expected] of [
+    ['Copy login', login[1]],
+    ['Copy password', secret[1]],
+    ['Copy login:password', login[1] + ':' + secret[1]]
+  ]) {
+    await verifyClipboardAction(row, label, expected);
+    assert.equal(await row.locator('[data-credential-field="password"]').getAttribute('type'), 'password');
+  }
+}
+
+async function verifyClipboardAction(row, label, expected) {
   const guard = spawn(clipboardExe, [], {windowsHide:true, stdio:['pipe','pipe','ignore']});
   const closed = once(guard, 'close');
   const lines = createInterface({input:guard.stdout})[Symbol.asyncIterator]();
-  guard.stdin.end(login[1] + ':' + secret[1] + '\n');
+  guard.stdin.end(expected + '\n');
   try {
     await clipboardResponse(lines, 'READY');
+    const copy = btn(row, label);
     await copy.click();
-    await row.locator('.ve-credential-copy.is-copied').waitFor();
     await clipboardResponse(lines, 'VERIFIED');
   } finally {
     // The observer also restores after a failed UI assertion or cancellation.

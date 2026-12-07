@@ -5,7 +5,6 @@ import {createVoiceSegments, createVoiceDecoding} from './voice-segments.js';
 import {createVoiceStream} from './voice-stream.js';
 import {createVoiceRefinement, voiceAccessRevoked} from './voice-refinement.js';
 
-const microphone = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg>';
 const stop = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>';
 // Consecutive capture windows share one native recognizer. An immediately
 // reopened microphone waits for its predecessor's cancelled request to unwind.
@@ -46,15 +45,19 @@ export function voiceInsertion(input) {
 export function mountQuickNoteVoice({input, actions, signal, onStateChange, canStart}) {
   const native = voiceBackend();
   if (!native) return null;
-  const mic = showButton(tr('Начать диктовку', 'Start dictation'), microphone);
-  mic.classList.add('quick-capture-mic');
+  const dictate = tr('Диктовать', 'Dictate');
+  const mic = showButton(dictate, null, 'button quick-capture-mic');
+  const micLabel = document.createElement('span');
   const row = document.createElement('div');
   row.className = 'quick-capture-voice';
   const status = document.createElement('span');
   status.setAttribute('role', 'status');
   const preview = document.createElement('div');
   preview.className = 'quick-capture-voice-preview';
-  preview.setAttribute('aria-label', tr('Черновик распознавания', 'Live transcription preview'));
+  const previewLabel = document.createElement('span');
+  previewLabel.textContent = tr('Предпросмотр', 'Preview');
+  const previewText = document.createElement('span');
+  preview.append(previewLabel,previewText);
   preview.hidden = true;
   const meter = document.createElement('meter');
   meter.min = 0; meter.max = 1; meter.value = 0;
@@ -64,7 +67,7 @@ export function mountQuickNoteVoice({input, actions, signal, onStateChange, canS
   row.append(status, meter, download, cancel, preview);
   actions.append(mic);
 
-  let task = null, recorder, segments, decoding, stream, refinement, openingStream, decoderReady, preparing, offer, decoded, insert, lastError, phase = 'idle';
+  let task = null, recorder, segments, decoding, stream, refinement, openingStream, decoderReady, preparing, offer, decoded, insert, lastError, pendingFinal, phase = 'idle';
   const busy = () => !['idle', 'offer', 'error'].includes(phase);
 
   function show(next, message = '') {
@@ -77,20 +80,22 @@ export function mountQuickNoteVoice({input, actions, signal, onStateChange, canS
     download.hidden = next !== 'offer';
     cancel.hidden = next === 'idle' || next === 'error';
     const recording = next === 'recording';
-    const label = recording ? tr('Остановить и распознать', 'Stop and transcribe') : tr('Начать диктовку', 'Start dictation');
-    mic.innerHTML = recording ? stop : microphone;
+    const label = recording ? tr('Остановить', 'Stop dictation') : next === 'error' ? tr('Повторить диктовку', 'Retry dictation') : dictate;
+    mic.innerHTML = recording ? stop : icon('microphone');
+    micLabel.textContent = label;
+    mic.append(micLabel);
     mic.title = label;
     mic.setAttribute('aria-label', label);
     mic.setAttribute('aria-pressed', String(recording));
-    mic.disabled = busy() && !recording;
+    mic.disabled = next === 'offer' || (busy() && !recording);
     if (!recording && next !== 'transcribing') showPreview('');
     onStateChange?.();
   }
 
   function showPreview(text) {
-    preview.textContent = text;
+    previewText.textContent = text;
     preview.hidden = !text;
-    if (text) preview.scrollTop = preview.scrollHeight;
+    if (text) previewText.scrollTop = previewText.scrollHeight;
   }
 
   function releaseTask() {
@@ -104,7 +109,7 @@ export function mountQuickNoteVoice({input, actions, signal, onStateChange, canS
       cleanup.push(cancel,preparing,decoding?.settle(),refinement?.settle());
     }
     if (cleanup.length) retiringCapture = Promise.allSettled([retiringCapture,...cleanup]).then(() => {});
-    recorder = segments = decoding = stream = refinement = openingStream = decoderReady = preparing = offer = insert = null;
+    recorder = segments = decoding = stream = refinement = openingStream = decoderReady = preparing = offer = insert = pendingFinal = null;
   }
   function abort(restoreFocus = false) {
     releaseTask();
@@ -121,6 +126,12 @@ export function mountQuickNoteVoice({input, actions, signal, onStateChange, canS
     input.focus({preventScroll:true});
   }
 
+  function finish() {
+    // Stop, the recording limit and Save can all arrive before the last words.
+    // Share that finalization so a second gesture doesn't lose the pending text.
+    if (phase === 'transcribing') return pendingFinal;
+    return pendingFinal = stopRecording(task);
+  }
   async function stopRecording(operation) {
     if (phase !== 'recording' || !current(operation)) return false;
     show('transcribing', tr('Распознаём речь…', 'Transcribing speech…'));
@@ -207,7 +218,7 @@ export function mountQuickNoteVoice({input, actions, signal, onStateChange, canS
     decoded = false;
     insert = voiceInsertion(input);
     lastError = null;
-    const finish = () => void stopRecording(operation);
+    const endCapture = () => { if (current(operation)) void finish(); };
     let refined = false, through = 0;
     if (settings.model === 'accurate' && settings.language !== 'auto' && native.VoiceStreamStatus) {
       try {
@@ -225,7 +236,7 @@ export function mountQuickNoteVoice({input, actions, signal, onStateChange, canS
     show('starting', tr('Включаем микрофон…', 'Starting the microphone…'));
     const model = usesVoiceStream(settings) || refined ? openStream(operation,settings,refined) : null;
     const micReady = startVoiceRecording({deviceId:settings.deviceId, signal:operation.signal, onAudio,
-      onLevel:value => { meter.value = value; }, onLimit:finish, onEnd:finish,
+      onLevel:value => { meter.value = value; }, onLimit:endCapture, onEnd:endCapture,
     }).then(started => {
       if (!current(operation)) { started.discard(); return; }
       recorder = started;
@@ -296,12 +307,12 @@ export function mountQuickNoteVoice({input, actions, signal, onStateChange, canS
   }
 
   mic.addEventListener('click', () => {
-    if (phase === 'recording') void stopRecording(task);
+    if (phase === 'recording') void finish();
     else void start(false);
   }, {signal});
   download.addEventListener('click', () => void start(true), {signal});
   cancel.addEventListener('click', () => abort(true), {signal});
   signal.addEventListener('abort', () => abort(), {once:true});
   show('idle');
-  return {element:row, busy, recording:() => phase === 'recording', finish:() => stopRecording(task), cancel:abort, start:() => start(false)};
+  return {element:row, busy, canFinish:() => phase === 'recording' || phase === 'transcribing', finish, cancel:abort, start:() => start(false)};
 }

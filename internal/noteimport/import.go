@@ -17,16 +17,18 @@ import (
 )
 
 var (
-	ErrFormat = errors.New("VD_IMPORT_FORMAT")
-	ErrRead   = errors.New("VD_IMPORT_READ")
-	ErrLimit  = errors.New("VD_IMPORT_LIMIT")
-	ErrEmpty  = errors.New("VD_IMPORT_EMPTY")
+	ErrFormat          = errors.New("VD_IMPORT_FORMAT")
+	ErrZipNameEncoding = errors.New("VD_IMPORT_ZIP_NAME_ENCODING")
+	ErrRead            = errors.New("VD_IMPORT_READ")
+	ErrLimit           = errors.New("VD_IMPORT_LIMIT")
+	ErrEmpty           = errors.New("VD_IMPORT_EMPTY")
 )
 
 const (
 	maxArchiveBytes = 128 << 20
 	maxEntries      = 20000
 	maxDepth        = 32
+	maxPathBytes    = 4096
 	maxDocuments    = 5000
 	maxDocument     = 4 << 20
 	maxText         = 32 << 20
@@ -91,7 +93,7 @@ func hiddenPath(name string) bool {
 
 func portablePath(name string) bool {
 	return name != "." && utf8.ValidString(name) && fs.ValidPath(name) &&
-		!strings.ContainsAny(name, "\\:\x00") && len(name) <= 4096
+		!strings.ContainsAny(name, "\\:\x00") && len(name) <= maxPathBytes
 }
 
 func (all *entries) add(item entry) error {
@@ -305,6 +307,7 @@ func readArchive(file io.ReaderAt, size int64, name string) (Bundle, error) {
 	}
 	var all entries
 	seen := make(map[string]archivePath)
+	vaultRoots := make(map[string]bool)
 	for _, f := range archive.File {
 		info := f.FileInfo()
 		dir := info.IsDir()
@@ -313,9 +316,24 @@ func readArchive(file io.ReaderAt, size int64, name string) (Bundle, error) {
 			n = strings.TrimSuffix(n, "/")
 		}
 		if !portablePath(n) {
+			// A legacy code page can be ambiguous across machines. Classify the
+			// error only when the rest of the path passes our normal checks.
+			// Never use a repaired spelling to import or resolve links.
+			if len(n) <= maxPathBytes && !utf8.ValidString(n) && portablePath(strings.ToValidUTF8(n, "x")) {
+				return Bundle{}, ErrZipNameEncoding
+			}
 			return Bundle{}, ErrFormat
 		}
 		if hiddenPath(n) {
+			// A vault zipped with its enclosing directory still uses paths
+			// relative to the vault inside [[links]] and ![[image embeds]].
+			before, after, found := strings.Cut("/"+n+"/", "/.obsidian/")
+			if found && (after != "" || dir) {
+				parent := strings.TrimPrefix(before, "/")
+				if parent == "" || !hiddenPath(parent) {
+					vaultRoots[parent] = true
+				}
+			}
 			continue
 		}
 		if strings.Count(n, "/") >= maxDepth {
@@ -335,7 +353,37 @@ func readArchive(file io.ReaderAt, size int64, name string) (Bundle, error) {
 			return Bundle{}, err
 		}
 	}
-	return all.read(name)
+	bundle, err := all.read(name)
+	if err != nil {
+		return Bundle{}, err
+	}
+	if len(vaultRoots) == 1 {
+		for root := range vaultRoots {
+			if root != "" {
+				bundle.stripVaultWrapper(root + "/")
+			}
+		}
+	}
+	return bundle, nil
+}
+
+func (b *Bundle) stripVaultWrapper(prefix string) {
+	for _, file := range b.Files {
+		if !strings.HasPrefix(file.Path, prefix) {
+			return // A mixed export must keep its original hierarchy.
+		}
+	}
+	for _, image := range b.Images {
+		if !strings.HasPrefix(image.Path, prefix) {
+			return
+		}
+	}
+	for i := range b.Files {
+		b.Files[i].Path = strings.TrimPrefix(b.Files[i].Path, prefix)
+	}
+	for i := range b.Images {
+		b.Images[i].Path = strings.TrimPrefix(b.Images[i].Path, prefix)
+	}
 }
 
 type archivePath struct {

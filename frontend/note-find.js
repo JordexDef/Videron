@@ -68,7 +68,7 @@ function runWorker(data, done) {
   return ()=>{cancelled=true;stop()};
 }
 
-export function mountNoteFind(root,adapter) {
+export function mountNoteFind(root,adapter,{inlineAfter}={}) {
   const panel=el('section','note-find');
   panel.hidden=true;
   panel.setAttribute('role','search');
@@ -112,10 +112,13 @@ export function mountNoteFind(root,adapter) {
   const findBox=el('div','nf-field'), replaceBox=el('div','nf-field');
   findBox.append(search,cases,words,regex);replaceBox.append(replacement,preserve);
   row.append(findBox,count,prev,next,scope,closeButton);replaceRow.append(replaceBox,one,all);
-  panel.append(expand,row,replaceRow);root.append(panel);showReplace(false);
+  panel.append(expand,row,replaceRow);
+  if (inlineAfter) inlineAfter.after(panel);
+  else root.append(panel);
+  showReplace(false);
   const events=new AbortController();
   const toolbar=root.querySelector(':scope > .ve-under-head');
-  if (toolbar) {
+  if (toolbar && !inlineAfter) {
     const position=()=>{panel.style.insetBlockStart=toolbar.offsetTop+toolbar.offsetHeight+6+'px'};
     const resize=new ResizeObserver(position);
     resize.observe(toolbar);position();
@@ -307,8 +310,11 @@ export function mountNoteFind(root,adapter) {
     if (dialog && dialog!==root && root.contains(dialog)) return;
     const command=primaryCommand(e), macReplace=isMacPlatform() && e.metaKey && e.altKey && !e.ctrlKey && e.code==='KeyF';
     let action;
-    if (!e.shiftKey && ((command && (e.code==='KeyF' || e.code==='KeyH')) || macReplace))
-      action=()=>open(e.code==='KeyH' || macReplace);
+    if (!e.shiftKey && ((command && (e.code==='KeyF' || e.code==='KeyH')) || macReplace)) {
+      const replace=e.code==='KeyH' || macReplace;
+      const accountSearch=!replace && e.target.closest?.('.ve-credential-searchable')?.querySelector('input[type="search"]');
+      action=accountSearch ? ()=>{close(false);accountSearch.focus();accountSearch.select()} : ()=>open(replace);
+    }
     else if (!panel.hidden) {
       if (e.key==='Escape') action=()=>close();
       else if (e.key==='F3' && !e.altKey && !e.ctrlKey && !e.metaKey) action=()=>move(e.shiftKey?-1:1);

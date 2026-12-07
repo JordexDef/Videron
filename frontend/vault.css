@@ -36,6 +36,16 @@
 .vault-settings-section h3 { margin: 0; font-size: 14px; font-weight: 560; }
 .vault-hint { margin: 8px 0 18px; font-size: 13px; line-height: 1.55; color: var(--muted); }
 .vault-form { margin: 0; }
+.vault-dialog {overscroll-behavior:contain}
+.dialog .field.vault-password-field {display:grid;min-width:0;gap:4px;color:var(--fg-soft);font-size:12px}
+.vault-password-control {position:relative;min-width:0}
+.vault-password-control input[data-vault-secret] {padding-inline-end:39px}
+.vault-password-control input::-ms-reveal {display:none}
+.vault-password-control .vault-show-password {position:absolute;inset-inline-end:3px;top:50%;transform:translateY(-50%);width:30px;height:30px}
+.vault-show-password[aria-pressed="false"] .vault-eye-slash {display:none}
+.vault-show-password[aria-pressed="true"] {color:var(--text)}
+.vault-password-control .ico {width:16px;height:16px}
+.vault-password-control .vault-show-password:focus-visible {outline-offset:-2px}
 .vault-field { display: grid; gap: 6px; margin: 12px 0 0; color: var(--fg-soft,#c5c5c5); font-size: 12px; }
 .vault-field input, .vault-field select {
   width: 100%;

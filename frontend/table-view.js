@@ -19,7 +19,7 @@ import {
 const clipType = 'application/x-videron-cells+json';
 const icons = {
   more: '<circle cx="4" cy="8" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="12" cy="8" r="1"/>',
-  grip: '<path d="M4 5h8M4 8h8M4 11h8"/>',
+  grip: '<path d="M5.5 3.5h.01m4.99 0h.01M5.5 8h.01m4.99 0h.01M5.5 12.5h.01m4.99 0h.01" stroke-linecap="round"/>',
   chart: '<path d="M2 2v11h12M5 10V7m3 3V4m3 6V6"/>'
 };
 
@@ -221,6 +221,7 @@ export function makeTableUI({
   onRemoveTable,
   onFile,
   onSelect,
+  onSelectObject,
   onChart,
   onUndo,
   onReferenceError
@@ -501,6 +502,7 @@ export function makeTableUI({
   function selectRange(v, first, last = first, focus = true, axes) {
     const before = active && views.get(active.id);
     active = { id: v.id, first, last, ...axes };
+    v.lastAddress = first;
     if (before && before !== v) {
       before.controls.closeMenu();
       refreshSelection(before);
@@ -557,6 +559,13 @@ export function makeTableUI({
     const bounded = boundedCell(v.item, row, col);
     reveal(v, bounded);
     selectRange(v, bounded);
+  }
+
+  function editLastCell(id) {
+    const v = views.get(id);
+    if (!v || !isInteractive(v)) return;
+    const {row, col} = parseAddress(v.lastAddress || 'A1');
+    startEdit(v, boundedCell(v.item, row, col));
   }
 
   function revealSearchCell(id, sourceAddress, passive = false) {
@@ -967,6 +976,13 @@ export function makeTableUI({
       return;
     }
     if (active?.id !== v.id) {
+      if (e.target === v.root && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey &&
+          (e.key === 'Enter' || e.key === 'F2')) {
+        e.preventDefault();
+        e.stopPropagation();
+        editLastCell(v.id);
+        return;
+      }
       // Ctrl-click can leave the focused table with no cells selected.
       if (e.target === v.root && ['Delete', 'Backspace'].includes(e.key)) {
         e.stopPropagation();
@@ -1098,10 +1114,15 @@ export function makeTableUI({
     root.tabIndex = 0;
     root.dataset.tableId = item.id;
     root.setAttribute('role', 'group');
-    const grip = node('div', 'vt-grip'),
-      name = node('span', 'vt-name', item.name);
-    grip.title = tr('Переместить таблицу', 'Move table');
-    grip.innerHTML = '<svg aria-hidden="true" viewBox="0 0 16 16">' + icons.grip + '</svg>';
+    const grip = onSelectObject
+      ? button('vt-grip', tr('Переместить таблицу', 'Move table'), 'grip')
+      : node('div', 'vt-grip');
+    // Pointer gestures belong to the canvas. A keyboard click selects the
+    // object in the same way, ready for arrow-key movement or Enter to edit.
+    if (onSelectObject) grip.onclick = event => {
+      if (event.detail === 0 && isInteractive(v)) onSelectObject(v.id);
+    };
+    const name = node('span', 'vt-name', item.name);
     grip.append(name);
     const actions = button('vt-more', tr('Действия с таблицей', 'Table actions'), 'more');
     head.append(grip, actions);
@@ -1138,6 +1159,7 @@ export function makeTableUI({
       id: item.id,
       uid: 'vt-' + crypto.randomUUID(),
       head,
+      grip,
       name,
       actions,
       scroller,
@@ -1268,6 +1290,7 @@ export function makeTableUI({
     v.controls.update();
     v.root.classList.toggle('vt-no-name', item.showName === false);
     v.actions.disabled = !!item.locked;
+    if (onSelectObject) v.grip.disabled = !!item.locked;
     if (active?.id === v.id) {
       const clamp = (addr) => {
         const { row, col } = parseAddress(addr);
@@ -1343,6 +1366,7 @@ export function makeTableUI({
     makeView,
     updateView,
     focusCell,
+    editLastCell,
     findSelection() {
       const view = active && views.get(active.id);
       if (!view?.root.contains(document.activeElement)) return null;

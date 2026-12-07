@@ -60,3 +60,28 @@
   overflow-wrap:anywhere;
 }
 .agent-client-result:empty {display:none}
+
+.ve-agent-plan summary {cursor:pointer}
+.ve-agent-count,.ve-agent-percent {white-space:nowrap;font-variant-numeric:tabular-nums}
+.ve-agent-count {margin-inline-start:.85em;font-size:12px;font-weight:400;color:var(--ve-muted)}
+.ve-agent-effort {display:inline-flex;align-items:center;vertical-align:middle;white-space:nowrap;margin-inline-start:.85em;gap:6px}
+.ve-agent-effort .ve-agent-progress {margin:0}
+.ve-agent-task {align-items:center;min-height:28px}
+.ve-agent-link {min-width:0;text-decoration:underline;text-decoration-color:var(--ve-line);text-underline-offset:3px}
+.ve-agent-link:focus-visible,.ve-agent-link:hover {text-decoration-color:currentColor}
+.ve-agent-task .ve-agent-status {flex:none;white-space:nowrap}
+.ve-agent-task[data-status="blocked"] .ve-agent-status {color:var(--fg-warning,var(--ve-text))}
+.ve-agent-extra,.ve-agent-closed {margin:.45em 0 0 1em;color:var(--ve-muted);font-size:12px}
+.ve-agent-extra > summary,.ve-agent-closed > summary,.ve-agent-result > summary {width:fit-content;padding:3px 0;cursor:pointer}
+.ve-agent-extra .ve-agent-rows,.ve-agent-closed .ve-agent-rows {margin-inline-start:0}
+.ve-agent-extra .ve-agent-rows {font-size:13px;color:var(--ve-text)}
+.ve-agent-result > summary {font-weight:550}
+.ve-agent-restore {display:inline-grid;place-items:center;flex:none;width:18px;height:24px;padding:0}
+.ve-agent-restore .ico {width:14px;height:14px}
+.ve-agent-active:empty {display:none}
+.ve-agent-state-field {display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;margin-inline-start:auto;color:var(--ve-muted);font-size:12px}
+.ve-agent-state {max-width:100%;padding:4px 6px;border:1px solid var(--ve-line);border-radius:5px;background:var(--ve-panel);color:var(--ve-text)}
+@media(max-width:600px){
+  .ve-agent-parent .ve-agent-state-field {flex-basis:100%;margin-inline-start:0}
+  .ve-agent-rows {margin-inline-start:0}
+}

@@ -15,6 +15,23 @@ function canvasProbe() {
   return {ctx,glows,halos,bodies,strokes};
 }
 
+test('a map task ring follows access to its parent, including placement-only updates',()=>{
+  const graph=Object.assign(Object.create(Graph.prototype),{
+    nodes:new Map(),selectedIds:new Set(),heating:new Set(),callbacks:{},repaint(){}
+  });
+  const task={id:'step',agentTask:{rootId:'idea',key:'step',weight:1,status:'done',result:''}};
+  const idea={id:'idea'};
+  graph.setData([task,idea],[]);
+  const node=graph.nodes.get('step');
+  assert.equal(node.taskStatus,'done');
+  graph.setData([task,{...idea,sealed:'opaque'}],[],new Set(['idea']));
+  assert.equal(node.taskStatus,undefined);
+  graph.setData([task,idea],[],new Set(['idea']));
+  assert.equal(node.taskStatus,'done');
+  graph.setData([task],[]);
+  assert.equal(node.taskStatus,undefined);
+});
+
 test('overview keeps heat in small shapes and gradually reveals their reusable halo', () => {
   const {ctx,glows,halos,bodies,strokes}=canvasProbe();
   const n={tint:'185,189,194',heat:.8};

@@ -128,7 +128,7 @@ for (const engine of [chromium, webkit]) {
       });
       const graph = await page.locator('#graph').boundingBox();
       await page.mouse.move(graph.x+graph.width/2-160,graph.y+graph.height/2+90);
-      await page.locator('.map-quick-entry').click();
+      await page.getByRole('button',{name:'Dictate an entry',exact:true}).click();
       const input = page.locator('.quick-capture-input');
       await page.keyboard.type('Keep');
       await page.evaluate(() => window.offerModel());
@@ -203,11 +203,11 @@ for (const engine of [chromium, webkit]) {
       const plus=page.locator('.map-quick-entry');
       const openNote=title=>page.getByRole('treeitem',{name:title,exact:true}).click();
       const graph=await page.locator('#graph').boundingBox();
-      async function mapPlus(x){
+      async function mapEntry(x, dictate = false){
         await page.mouse.move(graph.x+graph.width/2+x,graph.y+graph.height/2+90);
-        await plus.click();
+        await (dictate ? page.getByRole('button',{name:'Dictate an entry',exact:true}) : plus).click();
       }
-      await mapPlus(-160);
+      await mapEntry(-160,true);
       assert.equal(await page.evaluate(()=>window.dictationStarts),1);
       await input.fill('First unfinished entry');
       await plus.click();
@@ -217,12 +217,15 @@ for (const engine of [chromium, webkit]) {
       assert.equal(await input.inputValue(),'');
       await input.fill('Second unfinished entry');
       await back.click();
-      await mapPlus(-160);
+      await mapEntry(-160);
       assert.equal(await input.inputValue(),'First unfinished entry');
       assert.equal(await page.evaluate(()=>window.dictationStarts),1,'resuming the text keeps the microphone off');
       assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(localStorage)),/unfinished entry/);
       await input.press('Escape');
       await openNote('Quick A');
+      await add.click();
+      assert.equal(await input.inputValue(),'First unfinished entry','Escape parks the draft in its own note');
+      await page.getByRole('button',{name:'Discard draft',exact:true}).click();
       await add.click();
       assert.equal(await input.inputValue(),'','explicit cancellation clears the draft');
       await back.click();
@@ -360,6 +363,7 @@ for (const engine of [chromium, webkit]) {
       });
       await page.locator('#search').click();
       const query=page.getByRole('combobox',{name:'Search query'}), status=page.locator('.vs-status[data-state="ready"]');
+      await page.getByRole('button',{name:'Filters',exact:true}).click();
       await page.getByRole('button',{name:'Pinned only'}).click();
       await page.getByRole('button',{name:'Match case'}).click();
       await query.fill('written on A');

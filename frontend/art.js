@@ -1,6 +1,7 @@
 import { isLightTheme } from './theme.js';
 
 const paths = {
+  microphone:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/>',
   agent:'<path d="M12 3c0 5.8 2.4 8.2 8 9-5.6.8-8 3.2-8 9-.6-5.8-3.2-8.2-8-9 4.8-.8 7.4-3.2 8-9Z"/><path d="M19 2v4m-2-2h4"/>',
   copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/>',
   import:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
@@ -15,6 +16,7 @@ const paths = {
   newTextNote:'<path d="M13 2.8H6A1.8 1.8 0 0 0 4.2 4.6v14.8A1.8 1.8 0 0 0 6 21.2h12a1.8 1.8 0 0 0 1.8-1.8V9.6z"/><path d="M13 3v6.5h6.5M8 13h8m-8 3.5h5"/>',
   newCanvas:'<path d="M8 3H4.5A1.5 1.5 0 0 0 3 4.5V8m13-5h3.5A1.5 1.5 0 0 1 21 4.5V8M3 16v3.5A1.5 1.5 0 0 0 4.5 21H8m8 0h3.5a1.5 1.5 0 0 0 1.5-1.5V16"/><circle cx="9" cy="9" r="2.5"/><path d="m11.5 15 3.2-4 3.2 4z"/>',
   lock:'<rect x="4.5" y="10" width="15" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',
+  key:'<path d="M15 3a6 6 0 1 1-1.8 11.7L7 21H3v-4l6.3-6.2A6 6 0 0 1 15 3z M17 7h.01"/>',
   panelClose:'<rect x="2.5" y="4" width="19" height="16" rx="2.2"/><path d="M8.5 4v16m7-11-3 3 3 3"/>',
   panelOpen:'<rect x="2.5" y="4" width="19" height="16" rx="2.2"/><path d="M8.5 4v16m4-11 3 3-3 3"/>',
   chevronDown:'<path d="m6 9 6 6 6-6"/>',
@@ -35,9 +37,11 @@ const paths = {
   sliders:'<path d="M4 7h4m4 0h8M4 17h9m4 0h3"/><circle cx="10" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>',
   arrowUpRight:'<path d="M6 18 18 6M7 6h11v11"/>',
   pointer:'<path d="M5 3.5 19 13l-7 .6-3.3 6.6z"/>',
+  boxSelect:'<path stroke-dasharray="2.5 3" d="M11 18H4V4h14v7"/><path d="m11 10 10 6-5 .9-2.1 4.1z"/>',
   hand:'<path d="M7.5 13V7.5a1.5 1.5 0 0 1 3 0v3.7-6.5a1.5 1.5 0 0 1 3 0V11 5.7a1.5 1.5 0 0 1 3 0v6-3.2a1.5 1.5 0 0 1 3 0v6.3c0 4.3-2.9 6.2-6.2 6.2-2.8 0-4.2-1.1-6-3.3L4.5 14c-1.3-1.9.8-3.5 2.2-1.9l1.9 2.3"/>',
   link:'<path d="m10 13.5 4-4m-6 3-1.5 1.6a3.4 3.4 0 0 0 4.8 4.8l3.2-3.2a3.4 3.4 0 0 0 0-4.8m1.5.6 1.5-1.6a3.4 3.4 0 1 0-4.8-4.8L9.5 8.3a3.4 3.4 0 0 0 0 4.8"/>',
   fit:'<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>',
+  checklist:'<path d="m3 6 2 2 3-4m3 2h10M3 15l2 2 3-4m3 2h10"/>',
   check:'<path d="m4 12 5 5L20 6"/>', more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   circle:'<circle cx="12" cy="12" r="8"/>', edit:'<path d="m4 20 1-5L16 4l4 4L9 19zM14 6l4 4"/>',
   trash:'<path d="M3 6h18M9 6V4h6v2M6 6l1 14h10l1-14M10 10v6m4-6v6"/>',

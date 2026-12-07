@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { textUXCases } from './canvas-text-ux.mjs';
+import { addUXCases } from './canvas-add-ux.mjs';
+import { tableUXCases } from './canvas-table-ux.mjs';
 
 const png =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/je0AAAAASUVORK5CYII=';
@@ -56,6 +59,10 @@ const xPos = (p, id) => obj(p, id).evaluate((n) => parseFloat(n.style.left));
 const key = (p, primary, letter) => p.keyboard.press(primary + '+' + letter);
 const edit = (p) => p.locator('.vt-editor:visible');
 const btn = (p, name) => p.locator('.vd-editor').first().getByRole('button', { name, exact: true });
+async function chooseDrawingTool(p, name) {
+  await btn(p, 'Drawing tools').click();
+  await p.getByRole('menuitemradio', {name,exact:true}).click();
+}
 async function leave(page) {
   await page.locator('.vd-editor .ve-head > button').first().click();
   await page.locator('.vd-editor').waitFor({ state: 'hidden' });
@@ -91,6 +98,106 @@ async function plotText(p) {
 }
 
 export const cases = {
+  ...textUXCases,
+  ...addUXCases,
+  ...tableUXCases,
+  async 'board.canvas-resize-center'(c) {
+    const {page:p}=c;
+    for (const colorScheme of ['dark','light']) {
+      await p.setViewportSize({width:1120,height:720});
+      await p.emulateMedia({colorScheme});
+      await start(c,[shape('frame',0,{label:'Gallery'})]);
+      const stage=p.locator('.vb-stage'),frame=obj(p,'frame');
+      await btn(p,'Zoom in').click();
+      await btn(p,'Hand').click();
+      const from=await point(stage,.55,.72);
+      await drag(p,from,[from[0]+22,from[1]-12]);
+      await btn(p,'Select').click();await frame.click();
+      const offset=async()=>{
+        const [x,y]=await point(frame),[cx,cy]=await point(stage);
+        return [x-cx,y-cy];
+      };
+      const before=await offset(),zoom=await p.locator('.vb-readout').innerText();
+      for (const size of [{width:390,height:600},{width:1120,height:720}]) {
+        await p.setViewportSize(size);
+        await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+        const current=await offset();
+        assert.ok(current.every((n,i)=>Math.abs(n-before[i])<2),'Canvas center changed after resizing');
+        assert.equal(await p.locator('.vb-readout').innerText(),zoom);
+        await btn(p,'Caption').click();
+        const input=p.locator('.vb-shape-label-input');
+        assert.equal(await input.inputValue(),'Gallery');
+        const rect=await input.boundingBox();
+        assert.ok(rect.x>=0 && rect.x+rect.width<=size.width);
+        await input.press('Escape');
+      }
+    }
+  },
+  async 'board.canvas-ink-ux'(c) {
+    const {page:p}=c;
+    for (const colorScheme of ['light','dark']) {
+      await p.emulateMedia({colorScheme});
+      await start(c,[]);
+      const canvas=p.locator('.vb-stage'), ink=p.locator('.vb-object[data-kind=pen]');
+      await btn(p,'Draw').click();
+      const a=await point(canvas,.35,.42), b=await point(canvas,.55,.49);
+      await drag(p,a,b);
+      await btn(p,'Draw').click();
+      const x=()=>ink.evaluate(n=>parseFloat(n.style.left));
+      const color=()=>ink.locator('svg path:not(.vb-hit)').first().getAttribute('fill');
+      const initial=await x(), original=await color();
+      const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+      await drag(p,mid,[mid[0]+48,mid[1]+22]);
+      assert.equal(await ink.count(),1);
+      assert.ok(await x()>initial+10);
+      const moved=await x();
+      const style=btn(p,'Object style');
+      assert.equal(await style.innerText(),'Style');
+      await style.click();
+      const field=p.getByLabel('Stroke / text',{exact:true});
+      await field.fill('#c45f75');
+      await field.press('Tab');
+      assert.equal(await color(),'#c45f75');
+      await canvas.focus();await undo(c);
+      assert.equal(await color(),original);assert.equal(await x(),moved);
+      await undo(c);
+      assert.equal(await x(),initial);
+      await leave(p);await c.openNote('Sketch');
+      assert.equal(await ink.count(),1);
+      assert.equal(await x(),initial);assert.equal(await color(),original);
+    }
+  },
+  async 'board.canvas-caption-ux'(c) {
+    const {page:p}=c;
+    for (const colorScheme of ['light','dark']) {
+      await p.emulateMedia({colorScheme});
+      await start(c,[shape('frame',0)]);
+      await p.waitForFunction(t=>document.documentElement.dataset.theme===t,colorScheme);
+      const frame=obj(p,'frame'), caption=btn(p,'Caption');
+      const input=p.getByRole('textbox',{name:'Text inside shape'});
+      const center=await point(frame);
+      await drag(p,center,[center[0]+37,center[1]+24]);
+      assert.notEqual(await xPos(p,'frame'),0);
+      assert.equal(await caption.innerText(),'Caption');
+      await caption.click();
+      await input.fill('Spring');
+      await input.press('Escape');
+      const initial=await xPos(p,'frame'), positioned=await point(frame);
+      await drag(p,positioned,[positioned[0]+54,positioned[1]+17]);
+      assert.notEqual(await xPos(p,'frame'),initial);
+      assert.equal(await frame.locator('.vb-shape-label').innerText(),'Spring');
+      await undo(c);
+      assert.equal(await xPos(p,'frame'),initial);
+      assert.equal(await frame.locator('.vb-shape-label').innerText(),'Spring');
+      await btn(p,'Lock').click();
+      assert.equal(await caption.isVisible(),false);
+      await btn(p,'Unlock').click();
+      await leave(p);await c.openNote('Sketch');await frame.click();
+      await caption.focus();await p.keyboard.press('Enter');
+      assert.equal(await input.inputValue(),'Spring');
+      await input.press('Escape');
+    }
+  },
   async 'board.group-pan-nudge'(c) {
     const { page: p, primary } = c;
     const members = ['one', 'two', 'other'];
@@ -270,7 +377,7 @@ export const cases = {
   async 'board.bound-arrow-drag'(c) {
     const { page: p } = c;
     await start(c, [shape('left', 0), shape('right', 250)]);
-    await btn(p, 'Arrow').click();
+    await chooseDrawingTool(p, 'Arrow');
     await drag(p, await point(obj(p, 'left'), 1, 0.5), await point(obj(p, 'right'), 0, 0.5));
     const arrow = p.locator('.vb-object[data-kind=arrow]');
     await arrow.waitFor();
@@ -723,7 +830,7 @@ export const cases = {
   async 'board.polyline-bend'(c) {
     const { page: p } = c;
     await start(c, []);
-    await btn(p, 'Line').click();
+    await chooseDrawingTool(p, 'Line');
     const stage = p.locator('.vb-stage');
     const vertices = [
       [0.3, 0.45],
@@ -865,14 +972,15 @@ export const cases = {
       ['Diamond', 0.45, 0.38, 0.54, 0.54],
       ['Ellipse', 0.67, 0.38, 0.77, 0.55],
       ['Line', 0.26, 0.65, 0.41, 0.67],
-      ['Pen', 0.57, 0.65, 0.68, 0.72]
+      ['Draw', 0.57, 0.65, 0.68, 0.72]
     ]) {
-      await btn(p, tool).click();
+      if (tool === 'Draw') await btn(p, tool).click();
+      else await chooseDrawingTool(p, tool);
       await drag(p, await point(stage, x1, y1), await point(stage, x2, y2));
     }
     const kinds = () => p.locator('.vb-object').evaluateAll((nodes) => nodes.map((n) => n.dataset.kind));
     assert.deepEqual(await kinds(), ['rect', 'diamond', 'ellipse', 'line', 'pen']);
-    await btn(p, 'Eraser').click();
+    await chooseDrawingTool(p, 'Eraser');
     await p.mouse.click(...(await point(stage, 0.625, 0.685)));
     await btn(p, 'Select').click();
     const order = ['rect', 'diamond', 'ellipse', 'line'];

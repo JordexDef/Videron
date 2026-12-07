@@ -2,7 +2,7 @@ import { icon } from './art.js'
 import { getLanguage, tr } from './i18n.js'
 
 function storageLabel({folder, encrypted}) {
-  if (!folder) return tr('Локальное хранилище', 'Local storage')
+  if (!folder) return encrypted ? tr('Зашифрованная библиотека','Encrypted library') : tr('Локальное хранилище', 'Local storage')
   return encrypted ? tr('Папка с шифрованием', 'Encrypted folder') : tr('Хранилище в папке', 'Folder storage')
 }
 
@@ -18,6 +18,31 @@ function connectionLabel(state) {
     error: tr('Ошибка синхронизации', 'Sync error'),
   }
   return labels[state] || labels.local
+}
+
+// A successful sign-in or a currently open connection is not a write receipt.
+function deliveryStatus(model) {
+  if (!model.address) return null
+  if (model.storageState === 'failed' || model.storageState === 'unavailable') {
+    return {state:'failed', mark:'x', text:tr('Не сохранено', 'Save failed')}
+  }
+  if (model.localChanges) return {state:'saving', mark:'more', text:tr('Сохранение на устройстве…', 'Saving on this device…')}
+  if (model.uploadState === 'pending') {
+    if (model.state === 'syncing') return {state:'sending', mark:'export', text:tr('Отправка на сервер…', 'Sending to server…')}
+    const detail = tr('Сохранено на устройстве. Ожидает отправки.', 'Saved on this device. Waiting to send.')
+    if (model.state === 'offline') return {state:'queued', mark:'globe', detail,
+      text:tr('Офлайн · сохранено локально', 'Offline · saved locally')}
+    if (model.state === 'paused') return {state:'queued', mark:'folder', detail,
+      text:tr('На паузе · сохранено локально', 'Paused · saved locally')}
+    if (model.state === 'error') return {state:'queued', mark:'x', detail,
+      text:tr('Сбой отправки · сохранено локально', 'Upload failed · saved locally')}
+    return {state:'queued', mark:'more', detail, text:tr('Ожидает отправки', 'Waiting to send')}
+  }
+  if (model.uploadState === 'confirmed') {
+    if(model.conflictPending) return {state:'conflict',mark:'link',text:tr('Версии расходятся', 'Versions differ')}
+    return {state:'confirmed', mark:'check', text:tr('Сохранено на сервере', 'Saved to server')}
+  }
+  return null
 }
 
 function lastSyncLabel(value) {
@@ -46,27 +71,49 @@ export function createEditorSaveStatus() {
   badge.append(glyph, caption)
   element.append(badge)
   const clock = new Intl.DateTimeFormat(getLanguage(), {hour: 'numeric', minute: '2-digit'})
-  let edited = false, slowTimer
+  let edited = false, slowTimer, serverReceipt = false, announcedLabel
 
   function show(state, mark, label) {
-    if (badge.dataset.state === state) return
-    badge.dataset.state = state
-    badge.title = label
-    glyph.innerHTML = icon(mark)
-    caption.textContent = label
+    if (badge.dataset.state !== state) badge.dataset.state = state
+    if (glyph.dataset.mark !== mark) {
+      glyph.dataset.mark = mark
+      glyph.innerHTML = icon(mark)
+    }
+    if (announcedLabel !== label) {
+      announcedLabel = label
+      caption.textContent = label
+      badge.title = label
+    }
   }
 
   return {
     element,
     edited() { edited = true },
+    connection(model) {
+      if (!model.address && !serverReceipt) return
+      serverReceipt = !!model.address
+      element.toggleAttribute('data-server',serverReceipt)
+      const delivery = deliveryStatus(model)
+      if (delivery) {
+        clearTimeout(slowTimer); slowTimer = null
+        show(delivery.state, delivery.mark, delivery.text)
+        badge.title = delivery.state === 'confirmed' && model.lastSync ?
+          delivery.text + ' · ' + lastSyncLabel(model.lastSync) : delivery.detail || delivery.text
+      } else if (model.address) {
+        show('connection-' + model.state, 'globe', connectionLabel(model.state))
+      } else if (badge.dataset.state !== 'failed') {
+        show('local', 'folder', tr('На этом устройстве', 'On this device'))
+      }
+    },
     writing() {
-      if (!edited || slowTimer || badge.dataset.state === 'failed') return
+      if (serverReceipt || !edited || slowTimer || badge.dataset.state === 'failed') return
       slowTimer = setTimeout(() => show('writing', 'more', tr('Сохранение…', 'Saving…')), 650)
     },
     saved() {
       clearTimeout(slowTimer); slowTimer = null
       if (!edited && badge.dataset.state !== 'failed') return
       edited = false
+      if (serverReceipt) return
       show('saved', 'check', tr('Сохранено на устройстве', 'Saved on this device'))
       const lastSave = tr('Последнее сохранение на устройстве в ', 'Last saved on this device at ') + clock.format(new Date())
       if (badge.title !== lastSave) badge.title = lastSave
@@ -79,12 +126,13 @@ export function createEditorSaveStatus() {
   }
 }
 
-export function mountWorkspaceStatus({onManage, onRetry, onRetrySave, onRequirePostQuantum}) {
+export function mountWorkspaceStatus({onManage, onReview, onRetry, onRetrySave, onRequirePostQuantum}) {
   const get = id => document.getElementById(id)
   const toggle = get('workspace-status-toggle'), panel = get('workspace-status-details')
   const glyph = get('workspace-status-icon'), host = get('workspace-status-host'), status = get('status')
   const closeButton = get('workspace-status-close'), facts = get('workspace-status-facts'), error = get('workspace-status-error')
   const manage = get('workspace-status-manage'), retry = get('workspace-status-retry'), retrySave = get('workspace-status-save')
+  const review = get('workspace-status-review')
   const security = get('workspace-status-pq'), exchange = get('workspace-status-kex')
   const policy = get('workspace-status-policy'), requirePQ = get('workspace-status-require-pq')
   let current = {}
@@ -101,14 +149,18 @@ export function mountWorkspaceStatus({onManage, onRetry, onRetrySave, onRequireP
       rows.push(term, description)
     }
     fact(tr('Состояние', 'Status'), connectionLabel(state))
+    if(current.conflictPending)fact(tr('Версии', 'Versions'),tr('Требуется выбор','Choice needed'))
     if(current.serverProjectDeleted)fact(tr('Проект на сервере','Server project'),tr('Удалён. На этом компьютере доступна рабочая копия.','Deleted. The working copy is available on this computer.'))
     if (address) {
+      const delivery = deliveryStatus(current)
+      if (delivery && delivery.state!=='conflict') fact(tr('Правки', 'Changes'), delivery.detail || delivery.text)
       fact(tr('Адрес сервера', 'Server address'), address)
       if (transport === 'direct') fact(tr('Тип подключения', 'Connection type'), tr('Прямое соединение', 'Direct connection'))
       if (transport === 'cloudflare') fact(tr('Тип подключения', 'Connection type'), 'Cloudflare Tunnel')
       fact(tr('Последняя синхронизация', 'Last sync'), lastSyncLabel(lastSync))
     }
     fact(tr('Пространство', 'Space'), spaceName)
+    if(spaceName)fact(tr('Защита пространства','Space protection'),encrypted?tr('Зашифровано · открыто','Encrypted · unlocked'):tr('Без пароля пространства','No space password'))
     if (folder) fact(encrypted ? tr('Папка с шифрованием', 'Encrypted folder') : tr('Папка', 'Folder'), folder)
     else fact(tr('Хранилище', 'Storage'), tr('Локальная библиотека', 'Local library'))
     facts.replaceChildren(...rows)
@@ -136,13 +188,17 @@ export function mountWorkspaceStatus({onManage, onRetry, onRetrySave, onRequireP
     error.hidden = !issues.length
 
     const focused = document.activeElement
+    review.hidden = !current.conflictPending
     retrySave.hidden = storageState !== 'failed'
-    retry.hidden = state !== 'offline' && state !== 'error' && state !== 'paused'
-    retry.textContent = state === 'paused' ? tr('Подключиться', 'Connect') : tr('Повторить подключение', 'Retry connection')
+    retry.hidden = !['offline','error','paused','online','syncing'].includes(state)
+    retry.disabled = state === 'syncing'
+    retry.textContent = state === 'paused' ? tr('Подключиться', 'Connect') :
+      state === 'online' ? tr('Синхронизировать сейчас', 'Sync now') :
+      state === 'syncing' ? connectionLabel(state) : tr('Повторить подключение', 'Retry connection')
     manage.hidden = !current.canManage
     manage.disabled = state === 'checking'
     manage.textContent = address ? tr('Настройки сервера', 'Server settings') : tr('Подключить сервер', 'Connect a server')
-    if ((focused === retrySave || focused === retry || focused === manage) && (focused.hidden || focused.disabled)) {
+    if ((focused === review || focused === retrySave || focused === retry || focused === manage) && (focused.hidden || focused.disabled)) {
       closeButton.focus({preventScroll: true})
     }
   }
@@ -150,9 +206,12 @@ export function mountWorkspaceStatus({onManage, onRetry, onRetrySave, onRequireP
   function position() {
     if (!panel.open) return
     const box = toggle.getBoundingClientRect()
-    const left = Math.max(8, Math.min(box.left, window.innerWidth - panel.offsetWidth - 8))
+    const side = toggle.closest('aside').getBoundingClientRect().right + 6
+    const beside = side + panel.offsetWidth + 8 <= window.innerWidth
+    const left = beside ? side : Math.max(8, Math.min(box.left, window.innerWidth - panel.offsetWidth - 8))
     panel.style.left = left + 'px'
-    panel.style.setProperty('--status-bottom', Math.max(8, window.innerHeight - box.top + 5) + 'px')
+    const bottom = beside ? window.innerHeight - box.bottom : window.innerHeight - box.top + 5
+    panel.style.setProperty('--status-bottom', Math.max(8, bottom) + 'px')
   }
 
   function close() {
@@ -186,6 +245,7 @@ export function mountWorkspaceStatus({onManage, onRetry, onRetrySave, onRequireP
     else position()
   })
   retrySave.addEventListener('click', () => onRetrySave())
+  review.addEventListener('click', () => { close(); onReview() })
   retry.addEventListener('click', () => onRetry())
   requirePQ.addEventListener('change', async () => {
     const change = {folder: current.folder, address: current.address, enabled: requirePQ.checked}
@@ -202,13 +262,22 @@ export function mountWorkspaceStatus({onManage, onRetry, onRetrySave, onRequireP
   function update(model) {
     current = model
     const {state = 'local', storageState, folder, encrypted, address} = model
-    const busy = ['checking', 'connecting', 'syncing'].includes(state)
+    const delivery = deliveryStatus(model)
+    const busy = state === 'checking' || state === 'connecting' || (state === 'syncing' && delivery?.state !== 'confirmed')
     const storageProblem = storageState === 'failed' || storageState === 'unavailable'
     let label = state === 'local' ? storageLabel(model) : connectionLabel(state)
     let mark = state === 'local' ? (encrypted ? 'lock' : folder ? 'folder' : 'layers') : 'link'
+    if (delivery && (delivery.state === 'queued' || ['online','syncing','connecting'].includes(state))) {
+      label = delivery.text
+      mark = delivery.mark
+    }
     if (busy) mark = 'busy'
     if (state === 'offline') mark = 'globe'
     if (state === 'error') mark = 'x'
+    if (model.conflictPending) {
+      label = tr('Версии расходятся', 'Versions differ')
+      mark = 'link'
+    }
     if (storageProblem) {
       label = storageState === 'failed' ? tr('Ошибка сохранения', 'Save failed') : tr('Хранилище недоступно', 'Storage unavailable')
       mark = 'x'
@@ -219,7 +288,9 @@ export function mountWorkspaceStatus({onManage, onRetry, onRetrySave, onRequireP
     }
     host.textContent = shortAddress(address)
     host.hidden = !address
-    status.toggleAttribute('data-connected', !!address && !storageProblem && (state === 'online' || state === 'syncing'))
+    status.dataset.delivery = delivery?.state || ''
+    status.toggleAttribute('data-conflict', !!model.conflictPending && !storageProblem)
+    status.toggleAttribute('data-connected', !model.conflictPending && delivery?.state === 'confirmed' && (state === 'online' || state === 'syncing'))
     status.textContent = label
     toggle.title = tr('Сведения о подключении', 'Connection details')
     if (panel.open) { renderDetails(); position() }

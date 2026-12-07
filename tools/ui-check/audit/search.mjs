@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { filterUXCases } from './search-filter-ux.mjs';
+import { occurrenceUXCases } from './search-occurrences-ux.mjs';
+import { mapSearchUXCases } from './search-map-ux.mjs';
 
 const dialog = (p) => p.getByRole('dialog', { name: 'Search notes', exact: true });
 const query = (p) => dialog(p).getByRole('combobox', { name: 'Search query' });
@@ -37,6 +40,10 @@ async function start(p, primary) {
   await p.keyboard.press(primary + '+k');
   await query(p).waitFor();
 }
+async function openFilters(dialog) {
+  const toggle=dialog.getByRole('button',{name:'Filters',exact:true})
+  if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click()
+}
 async function back(p) {
   await p.locator('.vd-editor .ve-head button').first().click();
   await query(p).waitFor();
@@ -65,6 +72,61 @@ async function bubbleTiles(p, notes, camera) {
 }
 
 export const cases = {
+  async 'search.result-context'({page:p, seed}) {
+    const dataText='Account,State\r\nNorth,ready\r\nSouth,archived';
+    for (const [theme,lang,width] of [['light','en',1024],['dark','ru',360]]) {
+      await p.setViewportSize({width:1024,height:720});
+      await p.emulateMedia({colorScheme:theme});
+      await seed({areas:[area('Work'),area('North','Work')],notes:[
+        note('data','Customer ledger','',{dataText,dataLanguage:'csv',type:'data',areaId:'North',body:[]}),
+        note('text','Team update','The client is ready.',{areaId:'Work'})
+      ]});
+      await p.locator('#language-select').selectOption(lang);
+      await p.setViewportSize({width,height:720});
+      await p.locator('#search').click();
+      const panel=p.locator('.vs-panel'),input=panel.locator('.query');
+      await input.fill('ready');
+      const row=panel.getByRole('option').filter({hasText:'Customer ledger'});
+      await row.locator('mark').waitFor();
+      assert.equal(await panel.locator('.vs-space-name').textContent(),await p.locator('#space-name').textContent());
+      assert.equal(await row.locator('.vs-location').textContent(),'Work / North');
+      assert.match(await row.locator('.vs-result-type').textContent(),/CSV/);
+      assert.equal(await row.locator('.note-summary small').textContent(),'North,ready');
+      assert.equal(await row.locator('mark').textContent(),'ready');
+      assert.ok(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth));
+      await row.click();
+      await p.locator('.vd-data-search-hit').first().waitFor();
+      assert.equal(await p.locator('.vd-data-search-hit').first().innerText(),'ready');
+    }
+  },
+  ...filterUXCases,
+  ...occurrenceUXCases,
+  ...mapSearchUXCases,
+  async 'search.quick-entry-location'({page:p, seed}) {
+    const instant = Date.UTC(2026, 8, 15, 8, 30);
+    for (const [theme,lang] of [['light','en'],['dark','ru']]) {
+      const entries=['Newer unrelated entry', 'Reminder: check the valve tomorrow.', 'Older unrelated entry'];
+      const body=entries.map((text,i)=>({type:'paragraph',id:'entry-'+i,created:instant-i*86400000,runs:[{text}]}));
+      body[1].runs=[{text:'Reminder: check the '},{text:'valve',bold:true},{text:' tomorrow.'}];
+      await p.emulateMedia({colorScheme:theme});
+      await seed({areas:[],notes:[note('log','Workshop',entries.join('\n'),{type:'quick',body})]});
+      await p.locator('#language-select').selectOption(lang);
+      await p.locator('#search').click();
+      const search=p.locator('.vs-panel'),input=search.getByRole('combobox').first();
+      await input.fill('valve');
+      const result=search.getByRole('option');
+      await result.locator('mark').waitFor();
+      assert.equal(await result.locator('.note-summary small.vs-hit').textContent(),entries[1]);
+      assert.equal(await result.locator('time').getAttribute('datetime'),new Date(body[1].created).toISOString());
+      await input.press('Enter');
+      const hit=p.locator('.ve-quick-entry-text[data-entry-id="entry-1"]');
+      await p.locator('.ve-quick-editor .ve-search-flash i').first().waitFor();
+      assert.ok(await hit.evaluate(el=>el===document.activeElement));
+      await p.locator('.ve-quick-editor .ve-head button').first().click();
+      await input.waitFor();
+      assert.equal(await input.inputValue(),'valve');
+    }
+  },
   async 'search.highlight-map'({ page:p, primary, seed }) {
     const notes=[
       note('one','Signed','Contract', {x:-150,y:-70,areaId:'Work'}),
@@ -91,11 +153,12 @@ export const cases = {
     },key)).jsonValue();
     const before=await bubbleTiles(p,notes,origin);
     await start(p,primary);
-    const d=dialog(p),q=query(p),show=d.getByRole('button',{name:'Show on map',exact:true});
+    const d=dialog(p),q=query(p),show=d.getByRole('button',{name:'Highlight on map',exact:true});
     await q.fill('nothing matches');
     await found(p,[]);
     assert.ok(await show.isDisabled());
     await q.fill('Contract');
+    await openFilters(d);
     await d.getByRole('combobox',{name:'Search area'}).selectOption('Work');
     await found(p,['Signed','Draft']);
     await show.click();
@@ -141,7 +204,7 @@ export const cases = {
     await q.fill('Archive');
     await p.waitForFunction(()=>document.querySelector('.vs-status[data-state=ready]')?.textContent.includes('80'));
     assert.ok(await d.getByRole('option').count()<matches.length,'Only visible rows should be mounted');
-    await d.getByRole('button',{name:'Show on map',exact:true}).click();
+    await d.getByRole('button',{name:'Highlight on map',exact:true}).click();
     await p.locator('#clear-map-search').waitFor();
     assert.match(await p.locator('#map-search-count').innerText(),/\b80\b/);
     await p.locator('#search').click();
@@ -207,6 +270,7 @@ export const cases = {
     );
     const d = dialog(p),
       scope = d.getByRole('combobox', { name: 'Search area' });
+    await openFilters(d);
     await scope.selectOption('Parent');
     await found(p, ['Parent pin', 'Child pin', 'Unpinned', 'Lowercase']);
     await d.getByRole('button', { name: 'Match case' }).click();
@@ -238,6 +302,7 @@ export const cases = {
     await start(p, primary);
     const d = dialog(p),
       q = query(p);
+    await openFilters(d);
     await d.getByRole('button', { name: 'Regular expression' }).click();
     await q.fill('(');
     await p.locator('.vs-status[data-state=error]').waitFor();

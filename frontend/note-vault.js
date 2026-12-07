@@ -191,17 +191,18 @@ export async function openNoteSession({record, bridge, dirty, persist, onPrivacy
     await releaseKey()
   }
 
-  async function manageProtection() {
+  async function manageProtection(purpose) {
     if (!bridge || closed || managing) return false
     managing = true
     try {
       const secured = isProtectedNote(record)
-      return await prompt({mode:secured ? 'remove' : 'set', scope:'note',hasPlainHistory:!secured && hasPlainHistory,
+      if (secured && purpose === 'credentials') return true
+      return await prompt({mode:secured ? 'remove' : 'set', scope:'note',purpose,hasPlainHistory:!secured && hasPlainHistory,
         onSubmit:secured ? removeProtection : protect})
     } finally { managing = false }
   }
 
-  async function beforeClose(beforeRelease) {
+  async function beforeClose(beforeRelease,keepAccess=true) {
     if (managing) return false
     if (closed) return true
     try {
@@ -210,7 +211,7 @@ export async function openNoteSession({record, bridge, dirty, persist, onPrivacy
         await persist()
       }
       await beforeRelease?.()
-      await releaseKey(true)
+      await releaseKey(keepAccess)
       closed = true
       return true
     } catch (error) {

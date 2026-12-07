@@ -23,7 +23,38 @@
 .ve-quick-entry-actions { display: flex; gap: 3px; opacity: .35; }
 .ve-quick-entry:is(:hover,:focus-within) .ve-quick-entry-actions { opacity: 1; }
 .vd-editor .ve-quick-entry-actions .ve-btn { width: 28px; min-width: 28px; height: 26px; padding: 0; }
-.ve-quick-editor .ve-btn :is(span,svg:not(.ve-icon)) { display: inline-flex; }
+.ve-quick-editor .ve-btn > span:has(svg),.ve-quick-editor .ve-btn svg:not(.ve-icon) { display: inline-flex; }
+.ve-quick-editor .ve-btn .ve-quick-compact { display: none; }
+.ve-quick-tools .ve-btn:has(.ve-quick-caption) { gap: 5px; }
+.ve-quick-editor > .note-find {
+  position: static;
+  flex: none;
+  width: 100%;
+  max-width: none;
+  grid-template-columns: 18px minmax(0,440px);
+  justify-content: center;
+  padding: 4px 8px;
+  background: var(--ve-panel);
+  border-width: 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
+}
+.ve-quick-editor > .note-find .nf-field { flex: 1 1 auto; }
+.ve-quick-entry.is-find-current::before {
+  content: '';
+  position: absolute;
+  inset: 4px auto 15px -10px;
+  width: 2px;
+  background: var(--ve-focus-line,var(--ve-muted));
+  border-radius: 2px;
+}
+@media (max-width: 520px) {
+  .ve-quick-editor .ve-btn .ve-quick-caption { display: none; }
+  .ve-quick-editor .ve-btn .ve-quick-compact { display: inline; }
+  .ve-quick-tools .ve-btn { gap: 3px; min-width: 27px; padding-inline: 5px; }
+  .ve-quick-tools .ve-divider { margin-inline: 1px; }
+  .ve-quick-tools .ve-quick-color { width: 27px; }
+}
 .ve-quick-editor .ve-btn svg:not(.ve-icon) { width: 16px; height: 16px; }
 .vd-editor .ve-quick-entry-actions .ve-quick-grip { cursor: grab; touch-action: none; }
 .ve-quick-grip::before {

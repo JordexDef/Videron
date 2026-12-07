@@ -50,7 +50,7 @@ export function createInlineBoard(initial, callbacks) {
   function mount() {
     if (board) return
     board = mountBoard(host, {
-      document: block, inline: true,
+      document: block, inline: true, mountRichText: callbacks.mountRichText,
       onActivate: callbacks.activate, onExit: callbacks.exit,
       onUndo: callbacks.undo, historyState: callbacks.historyState,
       peerTables: callbacks.peerTables, workbook: callbacks.workbook, canRenameTable: callbacks.canRenameTable,

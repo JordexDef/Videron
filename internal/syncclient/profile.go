@@ -29,6 +29,7 @@ type Profile struct {
 	Address, Pin, Token, Lineage string
 	Transport                    string `json:",omitempty"`
 	LastSync                     int64  `json:",omitempty"`
+	SyncedHead                   string `json:",omitempty"` // Local revision covered by the last successful upload.
 	ProjectID                    string `json:",omitempty"`
 	ProjectName                  string `json:",omitempty"`
 	ManualConnect                bool   `json:",omitempty"` // Absent in older profiles, which reconnect automatically.

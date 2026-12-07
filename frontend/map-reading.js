@@ -5,6 +5,8 @@ import { noteWorkbooks } from './board-tables.js';
 import { paintMetricPreview } from './map-metrics.js';
 import { taskMarker, taskStateOf } from './note-lists.js';
 import { taskTextContainer } from './task-preview.js';
+import { agentTaskInfo } from './agent-tasks.js';
+import { agentTaskStatusLabel } from './agent-task-list.js';
 import { containsPoint } from './icons/node-art.js';
 
 const textBlocks = new Set(['paragraph', 'heading', 'subheading', 'quote']);
@@ -205,12 +207,15 @@ function showFragment(container, fragment) {
 export function mountMapReading({stage, getNote, getMetric, isActive = () => true, onOpen, onChange}) {
   const card = el('section', 'map-reading'), head = el('header'), body = el('div','map-reading-body');
   const title = el('button', 'map-reading-title'), foot = el('footer'), count = el('span');
+  const taskStatus = el('div','map-reading-task'), statusLabel = el('span'), statusValue = el('strong');
+  taskStatus.hidden = true;
+  taskStatus.append(statusLabel, statusValue);
   const series = el('figure','map-reading-series'), plot = el('div'), chart = el('canvas'), latest = el('figcaption');
   plot.append(chart); series.append(plot, latest); series.hidden = true;
   let graph, pointer, pointerEvent, id, note, fragments, fragment, route, lastPosition, needsContent = true;
   // Restoring a saved camera has no user gesture, even if it centers a zoomed-in note.
   let paused = {id:null, left:false};
-  let overCard = false, hoverExit, hoverExpired = false;
+  let overCard = false, hoverExit, hoverExpired = false, lastClientX, lastClientY;
   let metric = null, plotWidth = 0;
   let panelWidth = 290, panelHeight = 150;
   title.type = 'button';
@@ -228,7 +233,7 @@ export function mountMapReading({stage, getNote, getMetric, isActive = () => tru
   });
   head.append(title, close);
   foot.append(prev, count, next, pin);
-  card.append(head, body, series, foot);
+  card.append(head, taskStatus, body, series, foot);
   card.hidden = true;
   stage.append(card);
   function isPinned() {
@@ -282,6 +287,7 @@ export function mountMapReading({stage, getNote, getMetric, isActive = () => tru
     overCard = false;
     card.hidden = true;
     title.replaceChildren(); body.replaceChildren(); count.replaceChildren();
+    taskStatus.hidden = true; statusValue.textContent = '';
     title.removeAttribute('title'); title.removeAttribute('aria-label');
     refreshSeries(null);
     id = note = fragments = fragment = lastPosition = null;
@@ -318,7 +324,7 @@ export function mountMapReading({stage, getNote, getMetric, isActive = () => tru
     // Allow crossing the small gap to the interactive card. Focus from a click
     // on one of its buttons does not keep a quick-note preview open.
     if (quick && !card.hidden && point?.id !== id && !hoverExpired && pointer &&
-        !graph.nodes.has(graph.hover) && !graph.drag?.moved && !graph.pinch && !graph.linking &&
+        (!graph.nodes.has(graph.hover) || graph.hover === id) && !graph.drag?.moved && !graph.pinch && !graph.linking &&
         graph.view.reading !== false && graph.zoom >= 1.62) {
       hoverExit ??= setTimeout(() => { hoverExpired = true; graph?.repaint(); }, 150);
       return;
@@ -332,7 +338,9 @@ export function mountMapReading({stage, getNote, getMetric, isActive = () => tru
       fragments = readingFragments(note);
       fragment = preferredFragment(fragments, note.mapExcerpt, route?.key || oldKey);
       const linkedMetric = getMetric?.(id);
-      if (!fragment && !route && !linkedMetric?.values?.some(Number.isFinite)) {
+      const task = agentTaskInfo(note);
+      const status = task && isReadable(getNote(task.rootId)) ? task.status : null;
+      if (!fragment && !route && !status && !linkedMetric?.values?.some(Number.isFinite)) {
         hide(); id = point.id; note = record; needsContent = false; return;
       }
       describe(card, tr('Чтение на карте','Map reading'));
@@ -341,17 +349,38 @@ export function mountMapReading({stage, getNote, getMetric, isActive = () => tru
       describe(next, tr('Следующий фрагмент','Next excerpt'));
       title.textContent = note.title || tr('Без названия','Untitled');
       describe(title, tr('Открыть заметку','Open note') + ' · ' + title.textContent);
-      showFragment(body, fragment); paintControls(); card.hidden = false;
+      taskStatus.hidden = !status;
+      statusLabel.textContent = status ? tr('Статус задачи','Task status') : '';
+      statusValue.textContent = status ? agentTaskStatusLabel(status) : '';
+      paintControls(); card.hidden = false;
       refreshSeries(linkedMetric);
-      body.hidden = !fragment && !series.hidden;
+      body.hidden = !fragment && (!!status || !series.hidden);
+      if (body.hidden) body.replaceChildren();
+      else showFragment(body, fragment);
       panelWidth = card.offsetWidth; panelHeight = card.offsetHeight;
     }
     if (card.hidden) return;
-    const margin = 12, gap = Math.min(point.r, 100) + 8;
+    const quickPreview = !route && note.type === 'quick';
+    const margin = 12, gap = quickPreview ? point.r + 8 : Math.min(point.r, 100) + 8;
     const right = point.x + gap, left = point.x - gap - panelWidth;
-    const x = Math.max(margin, Math.min(graph.width - panelWidth - margin,
-      right + panelWidth + margin <= graph.width || left < margin ? right : left));
-    const y = Math.max(8, Math.min(graph.height - panelHeight - 54, point.y - panelHeight / 2));
+    const fitsRight = right + panelWidth + margin <= graph.width;
+    let panelX = fitsRight || left < margin ? right : left;
+    let panelY = point.y - panelHeight / 2;
+    if (quickPreview) {
+      const top = point.y - point.r, bottom = point.y + point.r;
+      if (!fitsRight && left < margin) {
+        // A side card clamped to a narrow viewport would cover the bubble and its capture buttons.
+        panelX = point.x - panelWidth / 2;
+        const below = bottom + (top >= 30 ? 8 : 36);
+        const above = top - panelHeight - (top >= 30 ? 36 : 8);
+        panelY = below + panelHeight <= graph.height - 54 || above < 8 ? below : above;
+      } else {
+        // The capture toolbar touches the top edge of the note (the bottom near the very top of the map).
+        panelY = top >= 30 ? Math.max(panelY, top + 4) : Math.min(panelY, bottom - panelHeight - 4);
+      }
+    }
+    const x = Math.max(margin, Math.min(graph.width - panelWidth - margin, panelX));
+    const y = Math.max(8, Math.min(graph.height - panelHeight - 54, panelY));
     const position = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)';
     if (lastPosition !== position) { card.style.transform = position; lastPosition = position; }
     const opacity = route ? 1 : Math.max(0, Math.min(1, (graph.zoom - 1.62) / .35));
@@ -371,8 +400,10 @@ export function mountMapReading({stage, getNote, getMetric, isActive = () => tru
     // Keep just the latest position until the reading card can use it. In
     // particular, dragging a note should never force a canvas layout read here.
     if (event.type === 'wheel') paused = null;
+    const changed = lastClientX !== undefined && (event.clientX !== lastClientX || event.clientY !== lastClientY);
     pointerEvent = event.pointerType === 'touch' ? null : {clientX:event.clientX, clientY:event.clientY,
-      moved:!!(event.movementX || event.movementY || pointerEvent?.moved)};
+      moved:!!(changed || event.movementX || event.movementY || pointerEvent?.moved)};
+    lastClientX = event.clientX; lastClientY = event.clientY;
     if (!pointerEvent) pointer = null;
     if (graph.zoom >= 1.62 && (graph.nodes.get(id)?.quickEntry || graph.nodes.get(graph.hover)?.quickEntry)) graph.repaint();
   }
@@ -388,7 +419,10 @@ export function mountMapReading({stage, getNote, getMetric, isActive = () => tru
       clientX:event.clientX, clientY:event.clientY, deltaX:event.deltaX, deltaY:event.deltaY,
       deltaMode:event.deltaMode, shiftKey:event.shiftKey, ctrlKey:event.ctrlKey}));
   }, {...events, passive:false});
-  stage.addEventListener('pointerleave', () => { overCard = false; pointerEvent = pointer = null; graph?.repaint(); }, events);
+  stage.addEventListener('pointerleave', () => {
+    if (paused) paused.left = true;
+    overCard = false; pointerEvent = pointer = null; graph?.repaint();
+  }, events);
   stage.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !card.hidden && !event.defaultPrevented && stage.dataset.routeMode !== 'play') {
       dismiss(); event.stopPropagation(); event.preventDefault();

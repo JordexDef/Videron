@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'
-import { findNotes, installSearchWorker, searchPreview, searchWorkerSource } from '../frontend/search-worker.js'
+import { findNotes, findOccurrencePage, installSearchWorker, searchPreview, searchWorkerSource } from '../frontend/search-worker.js'
+
+test('literal title relevance precedes recency; snippets stay on the matching line', () => {
+  const rows = [
+    {title:'Archive contract',modified:70}, {title:'contract schedule',modified:3},
+    {title:'Contract',modified:1}, {title:'Contract draft',modified:5}, {title:'Report',modified:90}
+  ].map(row=>({...row,id:row.title,plain:'before\r\nThe contract is ready.\r\nlater',tags:''}))
+  const {matches}=findNotes(rows,{query:'contract'})
+  assert.deepEqual(matches.map(m=>m.id),['Contract','Contract draft','contract schedule','Archive contract','Report'])
+  assert.equal(matches[0].snippet,'The contract is ready.')
+  assert.equal(matches[0].snippet.slice(matches[0].start,matches[0].start+matches[0].length),'contract')
+  const joined=findNotes(rows,{query:'ready\\.\\r\\nlater',regex:true}).matches[0]
+  assert.equal(joined.snippet.slice(joined.start,joined.start+joined.length),'ready.  later')
+})
 import { searchTarget } from '../frontend/search-location.js'
 
 const paragraph = (...runs) => ({type:'paragraph', runs:runs.map(text => ({text}))})
@@ -165,4 +178,31 @@ test('compact results materialize only the requested preview, preserving offsets
     const {snippet,start,length} = result(n,query)
     assert.deepEqual(searchPreview(n,matches[0]),{snippet,start,length})
   }
+})
+
+test('occurrence navigation bounds each worker response and continues at the next original offset', () => {
+  const n=note('x'.repeat(1_000_000),[],{title:'x x'})
+  const opts={query:'x',deferSnippets:true,includeOccurrences:true}
+  const matches=findNotes([n],opts).matches
+  assert.equal(matches.length,1)
+  assert.equal(matches[0].multiple,true)
+  assert.equal(JSON.stringify(matches).includes('positions'),false)
+  const first=findOccurrencePage(n,opts)
+  assert.equal(first.positions.length,32)
+  assert.deepEqual(first.next,{field:'body',start:32,end:33})
+  const more=findOccurrencePage(n,opts,first.next)
+  assert.deepEqual(more.positions[0],first.next)
+  assert.equal(more.next.start,64)
+  assert.deepEqual(findOccurrencePage(n,opts,{field:'body',start:999999}).positions,[
+    {field:'body',start:999999,end:1000000},{field:'title',start:0,end:1},{field:'title',start:2,end:3}])
+  assert.deepEqual(findOccurrencePage({...n,sealed:'ciphertext'},opts).positions,[])
+})
+
+test('later hits use the same Unicode boundaries and field scope as the search result', () => {
+  const n=note('🚀İİ😀',[],{title:'İ'})
+  assert.deepEqual(findOccurrencePage(n,{query:'i\u0307'}).positions,[
+    {field:'body',start:2,end:3},{field:'body',start:3,end:4},{field:'title',start:0,end:1}])
+  assert.deepEqual(findOccurrencePage(n,{query:'(?=.)',regex:true,field:'body'}).positions.map(p=>p.start),[0,2,3,4])
+  assert.deepEqual(findOccurrencePage(n,{query:'i',exactCase:true,field:'title'}).positions,[])
+  assert.deepEqual(findOccurrencePage(n,{query:'İ',field:'tags'}).positions,[])
 })

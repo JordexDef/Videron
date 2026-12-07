@@ -353,6 +353,13 @@ func TestLiveSyncTwoDesktops(t *testing.T) {
 	if err = b.SaveFolderBranch(two, syncDoc("first", "LIVE-DESKTOP-SENTINEL")); err != nil {
 		t.Fatal(err)
 	}
+	a.CloseFolderSpace(one)
+	if _, err := a.OpenFolderSpace(one, testPass); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := a.ServerConnection(one); err != nil || info.UploadState != "pending" || info.LastSync != firstInfo.LastSync {
+		t.Fatal("offline changes were not marked as waiting after reopening", info, err)
+	}
 	server.Start(t)
 	cursor, err := b.SyncSpaceServer(two)
 	if err != nil {
@@ -373,6 +380,9 @@ func TestLiveSyncTwoDesktops(t *testing.T) {
 	}()
 	if _, err = a.SyncSpaceServer(one); err != nil {
 		t.Fatal(err)
+	}
+	if info, err := a.ServerConnection(one); err != nil || info.UploadState != "confirmed" {
+		t.Fatal("successful upload did not acknowledge the saved revision", info, err)
 	}
 	select {
 	case e := <-events:

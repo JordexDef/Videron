@@ -65,7 +65,7 @@
 }
 
 #workspace-status-host:not([hidden]) + #status { font-size: 11px }
-#status[data-connected]::before {
+#status[data-connected]::before, #status[data-conflict]::before {
   content: "";
   display: inline-block;
   width: 6px;
@@ -74,6 +74,39 @@
   border-radius: 50%;
   background: var(--fg-success,#78bd90);
   vertical-align: .1em;
+}
+#status[data-conflict]::before {background:var(--fg-pending,#af9156)}
+
+.ve-save-status [data-state="confirmed"] i { color: var(--fg-success,#8ac39a) }
+/* A quick acknowledgement stays quiet; a longer in-flight upload shows its direction. */
+@media (prefers-reduced-motion: no-preference) {
+  .ve-save-status [data-state="sending"] .ico { animation: ve-send-arrow 1s .45s ease-out 2; }
+  @keyframes ve-send-arrow {
+    0%, 100% { transform: none; }
+    45% { transform: translateY(-2px); }
+  }
+}
+.ve-save-status [data-state="queued"] i, .ve-save-status [data-state="conflict"] i,
+#status[data-delivery="queued"] { color: var(--fg-pending,#bfab84) }
+:root[data-theme="light"] { --fg-pending:#775c2d }
+
+.ve-head > .ve-save-status[data-server] { flex: 0 0 auto; }
+@media (max-width:850px) {
+  .ve-head:has(> .ve-save-status[data-server]) {
+    position: relative;
+    padding-block-end: 15px;
+  }
+  .ve-head > .ve-save-status[data-server] {
+    position: absolute;
+    inset: auto 8px 3px;
+    justify-content: center;
+  }
+  .ve-save-status[data-server] > span > span {
+    position: static;
+    clip-path: none;
+    width: auto;
+    height: auto;
+  }
 }
 
 .workspace-status-chevron { color: var(--dim); transform: rotate(180deg) }

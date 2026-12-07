@@ -4,9 +4,11 @@ import {normalizeIdleMinutes} from './idle-lock.js'
 import {getThemeMode,setTheme} from './theme.js'
 import {agentClientSettings} from './agent-client-settings.js'
 import {mountVoiceSettings} from './voice-settings.js'
+import {createPasswordField,concealPasswordField} from './vault-password-field.js'
 
 const openDialogs = new Set()
 const noteUnlockDurationKey = 'videron.note-unlock-duration.v1'
+let durationHintId = 0
 
 // A lock cannot abandon a password change or unlock already submitted to Go.
 // Scrub all fields now, then let the caller wait for those operations to settle.
@@ -53,7 +55,10 @@ function dialog(startup = false) {
   let cancel = null, busy = false, interrupted = false, resolve
   const done = new Promise(r => { resolve = r })
   function clearFields() {
-    for (const field of panel.querySelectorAll('input')) field.value = ''
+    for (const field of panel.querySelectorAll('input')) {
+      concealPasswordField(field)
+      field.value = ''
+    }
   }
   function close(ok = false) {
     clearFields()
@@ -87,10 +92,18 @@ function dialog(startup = false) {
     }
     panel.append(head)
   }
+  let disabledForOperation=[]
   function setBusy(value) {
+    if(value===busy)return
     busy = value
     node.setAttribute('aria-busy', String(value))
-    for (const control of panel.querySelectorAll('button,input,select')) control.disabled = value
+    if(value) {
+      disabledForOperation=Array.from(panel.querySelectorAll('button:enabled,input:enabled,select:enabled'))
+      for (const control of disabledForOperation)control.disabled=true
+    }else{
+      for (const control of disabledForOperation)control.disabled=false
+      disabledForOperation=[]
+    }
   }
   function settled(ok) {
     if (interrupted) { close(ok); return false }
@@ -123,7 +136,7 @@ function actionTitle(mode, note) {
   }
 }
 
-function passwordForm(view, {mode, scope, onSubmit, onSuccess, onCancel, hasPlainHistory=false, allowRemember=false}) {
+function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel, hasPlainHistory=false, allowRemember=false}) {
   const note = scope === 'note'
   const setting = mode === 'set' || mode === 'change'
   const space=scope==='space'
@@ -133,7 +146,7 @@ function passwordForm(view, {mode, scope, onSubmit, onSuccess, onCancel, hasPlai
   form.autocomplete = 'off'
   form.noValidate = true
   const help = setting
-    ? tr('Выберите парольную фразу длиной от 8 символов и сохраните её в надёжном месте. Для расшифровки потребуется этот пароль.', 'Choose a passphrase of at least 8 characters and keep it in a safe place. You will need it to decrypt your data.')
+    ? tr('Минимум 8 символов. Сохраните пароль в надёжном месте. В Videron его нельзя восстановить.', 'Use at least 8 characters. Store the password somewhere safe. Videron cannot recover it.')
     : mode === 'remove'
       ? note ? tr('Заметка будет сохраняться без отдельного пароля.', 'This note will be saved without its own password.')
              : tr('Локальная библиотека будет сохраняться в открытом виде. Заметки с отдельным паролем останутся зашифрованными.', 'The local library will be saved in plaintext. Notes with their own password will stay encrypted.')
@@ -141,45 +154,47 @@ function passwordForm(view, {mode, scope, onSubmit, onSuccess, onCancel, hasPlai
       : note ? tr('Введите пароль этой заметки.', 'Enter the password for this note.')
              : tr('Введите пароль, чтобы открыть заметки и карту.', 'Enter your password to open your notes and map.')
   const hint = el('p', 'vault-hint', help)
+  if (note && mode === 'set' && purpose === 'credentials') {
+    const reason = el('p','vault-hint',tr('Чтобы добавить учётную запись, задайте пароль для всей заметки.', 'Set a password for this note to add your first account.'))
+    reason.id = 'vault-credentials-reason'
+    view.node.setAttribute('aria-describedby',reason.id)
+    form.append(reason)
+  }
   form.append(hint)
   if(hasPlainHistory)form.append(el('p','vault-hint',tr('Прежние версии останутся читаемыми в истории папки и её резервных копиях. При синхронизации они попадут на сервер и другие устройства в том же виде.','Earlier versions remain readable in this folder’s history and its backups. Sync also copies those versions to the server and other devices in readable form.')))
-  function field(label) {
-    const wrap = el('label', 'vault-field')
-    const input = el('input')
-    input.type = 'password'
-    input.autocomplete = 'off'
-    input.spellcheck = false
-    input.required = true
-    wrap.append(el('span', '', label), input)
-    form.append(wrap)
-    return input
+  function field(label,name) {
+    const control=createPasswordField(label,{name})
+    form.append(control.element)
+    return control.input
   }
-  const current = mode === 'change' || mode === 'remove' ? field(tr('Текущий пароль', 'Current password')) : null
-  const password = mode !== 'remove' ? field(setting ? tr('Новый пароль', 'New password') : tr('Пароль', 'Password')) : null
-  const confirm = setting ? field(tr('Повторите новый пароль', 'Confirm new password')) : null
+  const current = mode === 'change' || mode === 'remove' ? field(tr('Текущий пароль', 'Current password'),'current-password') : null
+  const password = mode !== 'remove' ? field(setting ? tr('Новый пароль', 'New password') : tr('Пароль', 'Password'),setting?'new-password':'password') : null
+  const confirm = setting ? field(tr('Повторите новый пароль', 'Confirm new password'),'confirm-password') : null
   let duration
   if (note && mode === 'unlock' && allowRemember) {
     const label = el('label', 'vault-field')
     duration = el('select')
-    duration.add(new Option(tr('До закрытия заметки', 'Until I close the note'), '0'))
+    duration.add(new Option(tr('При следующем открытии', 'Next time I open this note'), '0'))
     for (const minutes of [5, 15, 60]) {
-      duration.add(new Option(tr('{minutes} мин', '{minutes} min', {minutes}), String(minutes)))
+      duration.add(new Option(tr('Через {minutes} мин', 'After {minutes} min', {minutes}), String(minutes)))
     }
-    duration.add(new Option(tr('До конца сеанса', 'Until the session ends'), '-1'))
+    duration.add(new Option(tr('При выходе из пространства', 'When I leave this space'), '-1'))
     try {
       const saved = localStorage.getItem(noteUnlockDurationKey)
       if (Array.from(duration.options).some(option => option.value === saved)) duration.value = saved
     } catch {}
-    label.append(el('span', '', tr('Оставить заметку разблокированной', 'Keep this note unlocked')), duration)
-    form.append(label)
+    label.append(el('span', '', tr('Когда снова запрашивать пароль', 'Ask for the password again')), duration)
+    form.append(label,hint)
+    hint.id='vault-duration-hint-'+(++durationHintId)
+    duration.setAttribute('aria-describedby',hint.id)
     hint.setAttribute('aria-live', 'polite')
     function describeDuration() {
       if (duration.value === '0') {
-        hint.textContent = tr('При следующем открытии заметки потребуется пароль.', 'You’ll need the password the next time you open this note.')
+        hint.textContent = tr('Заметка блокируется, когда вы её закрываете или переходите в другую вкладку.', 'The note locks when you close it or switch to another tab.')
       } else if (duration.value === '-1') {
-        hint.textContent = tr('После смены пространства, блокировки или выхода из Videron потребуется ввести пароль снова.', 'Switching spaces, locking or quitting Videron ends access to this note.')
+        hint.textContent = tr('В этом пространстве заметку можно открывать повторно. Блокировка или закрытие Videron завершит доступ.', 'You can reopen the note in this space until you lock or quit Videron.')
       } else {
-        hint.textContent = tr('Отсчёт начинается после ввода пароля. Когда время истечёт, Videron сохранит правки и заблокирует заметку.', 'The timer starts when you unlock the note. When it expires, Videron saves your edits and locks the note.')
+        hint.textContent = tr('Отсчёт начинается при разблокировке и продолжается во время работы. По истечении срока правки сохранятся.', 'The timer starts when you unlock the note and keeps running as you type. Your edits are saved when it expires.')
       }
     }
     duration.onchange = describeDuration
@@ -201,17 +216,26 @@ function passwordForm(view, {mode, scope, onSubmit, onSuccess, onCancel, hasPlai
   form.append(errorText, actions)
   view.panel.append(form)
   const first = current || password
+  errorText.id=first.id+'-error'
+  if(password && setting){
+    hint.id=first.id+'-hint'
+    password.setAttribute('aria-describedby',hint.id)
+  }
   first.focus()
   let pending = false
   function invalid(input, message) {
     errorText.textContent = message
     input.setAttribute('aria-invalid', 'true')
+    input.setAttribute('aria-errormessage',errorText.id)
     input.focus()
     input.select()
   }
   form.oninput = () => {
     errorText.textContent = ''
-    for (const input of form.querySelectorAll('[aria-invalid]')) input.removeAttribute('aria-invalid')
+    for (const input of form.querySelectorAll('[aria-invalid]')) {
+      input.removeAttribute('aria-invalid')
+      input.removeAttribute('aria-errormessage')
+    }
   }
   form.onsubmit = async event => {
     event.preventDefault()
@@ -222,6 +246,7 @@ function passwordForm(view, {mode, scope, onSubmit, onSuccess, onCancel, hasPlai
     if (setting && Array.from(password.value).length < 8) return invalid(password, vaultError('VD_WEAK_PASSWORD'))
     if (confirm && confirm.value !== password.value) return invalid(confirm, tr('Пароли различаются. Повторите новый пароль.', 'Passwords differ. Enter the new password again.'))
     pending = true
+    for(const input of [current,password,confirm])if(input)concealPasswordField(input)
     view.setBusy(true)
     const label = submit.textContent
     submit.classList.add('is-busy')
@@ -259,10 +284,10 @@ function passwordForm(view, {mode, scope, onSubmit, onSuccess, onCancel, hasPlai
   }
 }
 
-export function openVaultPassword({mode, scope = 'note', onSubmit, signal, hasPlainHistory=false, allowRemember=false}) {
+export function openVaultPassword({mode, scope = 'note', purpose, onSubmit, signal, hasPlainHistory=false, allowRemember=false}) {
   if (signal?.aborted) return Promise.resolve(false)
   const view = dialog()
-  passwordForm(view, {mode, scope, onSubmit, hasPlainHistory, allowRemember, onSuccess:() => view.close(true), onCancel:() => view.close()})
+  passwordForm(view, {mode, scope, purpose, onSubmit, hasPlainHistory, allowRemember, onSuccess:() => view.close(true), onCancel:() => view.close()})
   if (!signal) return view.done
   signal.addEventListener('abort',view.interrupt,{once:true})
   return view.done.finally(()=>signal.removeEventListener('abort',view.interrupt))
@@ -278,32 +303,38 @@ function idleSettings(view, initialMinutes, commit) {
   const presets = [1, 5, 15, 30, 60]
   const section = el('section', 'vault-settings-section')
   const label = el('label', 'vault-field')
-  label.append(el('span', '', tr('После бездействия в Videron', 'After inactivity in Videron')))
+  label.append(el('span', '', tr('Блокировать после бездействия', 'Lock after inactivity')))
   const select = el('select')
   select.id = 'auto-lock-delay'
-  select.add(new Option(tr('Только при новой сессии', 'Only in a new session'), '0'))
-  for (const minutes of presets) select.add(new Option(tr('{minutes} мин', '{minutes} min', {minutes}), String(minutes)))
-  select.add(new Option(tr('Другой интервал…', 'Custom interval…'), 'custom'))
   label.append(select)
   section.append(el('h3', '', tr('Автоблокировка', 'Auto-lock')),label)
   const custom = el('form', 'vault-custom-delay'), field = el('label', 'vault-field')
   const input = el('input')
   input.type = 'number'; input.min = '1'; input.step = '1'; input.required = true
+  custom.noValidate = true
   field.append(el('span', '', tr('Минуты', 'Minutes')), input)
   const apply = el('button', 'button secondary', tr('Применить', 'Apply'))
   apply.type = 'submit'
   custom.append(field, apply)
   section.append(custom)
-  if (/Windows|Win32|Win64/i.test(navigator.userAgentData?.platform || navigator.platform)) {
-    section.append(el('p', 'vault-hint', tr('При блокировке Windows также блокируются зашифрованная библиотека, все разблокированные пространства и открытая заметка с паролем.', 'Locking Windows also locks the encrypted library, all unlocked spaces, and any open password-protected note.')))
-  }
   const errorText = el('div', 'vault-error')
   errorText.setAttribute('role', 'alert')
   section.append(errorText)
+  const windows=/Windows|Win32|Win64/i.test(navigator.userAgentData?.platform || navigator.platform)
+  const hint=el('p','vault-hint',windows
+    ? tr('Videron сохраняет правки и блокирует пространства и заметки под паролем. При блокировке Windows это происходит сразу, даже без таймера.', 'Videron saves your edits and locks protected spaces and notes. Locking Windows does this immediately, even with the timer off.')
+    : tr('Videron сохраняет правки и блокирует пространства и заметки под паролем. У отдельной заметки срок доступа может закончиться раньше.', 'Videron saves your edits and locks protected spaces and notes. An individual note’s access timer can expire sooner.'))
+  hint.id='auto-lock-description'
+  select.setAttribute('aria-describedby',hint.id)
+  section.append(hint)
   let saved = normalizeIdleMinutes(initialMinutes)
   function showValue() {
-    select.value = saved && !presets.includes(saved) ? 'custom' : String(saved)
-    custom.hidden = select.value !== 'custom'
+    select.replaceChildren(new Option(tr('Без таймера','No idle timer'),'0'))
+    const minutesList=saved && !presets.includes(saved)?[...presets,saved].sort((a,b)=>a-b):presets
+    for (const minutes of minutesList) select.add(new Option(tr('{minutes} мин','{minutes} min',{minutes}),String(minutes)))
+    select.add(new Option(tr('Другой интервал…','Custom interval…'),'custom'))
+    select.value=String(saved)
+    custom.hidden=true
     input.value = String(saved || 10)
   }
   async function save(minutes) {
@@ -322,6 +353,7 @@ function idleSettings(view, initialMinutes, commit) {
   }
   select.onchange = () => {
     errorText.textContent = ''
+    input.removeAttribute('aria-invalid')
     if (select.value === 'custom') {
       custom.hidden = false; input.focus(); input.select()
     } else {
@@ -335,9 +367,11 @@ function idleSettings(view, initialMinutes, commit) {
     if (minutes) save(minutes)
     else {
       errorText.textContent = tr('Введите целое число минут больше нуля.', 'Enter a positive whole number of minutes.')
+      input.setAttribute('aria-invalid','true')
       input.focus()
     }
   }
+  input.oninput=()=>{input.removeAttribute('aria-invalid');errorText.textContent=''}
   showValue()
   return section
 }
@@ -369,7 +403,7 @@ export function openAgentClientSettings(native, session) {
   return view.done
 }
 
-export function openVaultSettings({protected:encrypted = false, available = true, canLock = false, onEnable, onChange, onDisable, onLock, idleMinutes = 0, onIdleMinutesChange, native, agentSession}) {
+export function openVaultSettings({protected:encrypted = false, available = true, canLock = false, onEnable, onChange, onDisable, onLock, idleMinutes = 0, onIdleMinutesChange, native, agentSession, spaceName='', folderProtection=null, focusProtection=false, onSeparate}) {
   const view = dialog()
   let voice
   void view.done.then(() => voice?.dispose())
@@ -381,48 +415,67 @@ export function openVaultSettings({protected:encrypted = false, available = true
       remove: ({currentPassword}) => onDisable(currentPassword),
     }
     passwordForm(view, {
-      mode, scope:'project', onSubmit:callbacks[mode], onCancel:show,
-      onSuccess:() => { encrypted = mode !== 'remove'; show() },
+      mode, scope:'project', onSubmit:callbacks[mode], onCancel:()=>show(mode),
+      onSuccess:() => { encrypted = mode !== 'remove'; show('protection') },
     })
   }
-  function show() {
+  function show(focus='') {
     view.content(tr('Настройки', 'Settings'), () => view.close())
     view.panel.append(themeSettings())
-    if (native?.VoiceStatus) {
-      voice = mountVoiceSettings(native)
-      view.panel.append(voice.element)
-    }
-    if (native?.ListAgentClients) view.panel.append(agentClientSettings(view, native, agentSession))
-    const section = el('section', 'vault-settings-section')
-    section.append(el('h3', '', tr('Шифрование библиотеки', 'Library encryption')))
+    const section = el('section', 'vault-settings-section space-protection')
+    const heading=el('h3','',spaceName?tr('Защита пространства','Space protection'):tr('Локальная библиотека','Local library'))
+    heading.tabIndex=-1
+    section.append(heading)
     view.panel.append(section)
-    const description = !available
-      ? tr('Шифрование доступно в настольном приложении Videron.', 'Encryption is available in the Videron desktop app.')
-      : tr('Этот пароль защищает пространства в локальной библиотеке. Для пространства в отдельной папке можно задать свой пароль при создании.', 'This password protects spaces in your local library. For a space in its own folder, you can set a separate password when creating it.')
-    section.append(el('p', 'vault-hint', description))
+    const folder=folderProtection!==null
+    const activeEncrypted=folder?folderProtection:encrypted
+    const state=activeEncrypted?tr('Зашифровано · открыто','Encrypted · unlocked'):tr('Без пароля пространства','No space password')
+    if(available)section.append(el('p','space-protection-state',[spaceName,state].filter(Boolean).join(' — ')))
+    const libraryScope=tr('Пароль библиотеки действует на все пространства, сохранённые в библиотеке Videron на этом устройстве.','The library password covers every space stored in the Videron library on this device.')
+    section.append(el('p','vault-hint',!available?tr('Шифрование доступно в настольном приложении Videron.', 'Encryption is available in the Videron desktop app.')
+      : !folder?libraryScope:activeEncrypted?tr('Карта, заметки и история этой папки защищены отдельным паролем пространства.','The map, notes and history in this folder are encrypted with the space password.')
+      : tr('Эта папка хранит карту и заметки без общего пароля. Можно создать зашифрованную копию в другой папке.','This folder stores the map and notes without a space password. You can create an encrypted copy in another folder.')))
     const actions = el('div', 'vault-settings-actions')
-    if (available && (encrypted || canLock) && onLock) {
-        const lock = button(tr('Заблокировать сейчас', 'Lock now'), 'primary', () => {
-          view.close(true)
-          onLock()
-        })
-        actions.append(lock)
+    let returnTarget=heading
+    function libraryActions(target){
+      for(const mode of encrypted?['change','remove']:['set']){
+        const label=mode==='set'?tr('Задать пароль библиотеки','Set library password'):mode==='change'?tr('Сменить пароль библиотеки','Change library password'):tr('Снять пароль библиотеки','Remove library password')
+        const action=button(label,mode==='set'?'primary':'secondary',()=>edit(mode))
+        target.append(action)
+        if(focus===mode)returnTarget=action
+      }
     }
-    if (available && encrypted) {
-      actions.append(button(tr('Сменить пароль', 'Change password'), 'secondary', () => edit('change')),
-        button(tr('Снять пароль', 'Remove password'), 'secondary', () => edit('remove')))
-    } else if (available) {
-      actions.append(button(tr('Задать пароль', 'Set password'), 'primary', () => edit('set')))
-    }
+    if(available && !folder)libraryActions(actions)
+    if(onSeparate)actions.append(button(folder?tr('Создать зашифрованную копию…','Create encrypted copy…'):
+      tr('Отдельный пароль пространства…','Separate space password…'),folder?'primary':'secondary',()=>{
+        view.close(true);onSeparate()
+      }))
+    if (available && (encrypted || canLock) && onLock) actions.append(button(tr('Заблокировать сейчас','Lock now'),activeEncrypted?'primary':'secondary',()=>{
+      view.close(true);onLock()
+    }))
     section.append(actions)
+    if(available && folder){
+      const details=el('details','space-library-password')
+      details.append(el('summary','',tr('Пароль локальной библиотеки','Local library password')))
+      details.append(el('p','vault-hint',libraryScope))
+      const controls=el('div','vault-settings-actions')
+      libraryActions(controls);details.append(controls);section.append(details)
+      if(returnTarget!==heading)details.open=true
+    }
     if (available && onIdleMinutesChange) {
       view.panel.append(idleSettings(view, idleMinutes, async minutes => {
         await onIdleMinutesChange(minutes)
         idleMinutes = minutes
       }))
     }
-    view.panel.querySelector('.theme-option input:checked').focus()
+    if (native?.VoiceStatus) {
+      voice = mountVoiceSettings(native)
+      view.panel.append(voice.element)
+    }
+    if (native?.ListAgentClients) view.panel.append(agentClientSettings(view, native, agentSession))
+    if(focus)returnTarget.focus()
+    else view.panel.querySelector('.theme-option input:checked').focus()
   }
-  show()
+  show(focusProtection?'protection':'')
   return view.done
 }

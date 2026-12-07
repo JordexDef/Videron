@@ -8,7 +8,7 @@ To keep note contents private from the server, enable folder encryption when cre
 
 ## Install on Linux
 
-Use a Linux VPS or a home virtual machine running systemd, such as Debian or Ubuntu Server. Run `uname -m` to check its architecture. Download the matching archive and extract it on the server, then change to the directory containing `install.sh` and `videron-sync`. [Linux x86_64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-linux-amd64.tar.gz) · [Linux aarch64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-linux-arm64.tar.gz)
+Use a Linux VPS or a home virtual machine running systemd, such as Debian or Ubuntu Server. Run `uname -m` to check its architecture. Download the matching archive and extract it on the server, then change to the directory containing `install.sh` and `videron-sync`. [Linux x86_64](https://github.com/JordexDef/Videron/releases/download/v0.54.0/Videron-Sync-0.54.0-linux-amd64.tar.gz) · [Linux aarch64](https://github.com/JordexDef/Videron/releases/download/v0.54.0/Videron-Sync-0.54.0-linux-arm64.tar.gz)
 
 Pass the address your computers will use to reach the server. Replace the example domain with your own domain or public IP address.
 
@@ -22,14 +22,14 @@ On the first installation, enter and confirm a server password in the terminal. 
 
 ## Run on Windows or macOS
 
-**Windows.** Download the server EXE for your processor. Rename it to `videron-sync.exe` and open PowerShell in that folder. [Windows x64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-windows-amd64.exe) · [Windows ARM64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-windows-arm64.exe)
+**Windows.** Download the server EXE for your processor. Rename it to `videron-sync.exe` and open PowerShell in that folder. [Windows x64](https://github.com/JordexDef/Videron/releases/download/v0.54.0/Videron-Sync-0.54.0-windows-amd64.exe) · [Windows ARM64](https://github.com/JordexDef/Videron/releases/download/v0.54.0/Videron-Sync-0.54.0-windows-arm64.exe)
 
 ```powershell
 .\videron-sync.exe -set-password
 .\videron-sync.exe -public sync.example.net
 ```
 
-**macOS.** Extract the server archive and open Terminal in the folder containing `videron-sync`. The same download works on Apple silicon and Intel. [Download for macOS](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-macOS-universal.tar.gz)
+**macOS.** Extract the server archive and open Terminal in the folder containing `videron-sync`. The same download works on Apple silicon and Intel. [Download for macOS](https://github.com/JordexDef/Videron/releases/download/v0.54.0/Videron-Sync-0.54.0-macOS-universal.tar.gz)
 
 ```sh
 ./videron-sync -set-password
@@ -55,7 +55,7 @@ You can also configure this through `sudo systemctl edit videron-sync`. Under `[
 1. Bridge the VM's network adapter to your home network. In OpenWrt's DHCP settings, assign an unused LAN address, such as `192.168.1.50`, to the VM's MAC address. In LuCI 24.10, open **Network → DHCP and DNS → Static Leases**. Renew the DHCP lease and run `ip -br address` inside the VM to verify the address.
 2. For direct inbound connections, you need a reachable public address. For a changing public IPv4 address, install the `luci-app-ddns` package in OpenWrt. Under **Services → Dynamic DNS**, choose your provider, enter your domain and credentials, and enable updates for the **A** record. Give the installer that domain name. For a static public IPv4 address, you can enter the IP address directly. [OpenWrt DDNS guide](https://openwrt.org/docs/guide-user/services/ddns/client)
 3. Under **Network → Firewall → Port Forwards**, add a **TCP** rule from external zone **wan**, port **8743**, to zone **lan**, the VM's LAN address (for example, **192.168.1.50**), and port **8743**. Select **Save & Apply** and allow the same port in the VM's firewall. [OpenWrt firewall configuration](https://openwrt.org/docs/guide-user/firewall/firewall_configuration)
-4. Test from a different network, for example by connecting a laptop to a mobile hotspot. In Videron, open **Your server…**, enter the domain and server password, and select **Check connection**.
+4. Test from a different network, for example by connecting a laptop to a mobile hotspot. In Videron, open **Connect to server…**, enter the domain and server password, and select **Sign in to server**.
 
 If that check fails, compare OpenWrt's WAN IPv4 address with the connection's public IPv4 address. A WAN address in `100.64.0.0/10` often indicates carrier-grade NAT (CGNAT). Another home router may also assign a private address to OpenWrt. If you control both routers, forward the port on both or put the upstream router into bridge mode. With ISP-managed CGNAT, request a public address from the provider, host the service on a VPS, or connect your home server through a tunnel. DDNS keeps the DNS record current. Your provider's network determines whether inbound connections can reach your router. [Tunnel setup](#connect-from-home-through-cloudflare-tunnel) · [Shared address space for CGNAT, RFC 6598](https://www.rfc-editor.org/rfc/rfc6598)
 
@@ -80,21 +80,21 @@ For the sync hostname, choose the **HTTP** service and set the destination to `h
 
 ## Connect two computers
 
-1. On the first computer, open the space containing your notes. Click the connection status at the bottom of the sidebar and open the server connection settings. Enter the server address and password. Use `hostname:port` for a custom port. Videron remembers the verified address. Select an existing project or create one. After upgrading a server from 0.45, its original space appears as **Main project**.
+1. On the first computer, open the space containing your notes. Select **Connect to server…** from the space menu and enter the server address and password. Use `hostname:port` for a custom port. Choose **Connect this space** for an empty server project. If the server already holds notes, choose **Connect this space… → Create and connect** to publish your space as a separate project.
 2. On the second computer, select the same project and open it from the server. Videron creates a working copy in the app's data directory or offers to open an existing copy. You can also choose your own folder. For an encrypted project, enter the space password.
-3. Edit a different note on each computer. After syncing, both changes appear in the space. If Videron asks you to resolve a conflict, compare the versions and select **Apply choices**. To sync manually, use **Your server… → Sync now**.
+3. Edit a different note on each computer. After syncing, both changes appear in the space. If versions of the same note conflict, select the copy to keep and confirm the choice. **Decide later** keeps the decision pending. To sync manually, use **Sync settings… → Sync now**.
 
-The bottom of the sidebar shows the server name and connection status for the current space. The dot turns green when connected and loses its green color if the connection drops. Click the status to see the connection type, working folder, and time of the last successful sync. You can retry a failed connection here.
+The sidebar shows the server name and sync status for the current space. **Saved to server** confirms that the server received the saved changes. Click the status for the connection type, working folder and time of the last successful sync, or to retry after an interruption.
 
 **Post-quantum key exchange** shows the key exchange and TLS version negotiated with Videron Sync, including through a Cloudflare Tunnel. Select **Require for this server** to apply the requirement to its projects on this computer. If a connection cannot negotiate a post-quantum exchange, sync stops and local edits stay on the device.
 
-To move the working copy, open **Your server → Projects and folder…** and select a new empty folder. You can move the current working copy with its history and server connection. To start a separate collection of notes, create a new project and give it a name. The original project stays in the server's project list.
+To move the working copy, open **Sync settings… → Projects and folder…** and select a new empty folder. You can move the current working copy with its history and server connection. To start a separate collection of notes, create a new project and give it a name. The original project stays in the server's project list.
 
 ## Maintain the server
 
 ### Rename or remove a project
 
-With both client and server running version 0.47 or later, open **Your server → Projects and folder…**, select a project, and click **Rename**. Connected computers see the new name on their next sync. They keep their working folders and the password for an encrypted space.
+With both client and server running version 0.47 or later, open **Sync settings… → Projects and folder…**, select a project, and click **Rename**. Connected computers see the new name on their next sync. They keep their working folders and the password for an encrypted space.
 
 **Delete from server…** asks you to confirm the project by name. It removes the project's notes and history from the server for everyone. Computers that downloaded the project keep their local copies. On their next connection, those copies stop syncing and retain edits made offline. Anyone with access to the server's project list can manage its projects.
 

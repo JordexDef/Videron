@@ -35,9 +35,10 @@ export async function checkFolder({page,pid,dir}) {
   for (const _ of prefix) await page.keyboard.press('ArrowRight');
   for (const _ of label) await page.keyboard.press('Shift+ArrowRight');
   assert.equal(await page.evaluate(()=>getSelection().toString()),label);
+  await button('Insert').click();
   await Promise.all([
     shell(['-Mode','choose','-Folder',folder,'-OwnerPid',String(pid)]),
-    button('Link to folder').click()
+    page.getByRole('menuitem',{name:'Link to folder',exact:true}).click()
   ]);
   const link=paragraph.locator('a[data-folder-path]');
   await link.waitFor();

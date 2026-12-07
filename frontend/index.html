@@ -60,12 +60,16 @@
   <div id="shell" hidden>
     <aside class="sidebar" id="sidebar">
       <div class="brand"><img src="icon.svg" alt=""><span>Videron</span></div>
-      <button class="workspace-switch" id="workspace-switch" aria-haspopup="menu" aria-expanded="false"><span class="workspace-avatar" data-i="layers"></span><span class="workspace-names"><small data-en="Space">Пространство</small><strong id="space-name"></strong></span><i data-i="chevrons"></i></button>
+      <div class="workspace-controls">
+        <button class="workspace-switch" id="workspace-switch" type="button" aria-haspopup="menu" aria-expanded="false"><span class="workspace-avatar" id="space-avatar" data-i="layers"></span><span class="workspace-names"><small id="space-protection-label" data-en="Space">Пространство</small><strong id="space-name"></strong></span><i data-i="chevronDown"></i></button>
+        <button id="workspace-create" type="button" aria-label="Создать пространство" data-en-aria="Create space" title="Создать пространство" data-en-title="Create space"><i data-i="plus"></i></button>
+      </div>
       <nav>
         <div class="nav-label" data-en="Library">Библиотека</div>
         <button class="nav-item active" data-page="map"><i data-i="map"></i><span data-en="Note map">Карта заметок</span></button>
         <button class="nav-item" data-page="list"><i data-i="list"></i><span data-en="All notes">Все заметки</span><small id="all-count">0</small></button>
         <button class="nav-item" data-page="pinned"><i data-i="pin"></i><span data-en="Pinned notes">Закреплённые</span><small id="pin-count">0</small></button>
+        <button class="nav-item" data-page="tasks"><i data-i="checklist"></i><span data-en="Open tasks">Открытые задачи</span></button>
         <div class="nav-label area-label"><span data-en="Areas and notes">Области и заметки</span><button class="icon-button" id="new-area" title="Создать область" aria-label="Создать область" data-en-title="Create area" data-en-aria="Create area"><i data-i="plus"></i></button></div>
         <div id="areas"></div>
       </nav>
@@ -97,6 +101,7 @@
             </section>
             <p id="workspace-status-error" hidden></p>
             <div class="workspace-status-actions">
+              <button class="button secondary" id="workspace-status-review" type="button" data-en="Compare versions" hidden>Сравнить версии</button>
               <button class="button secondary" id="workspace-status-save" type="button" data-en="Retry save" hidden>Повторить сохранение</button>
               <button class="button secondary" id="workspace-status-retry" type="button" data-en="Retry connection" hidden>Повторить подключение</button>
               <button class="button secondary" id="workspace-status-manage" type="button" hidden></button>
@@ -110,7 +115,7 @@
         <div class="crumbs"><button id="sidebar-toggle" class="icon-button" aria-controls="sidebar" aria-expanded="true"><i data-i="panelClose"></i></button><span class="crumb-divider"></span><span id="crumb-space"></span><i data-i="chevron"></i><strong id="crumb-page"></strong></div>
         <div class="workspace-search">
           <button id="search" class="search-button" aria-keyshortcuts="Control+K Control+Shift+F" title="Поиск по заметкам (Ctrl+K / Ctrl+Shift+F)" data-en-title="Search notes (Ctrl+K / Ctrl+Shift+F)"><i data-i="search"></i><span id="search-label" data-en="Search notes">Поиск по заметкам</span><span id="map-search-query" hidden></span><span id="map-search-count" role="status" hidden></span><kbd>Ctrl K</kbd></button>
-          <button id="clear-map-search" class="icon-button" type="button" aria-keyshortcuts="Escape" title="Снять подсветку (Esc)" data-en-title="Clear highlights (Esc)" aria-label="Снять подсветку" data-en-aria="Clear highlights" hidden><i data-i="x"></i></button>
+          <button id="clear-map-search" class="icon-button" type="button" aria-keyshortcuts="Escape" title="Снять подсветку (Esc)" data-en-title="Clear highlights (Esc)" aria-label="Снять подсветку" data-en-aria="Clear highlights" hidden><i data-i="x"></i><kbd aria-hidden="true">Esc</kbd></button>
         </div>
       </header>
       <section id="space-welcome" aria-labelledby="welcome-title" hidden>
@@ -118,16 +123,16 @@
         <h2 id="welcome-title" data-en="Open a space">Откройте пространство</h2>
         <div>
           <button id="welcome-create" type="button" class="button primary"><i data-i="plus"></i><span data-en="Create space">Создать пространство</span></button>
+          <button id="welcome-server" type="button" class="button secondary" hidden><i data-i="globe"></i><span data-en="Connect to server">Подключиться к серверу</span></button>
           <button id="welcome-folder" type="button" class="button secondary"><i data-i="folder"></i><span data-en="Open from folder">Открыть из папки</span></button>
         </div>
       </section>
       <section class="page">
         <div class="surface-actions">
-          <div class="create-control" role="group" aria-label="Создание заметок" data-en-aria="Create notes">
+          <div class="create-control" role="group" aria-label="Создание" data-en-aria="Create">
             <button id="new-note" type="button" class="button primary" aria-label="Новая заметка" data-en-aria="New note" aria-keyshortcuts="Control+N" title="Создать текстовую заметку (Ctrl+N)" data-en-title="Create a text note (Ctrl+N)"><i data-i="newTextNote"></i><span data-en="New note">Новая заметка</span></button>
             <button id="new-canvas" type="button" class="button secondary" aria-label="Новый холст" data-en-aria="New canvas" aria-keyshortcuts="Control+Shift+N" title="Создать заметку-холст (Ctrl+Shift+N)" data-en-title="Create a canvas note (Ctrl+Shift+N)"><i data-i="newCanvas"></i><span data-en="New canvas">Новый холст</span></button>
-            <button id="new-data" type="button" class="button secondary" aria-label="Создать заметку с данными" data-en-aria="Create data note" title="Создать заметку с данными" data-en-title="Create data note"><i data-i="newData"></i><span data-en="Data">Данные</span></button>
-            <button id="new-quick" type="button" class="button secondary" aria-label="Создать быструю заметку" data-en-aria="Create quick note" title="Создать быструю заметку" data-en-title="Create quick note"><i data-i="newQuick"></i><span data-en="Quick note">Быстрая</span></button>
+            <button id="map-add" type="button" class="button secondary" aria-haspopup="menu" aria-expanded="false" aria-label="Добавить" data-en-aria="Add"><span data-en="Add">Добавить</span><i data-i="chevronDown"></i></button>
           </div>
           <div class="create-control map-options">
             <button id="routes" class="button secondary" type="button" aria-expanded="false" aria-label="Маршруты" data-en-aria="Routes" title="Маршруты" data-en-title="Routes"><i data-i="route"></i><span data-en="Routes">Маршруты</span></button>
@@ -141,7 +146,7 @@
             <h2 data-en="Start with a single thought">Начните с одной мысли</h2>
             <p><span data-en="Create a note to place it on the map.">Создайте заметку, и она появится на карте.</span><br><span data-en="Shared tags link related notes.">Общие теги связывают заметки.</span></p>
             <button class="button primary first-note" id="first-note"><i data-i="plus"></i><span data-en="Create a note">Создать заметку</span></button>
-            <button class="text-button" id="import-notes-empty" type="button" hidden><i data-i="import"></i><span data-en="Import notes…">Импорт заметок…</span></button>
+            <button class="text-button" id="import-notes-empty" type="button" hidden><i data-i="import"></i><span data-en="Import from Obsidian or files…">Импорт из Obsidian и файлов…</span></button>
             <button class="text-button" id="try-demo"><span data-en="Explore the demo">Посмотреть пример</span><i data-i="arrowUpRight"></i></button>
           </div>
           <div id="selection" class="selection" hidden></div>
@@ -150,7 +155,7 @@
             <button id="cancel-link" class="icon-button" type="button" title="Отменить связь" data-en-title="Cancel linking" aria-label="Отменить связь" data-en-aria="Cancel linking"><i data-i="x"></i></button>
           </div>
           <div class="dock tools" aria-label="Инструменты карты" data-en-aria="Map tools">
-            <button data-tool="select" class="icon-button active" title="Выбор (V) · обведите рамкой или добавьте заметки с Shift" aria-label="Выбор" data-en-title="Select (V) · drag a box or Shift-click to add notes" data-en-aria="Select"><i data-i="pointer"></i></button>
+            <button data-tool="select" class="icon-button active" title="Выбор (V) · обведите рамкой или добавьте заметки с Shift" aria-label="Выделить" data-en-title="Select (V) · drag a box or Shift-click to add notes" data-en-aria="Select"><i data-i="boxSelect"></i><span data-en="Select">Выделить</span></button>
             <button data-tool="hand" class="icon-button" title="Перемещение (H) · также пробел или средняя кнопка мыши" aria-label="Перемещение" data-en-title="Pan (H) · also Space-drag or middle-drag" data-en-aria="Pan"><i data-i="hand"></i></button>
             <span></span><button data-tool="link" class="icon-button" title="Связать заметки (L)" aria-label="Связать заметки" data-en-title="Link notes (L)" data-en-aria="Link notes"><i data-i="link"></i></button>
             <button type="button" data-tool="ink" class="icon-button" title="Рисовать на карте (P)" aria-label="Рисовать на карте" aria-keyshortcuts="P" aria-pressed="false" data-en-title="Draw on the map (P)" data-en-aria="Draw on the map"><i data-i="edit"></i></button>

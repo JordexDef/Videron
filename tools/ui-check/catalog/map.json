@@ -1,5 +1,8 @@
 {
   "actions": [
+    {"id":"map.locate-import","label":"Find an imported folder on the map","entry":"Use the folder link after importing, or open the area and choose Show on map.","source":"frontend/app.js"},
+    {"id":"map.quick-entry","label":"Capture a quick note entry","entry":"Use Add entry beside a quick note bubble, then Save.","source":"frontend/map-quick-entry.js"},
+    {"id":"map.quick-dictation","label":"Dictate a quick note entry","entry":"Use the microphone beside the bubble or Dictate in its draft.","source":"frontend/quick-note-voice.js"},
     {
       "id": "map.viewMap",
       "label": "Open the note map",
@@ -213,7 +216,7 @@
     {
       "id": "map.gridCreate",
       "label": "Create a grid with an optional name",
-      "entry": "New area → Grid → Create area",
+      "entry": "Add → Grid, or New area → Grid → Create grid",
       "source": "frontend/app.js"
     },
     {
@@ -356,6 +359,40 @@
     }
   ],
   "scenarios": [
+    {"id":"map.task-status-card","actions":["map.zoom"],"steps":["Zoom into a linked task with an empty body in both themes.","Move to a normal note, tasks with a missing or private parent, and a locked note."],"expected":"The empty task shows its localized status. Normal notes show their excerpts, protected relationships have no status, and a locked note closes the card.","risk":"high"},
+    {"id":"map.change-stage-ux","actions":["map.showArea","map.undo"],"steps":["Open a note's context menu on an existing stage track and inspect the available stages.","Open the same track from the sidebar, change a note's stage using the keyboard, and undo the move."],"expected":"The current stage is marked, full stages cannot be selected, and changing stage moves only the intended note. Undo restores its original place.","risk":"medium"},
+    {"id":"map.marquee-feedback","actions":["map.selectBox"],"steps":["Extend a marquee from empty space over two notes, then an entire occupied grid. Verify that the preview names each selection before release.","Delete the selected grid, verify all notes remain, undo and cancel a second marquee."],"expected":"The preview describes the selection Delete will act on and disappears on release or cancellation, with either motion preference and in both themes.","risk":"high"},
+    {"id":"map.import-location-ux","actions":["map.locate-import"],"steps":["Import nested notes while displaying a list and starting from a distant camera.","Open the imported folder from the confirmation, locate a subfolder, then reopen it from the tree after reloading."],"expected":"The map focuses the imported notes and the same folder can be found again in both themes.","risk":"high"},
+    {"id":"map.quick-capture-ux","actions":["map.quick-entry"],"steps":["Open a quick draft from the bubble at desktop and narrow widths.","Resume a draft after Escape, discard it explicitly, then save two entries using the button and keyboard."],"expected":"Typing leaves the microphone off. A saved entry appears once at the top and the draft controls fit in either theme.","risk":"high"},
+    {"id":"map.quick-voice-ux","actions":["map.quick-entry","map.quick-dictation"],"steps":["Recover from a microphone permission error and start dictation.","Observe a partial transcript, then finish and save during recognition."],"expected":"Both themes distinguish active capture from finalization. One entry contains the final phrase and preserves the typed text.","risk":"high"},
+    {
+      "id": "map.compact-create-menu",
+      "actions": ["map.newText", "map.gridCreate"],
+      "steps": ["Use the creation toolbar in a narrow window in each theme.", "Open Add with the keyboard, return focus with Escape and create a quick entry."],
+      "expected": "All controls fit, each additional action has a name, and the quick entry is saved.",
+      "risk": "medium"
+    },
+    {
+      "id": "map.selection-by-caption",
+      "actions": ["map.clickSelect", "map.selectBox", "map.selectTool"],
+      "steps": ["Click note captions to select and extend a selection, then open a note.", "Check the selection tool and count in both themes."],
+      "expected": "Visible captions act as part of their notes. Selection feedback and the move action are distinct.",
+      "risk": "medium"
+    },
+    {
+      "id": "map.drag-destinations",
+      "actions": ["map.drag", "map.gridSwap", "map.undo"],
+      "steps": ["Drag a group across a nested area and into a grid in both themes.", "Try dropping on a full grid, and undo a successful move."],
+      "expected": "The preview identifies the actual destination or full grid. Undo restores the original memberships and positions.",
+      "risk": "high"
+    },
+    {
+      "id": "map.grid-creation-ux",
+      "actions": ["map.gridCreate", "map.gridEdit"],
+      "steps": ["Create an unnamed grid on the map in each theme.", "Open an existing stage track and edit it."],
+      "expected": "Grid creation focuses on its dimensions. Existing tracks retain their stages and notes.",
+      "risk": "medium"
+    },
     {
       "id": "map.mixed-delete",
       "actions": [

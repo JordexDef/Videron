@@ -17,6 +17,7 @@ import { lineEndingSupport, sourceSlice, insertedEndings, tableTransformEndings,
 import { textDocument, buildDataDocument } from './data-document.js'
 import { captureDataHistory, restoreDataHistory, dataTitle, dataTitleSupport, changeDataTitle } from './data-editor-history.js'
 import { mountDelimitedGrid } from './delimited-grid.js'
+import { detectDelimitedFormat, delimiterSampleLimit } from './delimited-format.js'
 import { mountAgentTaskList } from './agent-task-list.js'
 
 function element(tag, className, label) {
@@ -129,7 +130,7 @@ function readTextFile(file,signal) {
 }
 
 export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNote,onSearch,onReturn,
-  beforeClose,manageProtection,isProtected,saveIndicator,agentButton,agentTaskActions,historySession,backLabel=tr('К карте','Back to map')}) {
+  beforeClose,manageProtection,isProtected,openPrivacyMenu,saveIndicator,agentButton,agentTaskActions,historySession,backLabel=tr('К карте','Back to map')}) {
   const previousFocus = document.activeElement
   const root = element('section','vd-editor ve-data-editor')
   root.setAttribute('role','region')
@@ -161,12 +162,15 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
   header.append(editorButton(backLabel,'back',goBack,true),element('span','ve-head-divider'),title,saveIndicator ?? element('span','ve-spacer'))
   if (onSearch) header.append(noteSearchButton(() => {flush(); onSearch()}))
   if (agentButton) header.append(agentButton)
-  if (manageProtection) header.append(notePrivacyButton(() => {flush(); return manageProtection()},isProtected))
+  if (manageProtection) header.append(notePrivacyButton(() => {flush(); return manageProtection()},isProtected,openPrivacyMenu))
   header.append(details.toggle)
 
   const menuHost = element('div','vd-data-menu-host'), menu = element('div','vd-data-menu')
   menu.hidden = true; menu.setAttribute('role','menu'); menu.id = 'vd-data-operations'
-  const menuButton = editorButton(tr('Строки','Lines'),null,() => showMenu(menu.hidden),true)
+  const menuButton = editorButton(tr('Строки','Lines'),null,() => showMenu(menu.hidden))
+  menuButton.removeAttribute('aria-label')
+  menuButton.removeAttribute('title')
+  menuButton.append(element('span','vd-data-lines-label',tr('Строки','Lines')),element('span','vd-data-more-label',tr('Ещё','More')))
   menuButton.classList.add('vd-data-menu-button')
   menuButton.setAttribute('aria-haspopup','menu'); menuButton.setAttribute('aria-controls',menu.id)
   menuButton.setAttribute('aria-expanded','false')
@@ -184,32 +188,60 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
     }
   }
   menuHost.append(menuButton,menu)
-  menu.addEventListener('keydown',event => {
-    const choices = Array.from(menu.querySelectorAll('button')), i = choices.indexOf(document.activeElement)
-    if (event.key === 'Escape') {event.preventDefault(); event.stopPropagation(); showMenu(false); menuButton.focus()}
+  function navigateMenu(event,close,trigger) {
+    const choices = Array.from(event.currentTarget.querySelectorAll('button')).filter(button => button.getClientRects().length), i = choices.indexOf(document.activeElement)
+    if (event.key === 'Escape') {event.preventDefault(); event.stopPropagation(); close(); trigger.focus()}
     if (['ArrowDown','ArrowUp','Home','End'].includes(event.key)) {
       event.preventDefault()
       choices[event.key === 'Home' ? 0 : event.key === 'End' ? choices.length-1 :
         (i + (event.key === 'ArrowUp' ? -1 : 1) + choices.length) % choices.length].focus()
     }
-  })
+  }
+  menu.addEventListener('keydown',event => navigateMenu(event,() => showMenu(false),menuButton))
   root.addEventListener('focusin',e => {if (!menu.hidden && !menuHost.contains(e.target)) showMenu(false)})
   root.addEventListener('pointerdown',e => {if (!menu.hidden && !menuHost.contains(e.target)) showMenu(false)})
 
   const fileInput = element('input',''); fileInput.type = 'file'; fileInput.hidden = true
   fileInput.accept = ['text/*', ...Object.keys(extensions).map(ext => '.'+ext)].join(',')
   const insertFile = editorButton(tr('Вставить файл…','Insert file…'),'folder',() => fileInput.click(),true)
+  const compactImport = editorButton(insertFile.title,'folder',() => {showMenu(false); fileInput.click()},true)
+  compactImport.classList.add('vd-data-compact-file')
+  compactImport.setAttribute('role','menuitem')
+  menu.append(compactImport)
   const mode = element('div','vd-data-view-switch')
   mode.setAttribute('role','group'); mode.setAttribute('aria-label',tr('Представление данных','Data view'))
   const textButton = editorButton(tr('Текст','Text'),null,() => {showText(); view.focus()},true)
-  const tableButton = editorButton(tr('Таблица','Table'),null,showTable,true)
+  const tableButton = editorButton(tr('Таблица','Table'),null,requestTable,true)
   textButton.dataset.dataView = 'text'; tableButton.dataset.dataView = 'table'
-  mode.append(textButton,tableButton)
+  const separators = element('div','vd-data-menu vd-separators')
+  separators.hidden = true
+  separators.setAttribute('role','menu')
+  separators.setAttribute('aria-label',tr('Разделитель столбцов','Column separator'))
+  separators.id = 'vd-data-separators'
+  separators.append(element('div','vd-data-scope',tr('Разделитель столбцов','Column separator')))
+  for (const [value,label] of [['csv',tr('Запятая (CSV)','Comma (CSV)')],['tsv',tr('Табуляция (TSV)','Tab (TSV)')]]) {
+    const choice = editorButton(label,null,() => openAsTable(value),true)
+    choice.setAttribute('role','menuitem')
+    separators.append(choice)
+  }
+  function closeSeparators() {
+    separators.hidden = true
+    tableButton.removeAttribute('aria-expanded')
+    tableButton.removeAttribute('aria-controls')
+  }
+  separators.addEventListener('keydown',event => navigateMenu(event,closeSeparators,tableButton))
+  root.addEventListener('focusin',event => { if (!mode.contains(event.target)) closeSeparators() })
+  root.addEventListener('pointerdown',event => { if (!mode.contains(event.target)) closeSeparators() })
+  mode.append(textButton,tableButton,separators)
   const find = editorButton(tr('Найти и заменить','Find and replace'),'findInNote',findInText)
   const undoButton = editorButton(tr('Отменить','Undo'),'undo',() => applyHistory(undo))
   const redoButton = editorButton(tr('Повторить','Redo'),'redo',() => applyHistory(redo))
-  const divider = element('span','ve-divider')
-  bar.append(format,mode,divider,menuHost,insertFile,fileInput,element('span','ve-divider'),find,undoButton,redoButton)
+  insertFile.classList.add('vd-data-file')
+  const sourceTools = element('div','vd-data-source-tools')
+  const commands = element('div','vd-data-commands')
+  sourceTools.append(menuHost,insertFile,fileInput)
+  commands.append(find,undoButton,redoButton)
+  bar.append(mode,format,sourceTools,commands)
   const lines = element('span','vd-data-lines'), message = element('span','vd-data-message')
   message.setAttribute('role','status')
   function cancelTextOperation() {
@@ -269,11 +301,19 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
     }
   }
   function setLanguage() {
-    showText()
-    view.dispatch({effects:languageSlot.reconfigure(formats[format.value].extension())})
+    closeSeparators()
+    const effects = languageSlot.reconfigure(formats[format.value].extension())
+    if (grid && (format.value === 'csv' || format.value === 'tsv')) {
+      releaseTable()
+      tableState = tableState.update({effects}).state
+      mountTable()
+    } else {
+      showText()
+      view.dispatch({effects})
+    }
     onChange?.({dataLanguage:format.value})
   }
-  format.onchange = () => {setLanguage(); view.focus()}
+  format.onchange = () => {setLanguage(); focusContent()}
   const editorExtensions = [
     lineEndingSupport(source), dataTitleSupport(title.value), languageSlot.of(formats[format.value].extension()), syntaxHighlighting(palette), indentOnInput(),
     bracketMatching(), historySlot.of(history()), lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(),
@@ -325,11 +365,11 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
   }
 
   function syncViewButtons() {
-    mode.hidden = format.value !== 'csv' && format.value !== 'tsv'
+    mode.hidden = !['text','csv','tsv'].includes(format.value)
     const tabular = !tableHost.hidden
     textButton.setAttribute('aria-pressed',String(!tabular))
     tableButton.setAttribute('aria-pressed',String(tabular))
-    host.hidden = footer.hidden = divider.hidden = menuHost.hidden = insertFile.hidden = tabular
+    host.hidden = footer.hidden = sourceTools.hidden = tabular
   }
   function focusContent() { if (grid) grid.focus(); else view.focus() }
   function releaseTable() {
@@ -339,6 +379,7 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
     }
   }
   function showText() {
+    closeSeparators()
     releaseTable()
     tableHost.hidden = true
     syncViewButtons()
@@ -379,6 +420,22 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
     reconfigure([]); reconfigure(history())
     status(tableState ?? view.state)
   }
+  function requestTable() {
+    if (format.value !== 'text') {showTable(); return}
+    if (!separators.hidden) {closeSeparators(); return}
+    const doc = view.state.doc
+    const inferred = detectDelimitedFormat(doc.sliceString(0, Math.min(doc.length, delimiterSampleLimit+1)))
+    if (inferred) {openAsTable(inferred); return}
+    separators.hidden = false
+    tableButton.setAttribute('aria-expanded','true')
+    tableButton.setAttribute('aria-controls',separators.id)
+    separators.querySelector('button').focus()
+  }
+  function openAsTable(value) {
+    format.value = value
+    setLanguage()
+    showTable()
+  }
   function showTable() {
     if (grid) { grid.focus(); return }
     if (format.value !== 'csv' && format.value !== 'tsv') return
@@ -391,10 +448,17 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
     tableState = view.state; view.destroy(); view = null
     tableHost.hidden = false
     syncViewButtons()
+    mountTable()
+  }
+  function mountTable() {
     gridFormat = format.value
     let restore = lastTableView?.format === gridFormat ? lastTableView.state : null
-    if (restore && lastTableView.revision !== docRevision)
-      restore = {scrollTop:restore.scrollTop,scrollLeft:restore.scrollLeft}
+    if (restore && lastTableView.revision !== docRevision) {
+      // The source may have new columns. Ask for the keys again while keeping
+      // the user's choice of how to identify duplicate rows.
+      const {scrollTop,scrollLeft,comparisonScope} = restore
+      restore = {scrollTop,scrollLeft,comparisonScope}
+    }
     grid = mountDelimitedGrid(tableHost,{
       source, format:gridFormat, header:hasHeader, restore,
       onHeaderChange(enabled) {
@@ -487,7 +551,7 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
       running?.abort(); commitTitle(); grid?.cancelOperation(); flush()
       const remember = historySession && (() =>
         historySession.save(captureDataHistory(tableState ?? view.state,source)))
-      if (!await finishNoteSession(root,beforeClose,remember)) return false
+      if (!await finishNoteSession(root,beforeClose,remember,reason)) return false
       releaseTable()
       finished = true; clearTimeout(flashTimer)
       window.removeEventListener('videron:themechange',applyTheme)

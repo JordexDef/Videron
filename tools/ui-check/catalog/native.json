@@ -45,7 +45,7 @@
     {
       "id": "native.save-secret",
       "label": "Save an entry in a credentials block",
-      "entry": "Protected note → Insert logins and passwords → enter a row",
+      "entry": "Protected note → Insert → Logins and passwords → enter a row",
       "source": "frontend/credential-block.js"
     },
     {
@@ -75,7 +75,7 @@
     {
       "id": "native.server",
       "label": "Check access to a sync server",
-      "entry": "Space switcher → Your server… → connect",
+      "entry": "Space switcher → Connect to server… → Sign in to server",
       "source": "frontend/workspace-server-ui.js"
     },
     {

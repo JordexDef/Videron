@@ -97,6 +97,9 @@ func rejoin(store *workspacestore.Store, p *syncclient.Profile, c *http.Client, 
 	release, err := session.MountFolder(dir, func(current *workspacestore.Session) (*workspacestore.Session, error) {
 		var err error
 		copy.session, err = store.PrepareRejoin(dir, m.Lineage, current)
+		if err == nil {
+			p.SyncedHead = copy.session.Head()
+		}
 		return copy.session, err
 	})
 	if err != nil {

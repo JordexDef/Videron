@@ -2,7 +2,7 @@ import {icon} from './art.js'
 import {tr, getLanguage} from './i18n.js'
 import {appendRuns, readRuns, marksForElement, setCaret, safeLink, editorDialog, editorButton, noteRelations,
   noteDetails, notePrivacyButton, noteSearchButton, finishNoteSession, keepTabInEditor} from './editor.js'
-import {createQuickEntry, quickNotePatch} from './quick-note.js'
+import {createQuickEntry, isQuickEntryTime, quickNotePatch} from './quick-note.js'
 import {openQuickNoteCapture} from './quick-note-capture.js'
 import {readClipboardParagraphs} from './clipboard-runs.js'
 import {sliceRuns} from './editor-text-range.js'
@@ -15,6 +15,7 @@ import {offsetAt, textRangeCursor} from './note-text-dom.js'
 import {blockText} from './search-location.js'
 import {historyDirection, primaryCommand, shortcutAria, shortcutLabel} from './shortcuts.js'
 import {mountAgentTaskList} from './agent-task-list.js'
+import {revealMovedRow} from './vertical-reorder.js'
 import {sameWorkspaceValue} from './workspace-merge.js'
 import {isFolderPath, openFolder} from './folder-links.js'
 
@@ -33,8 +34,8 @@ function quickButton(label, symbol, action) {
   return button
 }
 
-function isInstant(value) {
-  return Number.isFinite(value) && Math.abs(value)<=8640000000000000
+function caption(button,compact) {
+  button.append(el('span','ve-quick-caption',button.getAttribute('aria-label')),el('span','ve-quick-compact',compact))
 }
 
 export function quickEditorEntries(note) {
@@ -49,13 +50,13 @@ export function quickEditorEntries(note) {
       reserved.add(id)
     }
     seen.add(id)
-    if (!isInstant(created)) created=isInstant(note.created)?note.created:null
+    if (!isQuickEntryTime(created)) created=isQuickEntryTime(note.created)?note.created:null
     return id===block.id && created===block.created ? block : {...block,id,created}
   })
 }
 
 export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange, onClose, onOpenNote, onSearch, onReturn,
-  beforeClose, manageProtection, isProtected, saveIndicator, agentButton, agentTaskActions, historySession,
+  beforeClose, manageProtection, isProtected, openPrivacyMenu, saveIndicator, agentButton, agentTaskActions, historySession,
   backLabel=tr('К карте','Back to map')}) {
   const previousFocus = document.activeElement
   const root = el('section','vd-editor ve-quick-editor')
@@ -69,7 +70,7 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
   titleBox.setAttribute('aria-label',tr('Название заметки','Note title'))
   const toolbar = el('div','ve-toolbar ve-under-head ve-quick-tools')
   toolbar.setAttribute('role','group')
-  toolbar.setAttribute('aria-label',tr('Форматирование текста','Text formatting'))
+  toolbar.setAttribute('aria-label',tr('Инструменты быстрой заметки','Quick note tools'))
   const scroll = el('div','ve-scroll'), layout = el('div','ve-layout')
   const main = el('main','ve-main'), list = el('div','ve-quick-list')
   const empty = editorButton(tr('Добавить первую запись','Add the first entry'),null,()=>openCapture(empty),true)
@@ -95,6 +96,7 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
   const searchReveal = createSearchReveal({root,title:titleBox,scroll,focusBlock:focusAt,
     blockAt:index=>views[index] && {node:views[index].field}})
   const add = quickButton(tr('Добавить запись','Add entry'),'plus',()=>openCapture(add))
+  caption(add,tr('Запись','Entry'))
   const bold = editorButton(tr('Жирный','Bold'),'bold',()=>format('bold'))
   const italic = editorButton(tr('Курсив','Italic'),'italic',()=>format('italic'))
   const link = editorButton(tr('Вставить ссылку','Insert link'),'link',addLink)
@@ -102,26 +104,27 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
   color.type = 'color'; color.value = '#777777'
   color.title = tr('Цвет текста','Text color'); color.setAttribute('aria-label',color.title)
   color.onchange = ()=>format('foreColor',color.value)
-  const findButton = editorButton(tr('Найти в заметке','Find in note'),'findInNote',()=>find.open())
+  const findButton = editorButton(tr('Найти запись','Find entry'),'findInNote',()=>find.open())
+  caption(findButton,tr('Найти','Find'))
   const undo = editorButton(tr('Отменить','Undo'),'undo',()=>step(false))
   const redo = editorButton(tr('Повторить','Redo'),'redo',()=>step(true))
   for (const [button,key] of [[bold,'Ctrl+B'],[italic,'Ctrl+I'],[link,'Ctrl+K'],[findButton,'Ctrl+F'],[undo,'Ctrl+Z'],[redo,'Ctrl+Shift+Z']]) {
     button.title += ' ('+shortcutLabel(key)+')'; button.setAttribute('aria-keyshortcuts',shortcutAria(key))
   }
-  toolbar.append(add,el('span','ve-divider'),bold,italic,color,link,el('span','ve-divider'),findButton,undo,redo)
+  toolbar.append(add,findButton,el('span','ve-divider'),bold,italic,color,link,el('span','ve-divider'),undo,redo)
   toolbar.onmousedown = event=>{if (event.target.closest('button')) event.preventDefault()}
   head.append(editorButton(backLabel,'back',goBack,true),el('span','ve-head-divider'),titleBox,el('span','ve-spacer'),saveIndicator || count)
   if (saveIndicator) head.append(count)
   if (onSearch) head.append(noteSearchButton(onSearch))
   if (agentButton) head.append(agentButton)
-  if (manageProtection) head.append(notePrivacyButton(()=>{flush();return manageProtection()},isProtected))
+  if (manageProtection) head.append(notePrivacyButton(()=>{flush();return manageProtection()},isProtected,openPrivacyMenu))
   head.append(details.toggle)
   const tasks = mountAgentTaskList(note.id,notes,{...agentTaskActions,openNote:navigateTo})
-  main.append(empty,list,tasks.element); layout.append(main,details.panel); scroll.append(layout)
+  main.append(tasks.element,empty,list); layout.append(main,details.panel); scroll.append(layout)
   root.append(head,toolbar,scroll,live); document.body.append(root)
   tagNav.trackTitle(titleBox)
 
-  let paintedMatches, paintedPage
+  let paintedMatches, paintedPage, currentEntry
   const find = mountNoteFind(root,{
     records:()=>[{id:'title',text:title},...richBodyFindRecords(body)],
     selection(){
@@ -150,7 +153,13 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
         else registry.delete('videron-find-match')
       }
       const hit=matches[current]
-      if (hit) searchReveal.reveal(findTarget(hit),{persistent:true,scrollTo:reveal})
+      const row=hit && views[Number(hit.id)]?.row
+      if (row!==currentEntry) {
+        currentEntry?.classList.remove('is-find-current')
+        row?.classList.add('is-find-current')
+        currentEntry=row
+      }
+      if (hit) revealMatch(findTarget(hit),{persistent:true,scrollTo:reveal})
       else searchReveal.clear()
     },
     replace(edits){
@@ -166,11 +175,24 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
       if (hit.id==='title') {titleBox.focus();titleBox.setSelectionRange(hit.from,hit.to)}
       else focusAt(Number(hit.id),hit.from,hit.to)
     },
-  })
+  },{inlineAfter:toolbar})
 
   function findTarget(hit) {
     return hit.id==='title'?{kind:'title',start:hit.from,end:hit.to}:
       {kind:'body',ranges:[{index:Number(hit.id),start:hit.from,end:hit.to}]}
+  }
+  function revealMatch(target,options) {
+    const row=target?.kind==='body' && views[target.ranges[0]?.index]?.row
+    if (row && options?.scrollTo!==false) {
+      // Keep the entry's timestamp alongside the match when the whole entry fits.
+      // For a long entry the text reveal scrolls directly to the matched phrase.
+      const box=row.getBoundingClientRect(),port=scroll.getBoundingClientRect(),gap=6
+      if (box.height+gap*2<=port.height) {
+        if (box.top<port.top+gap) scroll.scrollTop+=box.top-port.top-gap
+        else if (box.bottom>port.bottom-gap) scroll.scrollTop+=box.bottom-port.bottom+gap
+      }
+    }
+    searchReveal.reveal(target,options)
   }
   const entryIndex = id=>body.findIndex(entry=>entry.id===id)
   function selection() {
@@ -208,15 +230,16 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
     const next=body.slice()
     next[index]={...next[index],runs}
     body=next
+    views[index].renderedRuns=runs
   }
   function captureInput(index) {
-    const field=views[index]?.field
-    if (!field) return
-    const runs=readRuns(field)
-    if (sameWorkspaceValue(runs,body[index].runs)) return
+    const view=views[index]
+    if (!view) return
+    const runs=readRuns(view.field)
+    if (sameWorkspaceValue(runs,view.renderedRuns ?? body[index].runs)) return
     remember(body[index].id)
     updateEntryRuns(index,runs)
-    tagNav.paint(field); emit()
+    tagNav.paint(view.field); emit()
   }
   function replaceRuns(point, runs) {
     const index=entryIndex(point?.id)
@@ -321,7 +344,7 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
     remember()
     const next=body.slice(),[entry]=next.splice(from,1)
     next.splice(to,0,entry); body=next; render();emit()
-    views[to].handle.focus({preventScroll:true})
+    revealMovedRow(views[to].row,views[to].handle)
     live.textContent=tr('Запись перемещена на позицию {position}','Entry moved to position {position}',{position:to+1})
   }
   function endDrag(event,commit) {
@@ -359,7 +382,7 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
       row.dataset.entryId=entry.id
       const header=el('div','ve-quick-entry-head'), actions=el('div','ve-quick-entry-actions')
       const time=el('time')
-      if (isInstant(entry.created)) {
+      if (isQuickEntryTime(entry.created)) {
         time.textContent=dateFormat.format(entry.created)
         time.dateTime=new Date(entry.created).toISOString()
       }
@@ -370,12 +393,18 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
       field.setAttribute('aria-label',tr('Запись {position}','Entry {position}',{position:index+1}))
       field.dataset.placeholder=tr('Текст записи','Entry text')
       appendRuns(field,entry.runs);tagNav.paint(field)
-      field.onfocus=()=>{lastGroup='';mark={id:entry.id,start:0,end:0};syncTools()}
+      field.onfocus=()=>{
+        // The DOM can coalesce adjacent runs with identical formatting.
+        // Opening search and blurring the field must not save that as an edit.
+        if (views[index]?.field===field) views[index].renderedRuns=readRuns(field)
+        lastGroup='';mark={id:entry.id,start:0,end:0};syncTools()
+      }
       function commit() {
         if (views[index]?.field===field && body[index]?.id===entry.id) captureInput(index)
       }
       field.oninput=event=>{if (!event.isComposing) commit()}
-      field.oncompositionend=field.onblur=commit
+      field.oncompositionend=commit
+      field.onblur=()=>{commit();if (views[index]?.field===field) views[index].renderedRuns=null}
       field.onbeforeinput=event=>{
         if (event.isComposing) return
         if (event.inputType==='historyUndo' || event.inputType==='historyRedo') {
@@ -396,7 +425,7 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
         if (lines.length) replaceRuns(selection(),lines.flatMap((runs,i)=>i?[{text:'\n'},...runs]:runs))
       }
       field.ondragover=field.ondrop=event=>event.preventDefault()
-      field.onkeydown=event=>tagNav.keydown(event,field)
+      field.addEventListener('keydown',event=>tagNav.keydown(event,field))
       field.onclick=event=>{
         const anchor=event.target.closest('a')
         if (!anchor) {tagNav.activate(event,field);return}
@@ -466,7 +495,7 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
     captureClose?.()
     closing=(async()=>{
       flush()
-      if (!await finishNoteSession(root,beforeClose,()=>historySession?.save(packEditorHistory(state(),past,future)))) return false
+      if (!await finishNoteSession(root,beforeClose,()=>historySession?.save(packEditorHistory(state(),past,future)),reason)) return false
       finished=true; find.destroy(); searchReveal.clear(); tagNav.destroy()
       document.removeEventListener('selectionchange',syncTools)
       root.remove();previousFocus?.focus?.({preventScroll:true});onClose?.(reason)
@@ -492,7 +521,7 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
   render();details.sync();details.setTags(note.tags);focus()
   function revealSearchMatch(target) {
     if (target?.kind==='body') details.uncoverNote()
-    searchReveal.reveal(target)
+    revealMatch(target)
   }
   return {element:root,focus,close,prepareClose:close,flush,commitDraft:flush,clearHistory,revealSearchMatch,refreshAgentTasks:tasks.refresh}
 }

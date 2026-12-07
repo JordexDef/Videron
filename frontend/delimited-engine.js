@@ -115,6 +115,17 @@ export function createDelimitedIndex(text, separator) {
     return key;
   }
 
+  function wholeRowKey(row) {
+    let key = '';
+    scan(row,(column,from,to,quoted,escaped) => {
+      const value = decode(from,to,quoted,escaped);
+      // Omitted fields and empty fields look the same in the grid. Including
+      // only populated positions also keeps ragged, very wide tables cheap.
+      if (value) key += column+':'+value.length+':'+value;
+    });
+    return key;
+  }
+
   function sortOrder(order, first, column, descending, language) {
     const keys = new Array(order.length), selected = [column], rank = new Float64Array(order.length);
     const numberPattern = /^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:e([+-]?\d+))?$/i;
@@ -201,7 +212,7 @@ export function createDelimitedIndex(text, separator) {
     order.sort(compare);
   }
 
-  function transform({kind, column, columns, direction='asc', header=false, language='ru'}) {
+  function transform({kind, column, columns, allColumns=false, direction='asc', header=false, language='ru'}) {
     const first = header && rowCount ? 1 : 0;
     const order = new Uint32Array(rowCount-first);
     let kept = 0, changed = false;
@@ -211,11 +222,11 @@ export function createDelimitedIndex(text, separator) {
       kept = order.length;
       changed = order.some((row,i) => row !== first+i);
     } else if (kind === 'unique') {
-      if (!Array.isArray(columns) || !columns.length || !columns.every(validColumn)) throw new RangeError('Invalid key columns');
-      const selected = [...new Set(columns)].sort((a,b) => a-b);
+      if (!allColumns && (!Array.isArray(columns) || !columns.length || !columns.every(validColumn))) throw new RangeError('Invalid key columns');
+      const selected = allColumns ? null : [...new Set(columns)].sort((a,b) => a-b);
       const seen = new Set();
       for (let row=first; row<rowCount; row++) {
-        const key = keyFor(row,selected);
+        const key = allColumns ? wholeRowKey(row) : keyFor(row,selected);
         if (seen.has(key)) continue;
         seen.add(key); order[kept++] = row;
       }

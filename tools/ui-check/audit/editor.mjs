@@ -1,4 +1,15 @@
 import assert from 'node:assert/strict';
+import { moveCases } from './editor-move-ux.mjs';
+import { ideaTaskCases } from './idea-tasks-ux.mjs';
+import { toolbarUXCases } from './editor-toolbar-ux.mjs';
+import { editorInsertCases } from './editor-insert-ux.mjs';
+import { dataViewUXCases } from './data-view-ux.mjs';
+import { sortUXCases } from './data-sort-ux.mjs';
+import { dataDedupeUXCases } from './data-dedupe-ux.mjs';
+import { quickFindUXCases } from './quick-find-ux.mjs';
+import { credentialAddUXCases } from './credential-add-ux.mjs';
+import { credentialSearchCases } from './credential-search-ux.mjs';
+import { credentialCopyUXCases } from './credential-copy-ux.mjs';
 
 const paragraph = (text) => ({ type: 'paragraph', runs: text ? [{ text }] : [] });
 const code = (text, language = 'json') => ({ type: 'code', language, text });
@@ -108,6 +119,123 @@ async function captureClipboard(page) {
   });
 }
 export const cases = {
+  async 'editor.opening-feedback'({page,seed,openNote}) {
+    await page.addInitScript(()=>{
+      window.go={main:{App:{
+        Load:()=>localStorage.getItem('videron.library.v1'),
+        Save:raw=>localStorage.setItem('videron.library.v1',raw),
+        IsProjectProtected:()=>true,TakeResumeNote:()=>'',StoreEditorHistory:()=>{},
+        ReadEditorHistory:()=>window.delayNoteRead ? new Promise((resolve,reject)=>{
+          window.finishNoteRead=fail=>fail?reject(new Error('VD_READ')):resolve('');
+        }):''
+      }}};
+    });
+    const indicator=page.locator('.note-opening-activity');
+    const slowTab=page.locator('.note-tab[data-note-id="slow"] .note-tab-open');
+    for (const theme of ['light','dark']) {
+      await page.emulateMedia({colorScheme:theme,reducedMotion:'no-preference'});
+      await seed({areas:[],notes:['slow','fast'].map((id,i)=>({
+        id,title:id,body:[paragraph(id)],links:[],tags:[],x:i*80,y:0
+      }))});
+      await page.waitForFunction(t=>document.documentElement.dataset.theme===t,theme);
+      await openNote('slow');
+      await back(page);
+      await openNote('fast');
+      await indicator.waitFor({state:'hidden'});
+      for (const motion of ['no-preference','reduce']) {
+        await page.emulateMedia({reducedMotion:motion});
+        await page.evaluate(()=>{window.delayNoteRead=true});
+        await slowTab.click();
+        await indicator.filter({hasText:'Opening note…'}).waitFor();
+        assert.equal(await indicator.evaluate(el=>getComputedStyle(el,'::before').animationName),
+          motion==='reduce'?'none':'workspace-orbit');
+        assert.equal(await page.locator('.vd-editor').count(),0);
+        assert.ok(await page.locator('.note-transition-sheet').isVisible());
+        await page.evaluate(()=>{window.delayNoteRead=false;window.finishNoteRead(false)});
+        await page.locator('.note-tab.is-active[data-note-id="slow"]').waitFor();
+        await indicator.waitFor({state:'hidden'});
+        await page.locator('.note-tab[data-note-id="fast"] .note-tab-open').click();
+        await page.locator('.note-tab.is-active[data-note-id="fast"]').waitFor();
+      }
+      await page.evaluate(()=>{window.delayNoteRead=true});
+      await slowTab.click();
+      await indicator.waitFor();
+      await page.evaluate(()=>{window.delayNoteRead=false;window.finishNoteRead(true)});
+      await indicator.waitFor({state:'hidden'});
+      await page.locator('.note-transition-sheet').waitFor({state:'hidden'});
+      await slowTab.click();
+      await page.locator('.note-tab.is-active[data-note-id="slow"]').waitFor();
+    }
+  },
+  ...quickFindUXCases,
+  ...credentialAddUXCases,
+  ...credentialSearchCases,
+  ...credentialCopyUXCases,
+  ...dataViewUXCases,
+  ...sortUXCases,
+  ...dataDedupeUXCases,
+  ...moveCases,
+  ...ideaTaskCases,
+  ...toolbarUXCases,
+  ...editorInsertCases,
+  'editor.file-drop-position': async (ctx) => {
+    const { page } = ctx;
+    for (const colorScheme of ['light','dark']) {
+      await page.emulateMedia({ colorScheme });
+      await setup(ctx, rich('First', 'Second', 'Third'));
+      const doc = page.locator('.ve-content').first();
+      const order = () => doc.locator(':scope > .ve-text,:scope > .ve-media').evaluateAll(nodes =>
+        nodes.map(n => n.querySelector('img')?.alt || n.textContent));
+      async function dropAt(point, filename) {
+        await page.evaluate(({x,y,filename}) => {
+          const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/je0AAAAASUVORK5CYII='), c => c.charCodeAt(0));
+          const transfer = new DataTransfer();
+          transfer.items.add(new File([bytes], filename, {type:'image/png'}));
+          document.elementFromPoint(x,y).dispatchEvent(new DragEvent('drop', {
+            bubbles:true, cancelable:true, clientX:x, clientY:y, dataTransfer:transfer
+          }));
+        }, {...point,filename});
+        await doc.locator('img[alt="'+filename+'"]').waitFor();
+      }
+      await rows(page).first().click();
+      await page.keyboard.press(home(ctx));
+      await page.keyboard.press('Shift+ArrowRight');
+      await dropAt(await textPoint(rows(page).nth(1),3), 'first.png');
+      const split = ['First','Sec','first.png','ond','Third'];
+      assert.deepEqual(await order(), split);
+      const image = await doc.locator('.ve-media').boundingBox();
+      await dropAt({x:image.x+image.width/2,y:image.y+1}, 'second.png');
+      assert.deepEqual(await order(), ['First','Sec','second.png','first.png','ond','Third']);
+      await undo(ctx);
+      assert.deepEqual(await order(), split);
+      await undo(ctx);
+      assert.deepEqual(await order(), ['First','Second','Third']);
+      const first=await rows(page).nth(0).boundingBox(), second=await rows(page).nth(1).boundingBox();
+      await dropAt({x:first.x+10,y:(first.y+first.height+second.y)/2}, 'gap.png');
+      assert.deepEqual(await order(), ['First','gap.png','Second','Third']);
+      await undo(ctx);
+      assert.deepEqual(await order(), ['First','Second','Third']);
+
+      // Hold the real file read while the user changes its original paragraph
+      // and selects unrelated text. Completing the read must not replace that text.
+      await page.evaluate(() => {
+        const read = FileReader.prototype.readAsDataURL;
+        FileReader.prototype.readAsDataURL = function(file) {
+          FileReader.prototype.readAsDataURL = read;
+          window.finishImageRead = () => read.call(this,file);
+        };
+      });
+      const pending=dropAt(await textPoint(rows(page).nth(1),3), 'slow.png');
+      await page.waitForFunction(() => typeof window.finishImageRead==='function');
+      await rows(page).nth(1).fill('Updated');
+      await rows(page).last().click();
+      await page.keyboard.press(home(ctx));
+      await page.keyboard.press('Shift+ArrowRight');
+      await page.evaluate(() => {window.finishImageRead();delete window.finishImageRead});
+      await pending;
+      assert.deepEqual(await order(), ['First','Updated','slow.png','Third']);
+    }
+  },
   'editor.narrow-header': async (ctx) => {
     const { page } = ctx;
     await setup(ctx, { title: 'Field observations from the research interviews', ...rich('One two three') });
@@ -221,7 +349,7 @@ export const cases = {
     await select(15, 20);
     await page.keyboard.press(primary + '+k');
     await page.getByPlaceholder('https://').fill(url);
-    await byButton(page, 'Insert').click();
+    await page.getByRole('dialog').getByRole('button', {name:'Insert',exact:true}).click();
     await back(page);
     await ctx.openNote('draft');
     assert.deepEqual(await rows(page).allTextContents(), ['a marked plain label end', 'outside']);
@@ -250,7 +378,7 @@ export const cases = {
     const before = await markers();
     assert.match(before[0], /^1[.)]$/);
     assert.match(before[1], /^2[.)]$/);
-    await byButton(page, 'Task').click();
+    await page.getByRole('combobox', {name:'Paragraph style'}).selectOption('task');
     assert.equal(await page.getByRole('checkbox', { name: 'Task complete' }).count(), 1);
     assert.equal(await rows(page).first().getAttribute('data-marker'), before[0]);
     assert.deepEqual(await rows(page).allTextContents(), ['first', 'second']);
@@ -264,7 +392,8 @@ export const cases = {
     await captureClipboard(page);
     const text = rows(page);
     await dragText(page, await textPoint(text.first(), 5), await textPoint(text.first(), 9));
-    await byButton(page, 'Insert code block').click();
+    await byButton(page, 'Insert').click();
+    await page.getByRole('menuitem', {name:'Code block',exact:true}).click();
     assert.equal(await block(page).inputValue(), 'CODE');
     await block(page).fill('first\nsecond');
     await byButton(page, 'Copy code').click();
@@ -604,7 +733,7 @@ export const cases = {
     const { page, primary } = ctx;
     await setup(ctx, rich('Ship'));
     await rows(page).click();
-    await byButton(page, 'Cancellable task').click();
+    await page.getByRole('combobox', {name:'Paragraph style'}).selectOption('task-choice');
     const done = page.getByRole('checkbox', { name: 'Task complete' }),
       cancel = page.getByRole('checkbox', { name: 'Task cancelled' });
     await rows(page).click();
@@ -691,9 +820,11 @@ export const cases = {
       initial = ['id,region,label', '1,US,first', '1,CA,keep', '1,US,later', '2,US,last'];
     await setup(ctx, data(initial.join('\n'), 'csv'));
     await grid(page);
+    await page.getByRole('button', { name: 'Remove duplicates…', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Compare', exact: true }).selectOption('keys');
     await page.getByRole('checkbox', { name: 'Compare duplicates by column id', exact: true }).check();
     await page.getByRole('checkbox', { name: 'Compare duplicates by column region', exact: true }).check();
-    await page.locator('.vd-grid-unique').click();
+    await page.getByRole('button', { name: 'Remove duplicates', exact: true }).click();
     await page.getByText('Duplicates removed: 1', { exact: true }).waitFor();
     await source(page);
     await waitLines(page, [initial[0], initial[1], initial[2], initial[4]]);
@@ -706,7 +837,7 @@ export const cases = {
     await setup(ctx, data(initial.join('\n'), 'csv'));
     await grid(page);
     await byButton(page, 'Sort by column id').click();
-    await page.getByText('Sorted', { exact: true }).waitFor();
+    await page.locator('.vd-grid-heading[aria-sort="ascending"]').waitFor();
     await source(page);
     await waitLines(page, [initial[0], initial[2], initial[3], initial[1]]);
     await undo(ctx);
@@ -779,7 +910,8 @@ export const cases = {
     await page.keyboard.press(home(ctx));
     await page.keyboard.press('ArrowRight');
     const chooser = page.waitForEvent('filechooser');
-    await byButton(page, 'Insert image').click();
+    await byButton(page, 'Insert').click();
+    await page.getByRole('menuitem', {name:'Image',exact:true}).click();
     const buffer = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/je0AAAAASUVORK5CYII=',
       'base64'

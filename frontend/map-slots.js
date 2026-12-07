@@ -288,17 +288,18 @@ export function drawSlotGrid(ctx, group, view, {selected=false, active=false, sl
   const pointed = validSlot(grid,hoverSlot);
   let destination = null;
   if (active || pointed) {
-    const preview = slots instanceof Map ? slots.values() : slots || [];
+    const preview = blocked && pointed ? [hoverSlot] : slots instanceof Map ? slots.values() : slots || [];
     ctx.beginPath();
     const ring = Math.max(4,Math.min(18,markerPitch*.18));
     for (const index of preview) {
       destination ??= index;
       const x = firstX + index%grid.cols*pitchX, y = firstY + Math.floor(index/grid.cols)*pitchY;
-      if (x < -ring || x > width+ring || y < -ring || y > height+ring) continue;
-      ctx.moveTo(x+ring,y);ctx.arc(x,y,ring,0,Math.PI*2);
+      if (x < -halfX || x > width+halfX || y < -halfY || y > height+halfY) continue;
+      // Cells remain visible around their notes even when the centre mark is covered.
+      ctx.rect(x-halfX+1,y-halfY+1,Math.max(1,pitchX-2),Math.max(1,pitchY-2));
     }
     ctx.fillStyle='rgba('+tint+',.16)';ctx.fill();
-    ctx.strokeStyle='rgba('+tint+',.96)';ctx.lineWidth=1.6;ctx.stroke();
+    ctx.strokeStyle=blocked ? palette.warning : 'rgba('+tint+',.96)';ctx.lineWidth=1.6;ctx.stroke();
     if (pointed) {
       const x = firstX + hoverSlot%grid.cols*pitchX, y = firstY + Math.floor(hoverSlot/grid.cols)*pitchY;
       const r = active ? ring+3 : radius+3;
@@ -322,7 +323,7 @@ export function drawSlotGrid(ctx, group, view, {selected=false, active=false, sl
   const row = Math.floor(addressed/grid.cols)+1, col = addressed%grid.cols+1;
   const address = grid.stages?.[col-1] ?? tr('Ряд {row} · место {seat}','Row {row} · seat {seat}',{row,seat:col});
   label.text = blocked ? (grid.stages?tr('На этапе недостаточно мест','Not enough seats in this stage'):tr('Недостаточно мест','Not enough seats'))
-    : swapping ? tr('Обмен местами','Swap seats')+' · '+address : name ? address+' · '+name : address;
+    : swapping ? tr('Обмен местами','Swap seats')+' · '+address : name ? name+' · '+address : address;
   label.x = Math.max(52,Math.min(width-52, firstX+(hoverSlot%grid.cols)*pitchX));
   label.y = Math.max(12,Math.min(height-12, firstY+Math.floor(hoverSlot/grid.cols)*pitchY + (active ? 32 : 17)));
   label.rank = active ? 6 : 3;

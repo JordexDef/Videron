@@ -23,6 +23,7 @@ type ServerConnectionInfo struct {
 	Address            string `json:"address"`
 	Transport          string `json:"transport,omitempty"`
 	LastSync           int64  `json:"lastSync,omitempty"`
+	UploadState        string `json:"uploadState,omitempty"` // Empty until the first known revision is acknowledged.
 	ProjectID          string `json:"projectId,omitempty"`
 	ProjectName        string `json:"projectName,omitempty"`
 	AutoConnect        bool   `json:"autoConnect"`
@@ -44,6 +45,12 @@ func ConnectionInfo(dir string, use FolderAccess) (ServerConnectionInfo, error) 
 				Address: profile.Address, Transport: profile.Transport, LastSync: profile.LastSync,
 				ProjectID: profile.ProjectID, ProjectName: profile.ProjectName, AutoConnect: !profile.ManualConnect,
 				RequirePostQuantum: profile.RequirePostQuantum,
+			}
+			if profile.SyncedHead != "" {
+				info.UploadState = "pending"
+				if current.Head() == profile.SyncedHead {
+					info.UploadState = "confirmed"
+				}
 			}
 			if !profile.RequirePostQuantum || profile.PostQuantum {
 				info.KeyExchange, info.TLSVersion, info.PostQuantum = profile.KeyExchange, profile.TLSVersion, profile.PostQuantum

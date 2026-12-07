@@ -6,30 +6,31 @@ Videron is a local-first desktop app for keeping notes on a map. The size of eac
 
 ![Videron's demo map and note tabs in a single view, with the dark theme on the left and the light theme on the right](docs/media/videron-map.png)
 
-## Download Videron 0.53.0
+## Download Videron 0.54.0
 
 Download the desktop app to work with your notes. Choose Videron Sync if you want to host your own server.
 
 | System | Desktop app | Videron Sync server |
 | --- | --- | --- |
-| Windows | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-0.53.0.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-0.53.0-windows-arm64.exe) | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-windows-amd64.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-windows-arm64.exe) |
-| macOS | [DMG for Apple silicon and Intel](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-0.53.0-macOS.dmg) | [Archive for Apple silicon and Intel](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-macOS-universal.tar.gz) |
-| Linux | [x64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-0.53.0-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-0.53.0-linux-arm64.tar.gz) | [x64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.53.0/Videron-Sync-0.53.0-linux-arm64.tar.gz) |
+| Windows | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.54.0/Videron-0.54.0.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.54.0/Videron-0.54.0-windows-arm64.exe) | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.54.0/Videron-Sync-0.54.0-windows-amd64.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.54.0/Videron-Sync-0.54.0-windows-arm64.exe) |
+| macOS | [DMG for Apple silicon and Intel](https://github.com/JordexDef/Videron/releases/download/v0.54.0/Videron-0.54.0-macOS.dmg) | [Archive for Apple silicon and Intel](https://github.com/JordexDef/Videron/releases/download/v0.54.0/Videron-Sync-0.54.0-macOS-universal.tar.gz) |
+| Linux | [x64](https://github.com/JordexDef/Videron/releases/download/v0.54.0/Videron-0.54.0-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.54.0/Videron-0.54.0-linux-arm64.tar.gz) | [x64](https://github.com/JordexDef/Videron/releases/download/v0.54.0/Videron-Sync-0.54.0-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.54.0/Videron-Sync-0.54.0-linux-arm64.tar.gz) |
 
 On Windows, run the desktop EXE. On macOS, open the DMG and drag Videron into Applications. On Linux, extract the desktop archive and run `./Videron` from that folder. The Linux builds target Ubuntu 24.04 with GTK 3 and WebKitGTK 4.1. If WebKitGTK is missing, install the runtime with `sudo apt install libwebkit2gtk-4.1-0`.
 
-[Server setup](docs/server-setup.md) · [Release notes and checksums](https://github.com/JordexDef/Videron/releases/tag/v0.53.0)
+[Server setup](docs/server-setup.md) · [Release notes and checksums](https://github.com/JordexDef/Videron/releases/tag/v0.54.0)
 
 ## Working with notes
 
 - **Arrange your map.** Drag notes into nested areas, pin them to a grid, or move them between stages of a project. The sidebar shows the same areas as a folder tree.
 - **Write and draw.** Embed a sketch, image, code block, or table with formulas in a text note. Use a canvas note when you want to arrange those elements freely.
+- **Keep track of tasks.** Choose **Library → Open tasks** to see unfinished checklist items and open tasks linked to ideas. Select a row to jump to the original item, or choose **New checklist** to start one.
 - **Capture a quick note.** Add an entry directly on the map. New entries appear at the top, and you can format and reorder them in the editor. [Quick notes](docs/guide.md#quick-notes)
 - **Work with data.** Open JSON, CSV, or TSV in a data note. For CSV and TSV, switch to the table view to sort by a column or remove duplicates using the fields you choose.
 - **Move notes between apps.** Import a vault or a ZIP export. Export a workspace as a Markdown folder or ZIP with its folders, relative links and images. [Import](docs/guide.md#import-notes) · [Export](docs/guide.md#export-to-markdown-or-obsidian)
 - **Work offline.** Create, edit and search your notes locally. You can sync a space when you want to use it on another computer.
 
-In the development build, **AI → Copy for AI** copies a note with its drawings and table formulas. Register a local MCP client once in **Settings → External agents**, then choose which idea it may read or manage tasks for. You can also launch an installed ACP agent from the note and track its tasks on the map. [AI agents and notes](docs/guide.md#ai-agents-and-notes)
+**AI → Copy for AI** copies a note with its drawings and table formulas. Register a local MCP client once in **Settings → External agents**, then choose which idea it may read or manage tasks for. You can also launch an installed ACP agent from the note and track its tasks on the map. [AI agents and notes](docs/guide.md#ai-agents-and-notes)
 
 On first launch, choose **English** from the language selector at the bottom of the sidebar. Select **Explore the demo** to open the example map in its own space. To use another language, install a translation through **Extensions** or create one from the bundled template. [Language packs](docs/guide.md#language-packs)
 
@@ -45,11 +46,11 @@ Videron uses AES-256-GCM with a key derived from your password using Argon2id. U
 
 Videron Sync supports **hybrid post-quantum key exchange** in TLS 1.3. When both ends negotiate `X25519MLKEM768`, they combine X25519 with ML-KEM-768 to establish the session keys that protect notes in transit. The client verifies the sync server's pinned ECDSA certificate, including when connecting through Cloudflare Tunnel. [ML-KEM standard (FIPS 203)](https://csrc.nist.gov/pubs/fips/203/final)
 
-In desktop builds from `main` after 0.53.0, click the connection status at the bottom of the sidebar to see the negotiated group. Turn on **Require for this server** to stop sync before credentials or notes are sent if a post-quantum exchange cannot be established. This setting applies to that server's projects on this computer. [Connection details](docs/server-setup.md#connect-two-computers)
+In Videron 0.54.0, click the connection status at the bottom of the sidebar to see the negotiated group. Turn on **Require for this server** to stop sync before credentials or notes are sent if a post-quantum exchange cannot be established. This setting applies to that server's projects on this computer. [Connection details](docs/server-setup.md#connect-two-computers)
 
 ## Sync across computers
 
-- **Your own server.** In the space switcher, choose **Your server…**, enter its address and server password, and select a project. Open the same project on the second computer. Videron creates a local working copy automatically. Click the status at the bottom of the sidebar to see the connection and the last successful sync.
+- **Your own server.** In the space switcher, choose **Connect to server…** and enter its address and server password. Connect your current space, then select **Open project** for the same project on the second computer. Videron creates a working copy automatically. **Saved to server** confirms delivery. Click the sidebar status for connection details.
 - **A cloud-synced folder.** Create a space in a folder managed by your cloud drive. Sync the entire folder, including the hidden `.videron-sync` directory. On the second computer, choose **Open from folder…** in the space switcher.
 
 You can edit offline with either method. Videron merges changes to different notes automatically. If both computers change the same note, or one deletes a note the other edited, Videron shows both versions and lets you choose what to keep. Connected clients receive change notifications from Videron Sync and exchange missing revisions when they reconnect.

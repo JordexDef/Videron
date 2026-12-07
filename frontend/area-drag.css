@@ -28,7 +28,7 @@
 }
 .area-drop-target .area-tree-link { background:transparent; color:var(--text); }
 .area-drag-invalid,.area-drag-invalid :is(.sidebar,.sidebar *,.note-row) { cursor:no-drop; }
-.area-drag-preview {
+.area-drag-preview,.map-drop-hint {
   position:fixed;
   z-index:94;
   top:0;
@@ -50,3 +50,9 @@
 }
 .area-drag-preview .ico { width:14px; height:14px; flex:none; }
 .area-drag-preview span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.map-drop-hint {
+  position:absolute;z-index:3;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;
+  min-height:0;max-width:min(360px,calc(50% - 18px));
+  overflow:hidden;overflow-wrap:anywhere;line-height:1.35;color:var(--text);
+}
+.map-drop-hint.is-blocked {border-color:var(--danger-line,#926859);color:var(--fg-error,#e3ada2)}
