@@ -111,11 +111,21 @@ func (a *App) ProtectProject(payload, password string) error {
 func (a *App) ChangeProjectPassword(payload, currentPassword, newPassword string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.library.ChangeProjectPassword(workspaceStore, payload, currentPassword, newPassword)
+	err := a.library.ChangeProjectPassword(workspaceStore, payload, currentPassword, newPassword)
+	if err == nil {
+		a.touchIDGeneration.Add(1)
+		_ = forgetTouchID("project", "", "")
+	}
+	return err
 }
 
 func (a *App) RemoveProjectPassword(payload, password string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.library.RemoveProjectPassword(workspaceStore, payload, password)
+	err := a.library.RemoveProjectPassword(workspaceStore, payload, password)
+	if err == nil {
+		a.touchIDGeneration.Add(1)
+		_ = forgetTouchID("project", "", "")
+	}
+	return err
 }

@@ -59,6 +59,24 @@ func (m *Manager) Open(store *workspacestore.Store, folder, password string) (st
 	return m.open(store, folder, password, false)
 }
 
+// OpenWithKey takes ownership of a device-unwrapped key for a fresh session.
+func (m *Manager) OpenWithKey(store *workspacestore.Store, canonicalDir string, key *vault.Key, canUnlock func() bool) (string, error) {
+	if key == nil || !canUnlock() {
+		key.Forget()
+		return "", vault.ErrLocked
+	}
+	opened, payload, err := store.Open(canonicalDir, "", key)
+	if err != nil {
+		return "", err
+	}
+	if !canUnlock() {
+		opened.Key().Forget()
+		return "", vault.ErrLocked
+	}
+	m.Install(canonicalDir, opened)
+	return payload, nil
+}
+
 func (m *Manager) Resume(store *workspacestore.Store, folder string) (string, error) {
 	return m.open(store, folder, "", true)
 }

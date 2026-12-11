@@ -3,13 +3,18 @@ import { iconSvg } from './icons/node-art.js';
 import { tr } from './i18n.js';
 import { animateTitleSpoiler } from './note-title-particles.js';
 
-const kindIcon = { text: 'newTextNote', canvas: 'newCanvas', data: 'newData', quick: 'newQuick' };
+const kindIcon = { text: 'newTextNote', canvas: 'newCanvas', data: 'newData', quick: 'newQuick', folder: 'folder' };
 
 export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
   const doc = root.ownerDocument;
   const bar = root.parentElement;
   const picker = bar.querySelector('.note-tab-picker');
   const list = picker.querySelector('select');
+  const folderTarget = doc.createElement('div');
+  folderTarget.className = 'folder-tab-target';
+  folderTarget.setAttribute('aria-hidden', 'true');
+  folderTarget.hidden = true;
+  doc.body.append(folderTarget);
   const tabs = new Map();
   let order = [];
   let selected = null;
@@ -20,10 +25,12 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
   let frame = 0;
   let ignoreClick = false;
 
-  function makeTab(id) {
+  function makeTab({ key, id, type }) {
     const item = doc.createElement('div');
     item.className = 'note-tab';
-    item.dataset.noteId = id;
+    item.dataset.tabKey = key;
+    if (type === 'folder') item.dataset.folderId = id;
+    else item.dataset.noteId = id;
     const open = doc.createElement('button');
     open.type = 'button';
     open.className = 'note-tab-open';
@@ -41,18 +48,18 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
     open.append(symbol, title);
     item.append(open, close);
     open.addEventListener('click', event => {
-      if (!ignoreClick || event.detail === 0) onOpen(id);
+      if (!ignoreClick || event.detail === 0) onOpen(key);
       ignoreClick = false;
     });
-    close.addEventListener('click', event => onClose(id, event.detail === 0));
+    close.addEventListener('click', event => onClose(key, event.detail === 0));
     open.addEventListener('pointerdown', event => {
       if (!event.isPrimary || event.button !== 0 || drag) return;
       ignoreClick = false;
-      drag = { id, pointer: event.pointerId, x: event.clientX, y: event.clientY, active: false };
+      drag = { id: key, pointer: event.pointerId, x: event.clientX, y: event.clientY, active: false };
       open.setPointerCapture(event.pointerId);
     });
     const option = doc.createElement('option');
-    option.value = id;
+    option.value = key;
     return { item, open, close, option, symbol, title, label: null, locked: null, art: null, color: null };
   }
 
@@ -120,14 +127,14 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
     if (!overflow && picker.contains(doc.activeElement)) focus(roving);
     picker.hidden = !overflow;
     if (overflow && resized) {
-      const id = doc.activeElement.closest('.note-tab')?.dataset.noteId ?? selected;
+      const id = doc.activeElement.closest('.note-tab')?.dataset.tabKey ?? selected;
       tabs.get(id)?.item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   }
   const observer = new ResizeObserver(updateOverflow);
   observer.observe(bar);
   root.addEventListener('focusin', event => {
-    const id = event.target.closest('.note-tab')?.dataset.noteId;
+    const id = event.target.closest('.note-tab')?.dataset.tabKey;
     if (id) setRoving(id);
   });
   list.addEventListener('change', () => {
@@ -137,8 +144,8 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
   });
 
   function update(records, activeId) {
-    if (drag && !records.some(tab => tab.id === drag.id)) finishDrag(false);
-    const nextOrder = records.map(tab => tab.id);
+    if (drag && !records.some(tab => tab.key === drag.id)) finishDrag(false);
+    const nextOrder = records.map(tab => tab.key);
     const keep = new Set(nextOrder);
     const oldFocus = doc.activeElement;
     for (const [id, view] of tabs) {
@@ -150,22 +157,22 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
     let next = root.firstElementChild;
     let nextOption = list.firstElementChild;
     for (const tab of records) {
-      let view = tabs.get(tab.id);
-      if (!view) tabs.set(tab.id, view = makeTab(tab.id));
-      paintTab(view, tab, tab.id === activeId);
+      let view = tabs.get(tab.key);
+      if (!view) tabs.set(tab.key, view = makeTab(tab));
+      paintTab(view, tab, tab.key === activeId);
       if (view.item !== next) root.insertBefore(view.item, next);
       if (view.option !== nextOption) list.insertBefore(view.option, nextOption);
       next = view.item.nextElementSibling;
       nextOption = view.option.nextElementSibling;
     }
     order = nextOrder;
-    root.setAttribute('aria-label', tr('Открытые заметки', 'Open notes'));
+    root.setAttribute('aria-label', tr('Открытые вкладки', 'Open tabs'));
     list.title = tr('Все открытые вкладки', 'All open tabs');
     list.setAttribute('aria-label', list.title);
     list.selectedIndex = order.indexOf(activeId);
     bar.hidden = records.length === 0;
     doc.documentElement.classList.toggle('has-note-tabs', !bar.hidden);
-    const focused = oldFocus?.closest('.note-tab')?.dataset.noteId;
+    const focused = oldFocus?.closest('.note-tab')?.dataset.tabKey;
     setRoving(tabs.has(focused) ? focused : activeId ?? (tabs.has(roving) ? roving : order[0]));
     updateOverflow();
     if (root.contains(oldFocus) && doc.activeElement !== oldFocus) oldFocus.focus({ preventScroll: true });
@@ -175,17 +182,46 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
     }
   }
 
-  function markDrop(x) {
-    const otherIds = order.filter(id => id !== drag.id);
+  function clearDrop() {
+    if (drop) delete drop.item.dataset.drop;
+    drop = null;
+  }
+
+  function markDrop(x, movingId = null) {
+    const otherIds = order.filter(id => id !== movingId);
     const before = otherIds.find(id => {
       const rect = tabs.get(id).item.getBoundingClientRect();
       return x < rect.left + rect.width / 2;
     });
     const item = tabs.get(before ?? otherIds.at(-1))?.item;
     if (item === drop?.item && before === drop?.before) return;
-    if (drop) delete drop.item.dataset.drop;
+    clearDrop();
     if (item) item.dataset.drop = before ? 'before' : 'after';
     drop = item ? { item, before } : null;
+  }
+
+  function folderDrop(point, key) {
+    if (!point) {
+      folderTarget.hidden = true;
+      bar.classList.remove('is-folder-drop-target');
+      if (!drag) clearDrop();
+      return null;
+    }
+    const showHint = bar.hidden;
+    const hint = tr('Перетащите сюда, чтобы открыть папку во вкладке', 'Drop here to open the folder in a tab');
+    if (folderTarget.textContent !== hint) folderTarget.textContent = hint;
+    folderTarget.hidden = !showHint;
+    const { x, y } = point;
+    const box = (showHint ? folderTarget : bar).getBoundingClientRect();
+    const hovered = x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+    folderTarget.classList.toggle('is-over', hovered);
+    bar.classList.toggle('is-folder-drop-target', hovered);
+    if (!hovered) {
+      clearDrop();
+      return null;
+    }
+    markDrop(x, key);
+    return { before: drop?.before ?? null };
   }
 
   function scrollDrag() {
@@ -197,7 +233,7 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
     const old = root.scrollLeft;
     root.scrollLeft += speed;
     if (root.scrollLeft !== old) {
-      markDrop(drag.x);
+      markDrop(drag.x, drag.id);
       frame = requestAnimationFrame(scrollDrag);
     }
   }
@@ -210,8 +246,7 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
     root.classList.remove('is-dragging');
     tabs.get(id)?.item.classList.remove('is-dragging');
     const target = drop;
-    if (drop) delete drop.item.dataset.drop;
-    drop = null;
+    clearDrop();
     if (!active) return;
     ignoreClick = true;
     if (move && target) {
@@ -229,7 +264,7 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
       tabs.get(drag.id).item.classList.add('is-dragging');
     }
     drag.x = event.clientX;
-    markDrop(drag.x);
+    markDrop(drag.x, drag.id);
     if (!frame) frame = requestAnimationFrame(scrollDrag);
   });
   root.addEventListener('pointerup', event => {
@@ -250,7 +285,7 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
   }, { passive: false });
 
   root.addEventListener('keydown', event => {
-    const id = event.target.closest('.note-tab')?.dataset.noteId;
+    const id = event.target.closest('.note-tab')?.dataset.tabKey;
     const index = order.indexOf(id);
     if (index < 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
@@ -266,5 +301,5 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
     } else focus(order[Math.max(0, Math.min(order.length - 1, next))]);
   });
 
-  return { update, focus };
+  return { update, focus, folderDrop };
 }

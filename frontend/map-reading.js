@@ -8,6 +8,7 @@ import { taskTextContainer } from './task-preview.js';
 import { agentTaskInfo } from './agent-tasks.js';
 import { agentTaskStatusLabel } from './agent-task-list.js';
 import { containsPoint } from './icons/node-art.js';
+import { attachmentName } from './note-attachment.js';
 
 const textBlocks = new Set(['paragraph', 'heading', 'subheading', 'quote']);
 const raster = /^data:image\/(?:png|jpe?g|gif|webp|bmp|avif);base64,/i;
@@ -35,7 +36,7 @@ export function readingFragments(note) {
   }
   function addText(block, path, base, target) {
     const code = block.type === 'code';
-    const full = code ? block.text : block.runs?.map(run => run?.text || '').join('');
+    const full = code ? block.text : block.type === 'attachment' ? attachmentName(block) : block.runs?.map(run => run?.text || '').join('');
     if (typeof full !== 'string' || !full.trim()) return;
     const text = clip(full.trim(), excerptLength);
     const taskState = taskStateOf(block);
@@ -99,7 +100,7 @@ export function readingFragments(note) {
     body.forEach((block, i) => {
       if (!block) return;
       const path = 'body/' + i;
-      if (textBlocks.has(block.type) || block.type === 'code')
+      if (textBlocks.has(block.type) || block.type === 'code' || block.type === 'attachment')
         addText(block, path, block.type, {kind:'body', ranges:[{index:i, start:0, end:1}]});
       else if (block.type === 'image') addImage(block, path);
       else if (block.type === 'drawing') addBoard(block.board || block, path);
@@ -125,7 +126,7 @@ export function readingCandidate(graph, pointer, previous, hold, forced) {
   if (!forced && (graph.view?.reading === false || graph.zoom < (previous ? 1.62 : 1.75))) return null;
   const visible = n => n.x >= -n.r && n.x <= graph.width + n.r && n.y >= -n.r && n.y <= graph.height + n.r;
   function byId(id) {
-    const node = graph.nodes.get(id);
+    const node = graph.nodes.get(id) || (forced && id===forced && graph.callbacks?.foldedNoteAnchor?.(id));
     if (!node) return null;
     const point = screenNode(graph, node);
     return visible(point) ? point : null;

@@ -16,6 +16,7 @@ import { connectorSegments, segmentPoint } from './connector-path.js';
 import { createWorkbook, normalizeTable } from './table-engine.js';
 import { chartFields, isSheetObject } from './board-tables.js';
 import { paintTablePreview, paintChartPreview } from './table-charts.js';
+import { drawingMarkdown, parseDrawingScene } from './excalidraw-source.js';
 
 const fromType = new Map([
   ['rectangle', 'rect'],
@@ -82,7 +83,7 @@ function curveFromScene(source, points) {
   return { points: knots, smoothPoints };
 }
 
-export function importScene(scene) {
+export function importScene(scene, {onOmitted, acceptImage = () => true} = {}) {
   if (scene?.type !== 'excalidraw' || scene.version !== 2 || !Array.isArray(scene.elements))
     throw invalid();
   const elements = [],
@@ -97,11 +98,13 @@ export function importScene(scene) {
       sheet?.version === 1 &&
       (sheet.type === 'table' || sheet.type === 'chart');
     const type = hasSheet ? sheet.type : fromType.get(source.type);
-    if (!type)
+    if (!type) {
+      if (onOmitted) { onOmitted(); continue; }
       throw new Error(
         tr('Этот тип объекта пока не поддерживается: ', 'Unsupported object type: ') +
           String(source.type)
       );
+    }
     const { id, x, y, width, height } = source;
     if (typeof id !== 'string' || !id || ids.has(id) || ![x, y, width, height].every(Number.isFinite))
       throw invalid();
@@ -193,13 +196,15 @@ export function importScene(scene) {
         labels.push({text:item, containerId:source.containerId, requestedSize:source.customData?.videronLabelFontSize});
     } else if (type === 'image') {
       const file = Object.hasOwn(scene.files || {}, source.fileId) ? scene.files[source.fileId] : null;
-      if (!raster.test(file?.dataURL || ''))
+      if (!raster.test(file?.dataURL || '') || !acceptImage(file.dataURL)) {
+        if (onOmitted) { onOmitted(); continue; }
         throw new Error(
           tr(
             'Изображение отсутствует или имеет неподдерживаемый формат.',
             'An image is missing or uses an unsupported format.'
           )
         );
+      }
       item.src = file.dataURL;
       item.alt = typeof source.customData?.alt === 'string' ? source.customData.alt : '';
     }
@@ -476,7 +481,7 @@ export function openBoardFiles({ anchor, board = anchor.closest('.vb') || anchor
   const events = new AbortController();
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.excalidraw,.json';
+  input.accept = '.excalidraw,.json,.md,.markdown';
   input.hidden = true;
   const info = document.createElement('p');
   info.setAttribute('role', 'status');
@@ -520,7 +525,9 @@ export function openBoardFiles({ anchor, board = anchor.closest('.vb') || anchor
     try {
       let parsed;
       try {
-        parsed = JSON.parse(await file.text());
+        const source = await file.text();
+        const wrapped = drawingMarkdown(source, /\.excalidraw\.(?:md|markdown)$/i.test(file.name));
+        parsed = wrapped ? parseDrawingScene(wrapped.source, wrapped.encoding) : JSON.parse(source.replace(/^\uFEFF/, ''));
       } catch {
         throw invalid();
       }

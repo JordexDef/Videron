@@ -7,14 +7,19 @@ import { createGroup, dissolveGroup, translateGroup, undoGroupChange } from './m
 import { undoNoteImport } from './note-import.js';
 import { pendingAreaTargets, restorePendingAreaTargets } from './area-visibility.js';
 import { undoTreeDeletion } from './tree-deletion.js';
+import { moveFolderItems, undoFolderTransfer } from './map-folder-transfer.js';
+import { undoMapSelectionMove } from './map-selection-move.js';
 
 const histories = new WeakMap();
 export function rememberMapAction(space, action) {
   // A first drop into a newly created folder consumes its empty drop target.
   // Undoing that drop must give the user their target back as well.
-  if (action.kind==='placement' || action.kind==='folder') {
+  if (action.kind==='placement' || action.kind==='folder' || action.kind==='map-transfer') {
     const destinations=action.kind==='folder' ? [action.afterParentId] :
       action.after.filter((p,i)=>p.areaId!=null && p.areaId!==action.before[i].areaId).map(p=>p.areaId);
+    if(action.inkAfter)for(const [i,p] of action.inkAfter.entries()){
+      if(p.areaId!=null && p.areaId!==action.inkBefore[i].areaId)destinations.push(p.areaId);
+    }
     const targets=pendingAreaTargets(space,destinations);
     if (targets.length) action.pendingTargets=targets;
   }
@@ -84,15 +89,22 @@ export function moveMapGroup(space,id,dx,dy) {
   return recordGroupChange(space,translateGroup(space,id,dx,dy));
 }
 
+export function transferMapItems(space,options) {
+  const change=moveFolderItems(space,options);
+  if(change.ok && (change.after.length || change.inkAfter.length))rememberMapAction(space,change);
+  return change;
+}
+
 // Ink items are replaced on edit. Keep only the affected stroke and its paint order.
 function replaceInk(space, id, expected, replacement, insertAt) {
   const items = space.mapInk ?? [], index = items.findIndex(item => item.id === id);
   if (!sameWorkspaceValue(items[index] ?? null, expected) || (replacement && replacement.id !== id)) return false;
+  const updated=items.slice();
   if (replacement) {
-    if (index >= 0) items[index] = replacement;
-    else items.splice(Math.min(insertAt, items.length), 0, replacement);
-  } else if (index >= 0) items.splice(index, 1);
-  space.mapInk = items;
+    if (index >= 0) updated[index] = replacement;
+    else updated.splice(Math.min(insertAt, items.length), 0, replacement);
+  } else if (index >= 0) updated.splice(index, 1);
+  space.mapInk = updated;
   return true;
 }
 
@@ -233,9 +245,11 @@ export function undoMapAction(space) {
 
 function undoAction(space, action) {
   switch (action.kind) {
+    case 'map-selection-move': return undoMapSelectionMove(space,action) ? action : null;
     case 'tree-delete': return undoTreeDeletion(space,action) ? action : null;
     case 'note-import': return undoNoteImport(space,action) ? action : null;
     case 'import-layout': return undoImportLayout(space,action) ? action : null;
+    case 'map-transfer': return undoFolderTransfer(space,action) ? action : null;
     case 'ink-delete': return restoreMapInk(space,action.removed) ? action : null;
     case 'map-group':
     case 'map-ungroup':
@@ -275,6 +289,14 @@ function undoAction(space, action) {
       if (!area || (area.parentId??null)!==action.afterParentId) return null;
       return moveArea(space,action.id,action.parentId) ? action : null;
     }
+      case 'map-folder-position': {
+        const area=space.areas.find(a=>a.id===action.id);
+        if(area?.mapStyle!=='folder' || (area.parentId??null)!==action.after.parentId ||
+            !sameWorkspaceValue(area.anchor,action.after.anchor))return null;
+        if(action.before.parentId!==action.after.parentId && !moveArea(space,area.id,action.before.parentId))return null;
+        if (action.before.anchor) area.anchor={...action.before.anchor};else delete area.anchor;
+        return action;
+      }
     default: return null;
   }
 }

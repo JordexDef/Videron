@@ -10,6 +10,7 @@ import {conflictDiffCases} from './conflict-diff-ux.mjs';
 import {conflictLaterCases} from './conflict-later-ux.mjs';
 import {vaultIdleCases} from './vault-idle-ux.mjs';
 import {vaultFormCases} from './vault-form-ux.mjs';
+import {touchIDCases} from './touch-id-ux.mjs';
 import {noteProtectionCases} from './vault-note-ux.mjs';
 import {vaultSpaceUXCases} from './vault-space-ux.mjs';
 import {noteImportUXCases} from './note-import-ux.mjs';
@@ -68,6 +69,7 @@ export const cases={
   ...noteExportUXCases,
   ...vaultIdleCases,
   ...vaultFormCases,
+  ...touchIDCases,
   ...noteProtectionCases,
   ...vaultSpaceUXCases,
   ...spaceCreateUXCases,

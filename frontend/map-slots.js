@@ -1,6 +1,16 @@
 import { gridRowSpacing, gridSpacing, MIN_GRID_SPACING, MAX_GRID_SPACING, setGridSpacing, slotPoint, validSlot } from './area-grid.js';
 import { tr } from './i18n.js';
 import { mapInk, mapPalette } from './map-palette.js';
+import { maxNoteRadius } from './icons/node-art.js';
+
+export function seatedRadius(natural, grid) {
+  // Compress only notes approaching the room available in the smaller axis.
+  const largest = (Math.min(gridSpacing(grid),gridRowSpacing(grid))-6)/2.14;
+  if (largest >= maxNoteRadius) return natural;
+  const threshold = largest*.75;
+  if (natural <= threshold) return natural;
+  return threshold + (natural-threshold)*(largest-threshold)/(maxNoteRadius-threshold);
+}
 
 export function slotGridBounds(grid) {
   const pitchX = gridSpacing(grid), pitchY = gridRowSpacing(grid);

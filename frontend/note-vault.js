@@ -3,6 +3,7 @@ import { checkNote, hasCredentialBlock } from './data.js'
 import { appearanceOf } from './icons/node-art.js'
 import { openVaultPassword } from './vault-ui.js'
 import { validMapGroupId } from './map-groups.js'
+import { touchIDUnlock } from './touch-id.js'
 
 export function isProtectedNote(record) {
   return !!record && Object.hasOwn(record, 'sealed')
@@ -95,7 +96,10 @@ export async function openNoteSession({record, bridge, dirty, persist, onPrivacy
       }
     }
     if (!note) {
-      const opened = await prompt({mode:'unlock', scope:'note', allowRemember, onSubmit:async ({password,rememberMinutes=0}) => {
+      const touchID = allowRemember && touchIDUnlock(bridge,{scope:'note',spaceID:spaceId,target:id},
+        bridge.UnlockNoteForWithTouchID && (async minutes =>
+          acceptUnlock(await bridge.UnlockNoteForWithTouchID(spaceId,id,record.sealed,minutes))))
+      const opened = await prompt({mode:'unlock', scope:'note', allowRemember, touchID, onSubmit:async ({password,rememberMinutes=0}) => {
         const result = allowRemember ? await bridge.UnlockNoteFor(spaceId,id,record.sealed,password,rememberMinutes)
           : {plain:await bridge.UnlockNote(id,record.sealed,password)}
         await acceptUnlock(result)
@@ -150,6 +154,11 @@ export async function openNoteSession({record, bridge, dirty, persist, onPrivacy
     dirty()
     return onPrivacyChange?.()
   }
+  async function forgetTouchID() {
+    if (!spaceId || !bridge.ForgetTouchID) return
+    try { await bridge.ForgetTouchID('note',spaceId,id) }
+    catch { /* The vault write is already durable. */ }
+  }
   async function protect({password}) {
     // Include task status updates that arrived while this editor was open.
     Object.assign(note,record)
@@ -166,6 +175,7 @@ export async function openNoteSession({record, bridge, dirty, persist, onPrivacy
     // A folder save can succeed before the catalog write reports an error.
     // Keep the envelope and key for subsequent edits, autosave and lock retries.
     await persist()
+    await forgetTouchID()
   }
 
   async function removeProtection({currentPassword}) {
@@ -189,6 +199,7 @@ export async function openNoteSession({record, bridge, dirty, persist, onPrivacy
       throw error
     }
     await releaseKey()
+    await forgetTouchID()
   }
 
   async function manageProtection(purpose) {

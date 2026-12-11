@@ -15,10 +15,12 @@ import { createSearchReveal } from './search-reveal.js'
 import { transformDataLines } from './data-transform.js'
 import { lineEndingSupport, sourceSlice, insertedEndings, tableTransformEndings, editorOffset } from './data-line-endings.js'
 import { textDocument, buildDataDocument } from './data-document.js'
+import { dataExtensions as extensions, dataFileLanguage, readTextFile } from './data-files.js'
 import { captureDataHistory, restoreDataHistory, dataTitle, dataTitleSupport, changeDataTitle } from './data-editor-history.js'
 import { mountDelimitedGrid } from './delimited-grid.js'
 import { detectDelimitedFormat, delimiterSampleLimit } from './delimited-format.js'
 import { mountAgentTaskList } from './agent-task-list.js'
+import { createPythonTerminal } from './python-terminal.js'
 
 function element(tag, className, label) {
   const node = document.createElement(tag)
@@ -66,8 +68,6 @@ const formats = {
   html: {label:'HTML', extension:html},
   css: {label:'CSS', extension:css}
 }
-const extensions = {txt:'text', log:'text', csv:'csv', tsv:'tsv', json:'json', jsonl:'jsonl', ndjson:'jsonl',
-  js:'javascript', mjs:'javascript', cjs:'javascript', ts:'typescript', py:'python', sql:'sql', html:'html', htm:'html', css:'css'}
 const operations = [
   ['sort-asc','Сортировать по возрастанию','Sort ascending'],
   ['sort-desc','Сортировать по убыванию','Sort descending'],
@@ -109,24 +109,6 @@ function lineSpan({doc, selection}) {
   if (empty) return {from:0,to:doc.length}
   const last = doc.lineAt(to)
   return {from:doc.lineAt(from).from, to:last.from === to ? to : Math.min(doc.length,last.to+1)}
-}
-function readTextFile(file,signal) {
-  const reader = new FileReader()
-  return new Promise((resolve,reject) => {
-    const abort = () => reader.abort()
-    signal.addEventListener('abort',abort,{once:true})
-    reader.onloadend = () => {
-      signal.removeEventListener('abort',abort)
-      if (signal.aborted) {reject(new DOMException('Cancelled','AbortError')); return}
-      if (reader.error) {reject(reader.error); return}
-      const bytes = new Uint8Array(reader.result)
-      const encoding = bytes[0] === 255 && bytes[1] === 254 ? 'utf-16le' :
-        bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be' : 'utf-8'
-      try {resolve(new TextDecoder(encoding,{fatal:true}).decode(bytes))}
-      catch {reject(new Error('encoding'))}
-    }
-    reader.readAsArrayBuffer(file)
-  })
 }
 
 export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNote,onSearch,onReturn,
@@ -239,9 +221,10 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
   insertFile.classList.add('vd-data-file')
   const sourceTools = element('div','vd-data-source-tools')
   const commands = element('div','vd-data-commands')
+  const terminal = createPythonTerminal(() => {flush(); return source})
   sourceTools.append(menuHost,insertFile,fileInput)
   commands.append(find,undoButton,redoButton)
-  bar.append(mode,format,sourceTools,commands)
+  bar.append(mode,format,terminal.run,sourceTools,commands)
   const lines = element('span','vd-data-lines'), message = element('span','vd-data-message')
   message.setAttribute('role','status')
   function cancelTextOperation() {
@@ -257,7 +240,7 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
   }
   footer.append(lines,element('span','ve-spacer'),message,cancel,cursor)
   const tasks = mountAgentTaskList(note.id, notes, {openNote:navigateTo,...agentTaskActions})
-  main.append(tasks.element,host,tableHost,footer); workspace.append(main,details.panel); root.append(header,bar,workspace); document.body.append(root)
+  main.append(tasks.element,host,tableHost,terminal.panel,footer); workspace.append(main,details.panel); root.append(header,bar,workspace); document.body.append(root)
   tagNav.trackTitle(title)
   const numbers = new Intl.NumberFormat(getLanguage())
   function status(state) {
@@ -365,6 +348,7 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
   }
 
   function syncViewButtons() {
+    terminal.setEnabled(format.value === 'python')
     mode.hidden = !['text','csv','tsv'].includes(format.value)
     const tabular = !tableHost.hidden
     textButton.setAttribute('aria-pressed',String(!tabular))
@@ -527,7 +511,7 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
       const imported = await buildDataDocument(content,task.signal)
       if (finished || task.signal.aborted || view?.state.doc !== doc) throw new DOMException('Cancelled','AbortError')
       if (!doc.length) {
-        const inferred = extensions[file.name.split('.').at(-1).toLowerCase()]
+        const inferred = dataFileLanguage(file.name)
         if (inferred && format.value !== inferred) {format.value = inferred; setLanguage()}
         if (!title.value) {title.value = file.name; setTitle(); commitTitle()}
       }
@@ -552,6 +536,7 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
       const remember = historySession && (() =>
         historySession.save(captureDataHistory(tableState ?? view.state,source)))
       if (!await finishNoteSession(root,beforeClose,remember,reason)) return false
+      await terminal.reset()
       releaseTable()
       finished = true; clearTimeout(flashTimer)
       window.removeEventListener('videron:themechange',applyTheme)
@@ -566,6 +551,12 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
   root.addEventListener('keydown',event => {
     if (event.defaultPrevented || event.isComposing || event.keyCode===229 || root.inert ||
         event.target.closest('dialog,[popover]')) return
+    if (format.value === 'python' && !event.shiftKey && primaryCommand(event) && event.key === 'Enter' &&
+        event.target.closest('.cm-content')) {
+      event.preventDefault(); event.stopPropagation()
+      if (!event.repeat) void terminal.start()
+      return
+    }
     const direction=historyDirection(event)
     if (direction && event.target.closest('.cm-content')) {
       event.preventDefault(); event.stopPropagation()

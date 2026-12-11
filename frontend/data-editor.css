@@ -104,6 +104,37 @@ html[data-theme="light"] .vd-data-main {
 .vd-data-footer button[hidden] { display: none; }
 .vd-data-message { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vd-data-lines, .vd-data-footer .ve-btn { white-space: nowrap; }
+.vd-python-run::before {
+  content: ''; width: 0; height: 0;
+  border-block: 5px solid transparent; border-inline-start: 8px solid currentColor;
+}
+.vd-python-run { white-space: nowrap; }
+.vd-python-terminal {
+  display: flex; flex-direction: column; min-height: 0; height: clamp(95px, 28%, 340px);
+  border-top: 1px solid var(--ve-line); background: var(--ve-bg); color: var(--ve-text);
+}
+.vd-python-terminal[hidden], .vd-python-terminal [hidden], .vd-python-run[hidden] { display: none; }
+.vd-python-terminal header, .vd-python-terminal form {
+  display: flex; align-items: center; gap: 8px; padding: 3px 12px; font-size: 12px;
+}
+.vd-python-terminal header { background: var(--ve-panel); }
+.vd-python-terminal header strong { font-weight: 600; }
+.vd-terminal-status { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--ve-muted); }
+.vd-terminal-omitted { padding:2px 12px 0; color:var(--ve-muted); font-size:11px; }
+.vd-terminal-status.is-error, .vd-terminal-output [data-stream=stderr] { color: var(--ve-error,#eab6a8); }
+.vd-python-stop::before { content: ''; width: 8px; height: 8px; border-radius: 1px; background: currentColor; }
+.vd-terminal-output, .vd-python-terminal input {
+  font: 13px/1.5 var(--mono, Consolas, monospace); user-select: text;
+}
+.vd-terminal-output {
+  min-height: 0; flex: 1; overflow: auto; margin: 0; padding: 6px 12px;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.vd-terminal-output [data-stream=stdin] { color: var(--ve-muted); }
+.vd-python-terminal form { border-top: 1px solid var(--ve-line); }
+.vd-python-terminal input {
+  flex: 1; min-width: 0; background: transparent; color: inherit; border: 0; padding: 4px;
+}
 @media (max-width: 620px) {
   .vd-data-bar, .vd-data-footer { padding-inline: 7px; gap: 2px; }
   .vd-data-format { width: clamp(68px,17vw,95px); padding-inline: 3px; }

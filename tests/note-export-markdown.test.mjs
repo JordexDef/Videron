@@ -9,6 +9,15 @@ const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCA
 const paragraph = text => ({type:'paragraph', runs:[{text}]});
 const note = (id, title, options = {}) => ({id, title, body:[], tags:[], links:[], ...options});
 
+test('arbitrary file blocks export as linked binary assets, including empty files', () => {
+  const body=['AP+A',''].map(data=>({type:'attachment',name:'Report.pdf',data}));
+  const bundle=buildMarkdownExport({areas:[],notes:[note('files','Files',{body})]});
+  const attachments=bundle.files.filter(file=>file.src);
+  assert.deepEqual(attachments.map(file=>file.path),['_attachments/Report.pdf.bin','_attachments/Report.pdf (2).bin']);
+  assert.deepEqual(attachments.map(file=>file.src),body.map(block=>'data:application/octet-stream;base64,'+block.data));
+  assert.match(bundle.files.find(file=>file.text).text,/\[Report\.pdf\]\(\.\/_attachments\/Report\.pdf\.bin\)/);
+});
+
 test('export round-trips nested notes, relative cross-links, Unicode and shared raster attachments', () => {
   const space = {areas:[
     {id:'nested', name:'Исследования #1', parentId:'main'},

@@ -4,6 +4,7 @@ import {boardPaper} from './board-theme.js';
 import {indentOf, listMarkers, taskStateOf} from './note-lists.js';
 import {isProtectedNote} from './note-vault.js';
 import {tr} from './i18n.js';
+import {attachmentName} from './note-attachment.js';
 
 const raster = /^data:image\/(?:png|jpe?g|gif|webp|bmp|avif);base64,/i;
 
@@ -90,6 +91,7 @@ function noteContext(note) {
       let text;
       switch (block.type) {
         case 'credentials': text = '[Credentials omitted]'; break;
+        case 'attachment': text = 'Attachment: ' + attachmentName(block); break;
         case 'drawing': text = sceneText(block); break;
         case 'image': text = imageLabel(block); break;
         case 'code': text = fenced(String(block.text ?? ''), block.language); break;

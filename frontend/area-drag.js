@@ -3,7 +3,7 @@ import { fullGridIds } from './area-grid.js';
 import { icon } from './art.js';
 import { tr } from './i18n.js';
 
-export function mountAreaDrag({sidebar, tree, list, getWorkspace, getListSelection, getTreeSelection, onAssign, onMove, onExpand}) {
+export function mountAreaDrag({sidebar, tree, list, mapFolders, canvas, dropOnMap, onMapFolderPreview, getWorkspace, getListSelection, getTreeSelection, onAssign, onMove, onExpand}) {
   const nav = tree.closest('nav'), rootTarget = sidebar.querySelector('.area-label');
   const ghost = document.createElement('div'), label = document.createElement('span');
   ghost.className = 'area-drag-preview'; ghost.hidden = true;
@@ -20,6 +20,7 @@ export function mountAreaDrag({sidebar, tree, list, getWorkspace, getListSelecti
   function clear() {
     const previous = gesture;
     gesture = null;
+    if(source?.fromFolder)onMapFolderPreview?.();
     if (previous?.capture?.hasPointerCapture(previous.pointerId))
       previous.capture.releasePointerCapture(previous.pointerId);
     clearTarget(); clearTimeout(timer); cancelAnimationFrame(scrollFrame);
@@ -87,23 +88,28 @@ export function mountAreaDrag({sidebar, tree, list, getWorkspace, getListSelecti
   function updatePoint(x,y) {
     point = {x,y};
     const rect = sidebar.getBoundingClientRect();
-    const inside = x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom &&
+    const insideSidebar = x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom &&
       getComputedStyle(sidebar).visibility !== 'hidden';
+    const hit = document.elementFromPoint(x,y);
+    const folderTarget=hit?.closest('[data-folder-target]');
+    const mapSurface=source.fromFolder && hit===canvas;
+    const inside=insideSidebar || !!folderTarget || mapSurface;
     let row = null;
-    if (inside && source.space === getWorkspace()) {
-      const hit = document.elementFromPoint(x,y);
+    if (insideSidebar && source.space === getWorkspace()) {
       const folder = hit?.closest('.area-tree-row[data-area-id]');
       if (folder && tree.contains(folder)) row = folder;
       else if (rootTarget.contains(hit)) row = rootTarget;
-    }
-    const valid = row && !source.excluded.has(row.dataset.areaId ?? null) ? row : null;
+    } else if (folderTarget) row=folderTarget;
+    else if (mapSurface) row=canvas;
+    const destination=row?.dataset.folderTarget ?? row?.dataset.areaId ?? null;
+    const valid = row && (mapSurface || !source.mapSelection?.mixed && !source.excluded.has(destination)) ? row : null;
     if (valid !== target) {
       clearTarget(); target = valid; target?.classList.add('area-drop-target');
     }
     // Its current parent is a no-op destination, but opening it lets a folder
     // reach a sibling inside a collapsed branch.
     const canExpand = source.kind === 'notes' || valid || row?.dataset.areaId === source.parentId;
-    expandAfterHover(row !== rootTarget && canExpand ? row : null);
+    expandAfterHover(insideSidebar && row !== rootTarget && canExpand ? row : null);
     document.body.classList.toggle('area-drag-invalid',inside && !valid);
     ghost.hidden = !inside && !gesture;
     if (!ghost.hidden) {
@@ -111,27 +117,29 @@ export function mountAreaDrag({sidebar, tree, list, getWorkspace, getListSelecti
       const top = y+14+ghost.offsetHeight < innerHeight ? y+14 : y-ghost.offsetHeight-10;
       ghost.style.transform = 'translate('+Math.max(4,left)+'px,'+Math.max(4,top)+'px)';
     }
-    if (inside) autoScroll();
+    if (insideSidebar) autoScroll();
     return inside;
   }
-  function finish(x,y) {
+  function finish(x,y,sourcePoint=null) {
     const inside = updatePoint(x,y), destination = target, item = source;
     clear();
     if (destination && item.space === getWorkspace()) {
-      const id = destination.dataset.areaId ?? null;
-      if (item.kind === 'folder') {
-        if (canMoveArea(item.space.areas,item.id,id)) onMove(item.id,id);
-      } else onAssign(item.ids,id);
+      const id = destination.dataset.folderTarget ?? destination.dataset.areaId ?? null;
+      const position=mapFolders?.pointAt(x,y,id);
+      if(destination===canvas) dropOnMap?.(item,x,y);
+      else if (item.kind === 'folder') {
+        if (canMoveArea(item.space.areas,item.id,id)) onMove(item.id,id,position);
+      } else onAssign(item.ids,id,position,sourcePoint);
     }
     return inside;
   }
   function pointerDown(event) {
     if (event.button !== 0 || !event.isPrimary || gesture) return;
-    const row = event.target.closest('.area-tree-link,.tree-note-link[data-note-id],.child-area[data-area-id],.note-row[data-note-id]');
+    const row = event.target.closest('.area-tree-link,.tree-note-link[data-note-id],.child-area[data-area-id],.note-row[data-note-id],.map-folder-marker,.map-folder-card');
     if (!row) return;
     const folder = row.closest('[data-area-id]');
     gesture = {pointerId:event.pointerId, x:event.clientX, y:event.clientY,
-      folder:folder?.dataset.areaId, note:row.dataset.noteId, capture:event.currentTarget, active:false};
+      folder:row.dataset.dragArea??folder?.dataset.areaId, note:row.dataset.noteId, capture:event.currentTarget, active:false};
   }
   function move(event) {
     if (!gesture || event.pointerId !== gesture.pointerId) return;
@@ -149,19 +157,22 @@ export function mountAreaDrag({sidebar, tree, list, getWorkspace, getListSelecti
       const started = gesture.folder ? startFolder(gesture.folder) :
         startNotes(selected.has(gesture.note) ? selected : [gesture.note]);
       if (!started) { clear(); return; }
+      source.fromFolder=gesture.capture===mapFolders?.layer;
+      if(source.fromFolder)source.start={x:gesture.x,y:gesture.y};
       gesture.active = true;
       blockedClick = event.pointerId;
       gesture.capture.setPointerCapture(event.pointerId);
     }
     event.preventDefault();
     updatePoint(event.clientX,event.clientY);
+    if(source.fromFolder)source.mapSelection=onMapFolderPreview?.(source,event.clientX,event.clientY);
   }
   function up(event) {
     if (!gesture || event.pointerId !== gesture.pointerId) return;
     if (gesture.active) { event.preventDefault(); finish(event.clientX,event.clientY); }
     else clear();
   }
-  for (const host of [tree,list]) {
+  for (const host of [tree,list,...(mapFolders?[mapFolders.layer]:[])]) {
     host.addEventListener('pointerdown',pointerDown,events);
     host.addEventListener('lostpointercapture',e=>{
       if (gesture?.active && gesture.pointerId === e.pointerId && e.target === host) clear();
@@ -184,7 +195,7 @@ export function mountAreaDrag({sidebar, tree, list, getWorkspace, getListSelecti
   nav.addEventListener('scroll',()=>{ if (point && source) updatePoint(point.x,point.y); },events);
   return {
     hoverNotes(ids,x,y) { return startNotes(ids) && updatePoint(x,y); },
-    dropNotes(ids,x,y) { return startNotes(ids) && finish(x,y); },
+    dropNotes(ids,x,y,sourcePoint) { return startNotes(ids) && finish(x,y,sourcePoint); },
     clear,
     destroy() { clear(); listeners.abort(); ghost.remove(); delete rootTarget.dataset.dropLabel; }
   };

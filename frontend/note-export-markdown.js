@@ -5,6 +5,7 @@ import {tr} from './i18n.js';
 import {indentOf, listMarkers, taskStateOf} from './note-lists.js';
 import {isProtectedNote} from './note-vault.js';
 import {addressOf} from './table-engine.js';
+import {attachmentName} from './note-attachment.js';
 
 const attachmentFolder = '_attachments';
 const imageType = /^data:image\/(png|jpe?g|gif|webp|bmp|avif);base64,/i;
@@ -185,6 +186,14 @@ function noteScenes(note) {
   return note.type === 'canvas' ? [note] : note.body?.filter(block => block?.type === 'drawing') ?? [];
 }
 
+function attachmentLink(block, source, context) {
+  const name = attachmentName(block);
+  if (typeof block.data !== 'string') return labelText(name);
+  const path = context.allocate(attachmentFolder, name, 'Attachment', '.bin');
+  context.files.push({path, src:'data:application/octet-stream;base64,' + block.data});
+  return `[${labelText(name)}](${relativeLink(source, path)})`;
+}
+
 function credentialCount(blocks) {
   return blocks?.filter(block => block?.type === 'credentials').length ?? 0;
 }
@@ -234,6 +243,7 @@ function serializeNote(note, source, targets, context) {
         case 'credentials': content = '*' + tr('Учётные данные исключены','Credentials omitted') + '*'; break;
         case 'code': content = fenced(block.text, block.language); break;
         case 'image': content = imageMarkdown(block, source.path, context); break;
+        case 'attachment': content = attachmentLink(block, source.path, context); break;
         case 'drawing': content = sceneText(block); break;
         case 'divider': content = '---'; break;
         default: {

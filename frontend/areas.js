@@ -1,5 +1,6 @@
 import { reparentDeletedNoteAreas, restoreDeletedNoteAreas } from './note-deletion.js';
 import { tr } from './i18n.js';
+import { freeParent, promoteAreaInk, canRestoreAreaInk, restoreAreaInk } from './map-ink-areas.js';
 export { stageRemovalOptions } from './stage-structure.js';
 import { DEFAULT_GRID_SPACING, gridReservations, planGridSlots, setGridSpacing, settleAreaNotes, slotPoint, validGridSize, validGridSpacing, validSlot, validStages } from './area-grid.js';
 
@@ -27,7 +28,7 @@ function childrenByParent(areas) {
 export function areaDisplayName(area) {
   if (area.name) return area.name;
   if (area.grid?.stages) return tr('Дорожка этапов','Stage track');
-  return area.grid ? tr('Сетка','Grid') : tr('Область','Area');
+  return area.grid ? tr('Сетка','Grid') : tr('Папка','Folder');
 }
 
 export function areaTreeRows(areas) {
@@ -313,20 +314,25 @@ export function removeArea(space, id, recordDeletion) {
   const members = space.notes.filter(note => note.areaId === id);
   const before = recordDeletion && members.map(({id,slot,x,y}) => ({id,slot,x,y}));
   for (const child of children) child.parentId = parent;
-  settleAreaNotes(space,members,parent);
+  const areas=new Map(space.areas.map(area=>[area.id,area]));
+  if(areas.get(parent)?.grid && members.some(n=>n.mapGroupId)){
+    settleAreaNotes(space,members.filter(n=>!n.mapGroupId),parent);
+    settleAreaNotes(space,members.filter(n=>n.mapGroupId),freeParent(areas,parent));
+  }else settleAreaNotes(space,members,parent);
+  const inkMoves=promoteAreaInk(space,new Map([[id,parent]]),areas);
   const deletedNotes = reparentDeletedNoteAreas(space,new Map([[id,parent]]));
   if (recordDeletion) {
     const grids = new Map(space.areas.map(area => [area.id,area.grid]));
     const after = members.map(note => placement(note,grids.get(note.areaId)));
-    recordDeletion({area:removed,id,index,before,after,children:children.map(a => a.id),deletedNotes});
+    recordDeletion({area:removed,id,index,before,after,children:children.map(a => a.id),deletedNotes,inkMoves});
   }
   return removed;
 }
 
-export function restoreRemovedArea(space, {area,index,before,after,children,deletedNotes}) {
+export function restoreRemovedArea(space, {area,index,before,after,children,deletedNotes,inkMoves}) {
   const parent = area.parentId ?? null;
   const areas = new Map(space.areas.map(a => [a.id,a]));
-  if (areas.has(area.id) || (parent !== null && !areas.has(parent))) return false;
+  if (areas.has(area.id) || (parent !== null && !areas.has(parent)) || !canRestoreAreaInk(space,inkMoves)) return false;
   if (children.some(id => !areas.has(id) || (areas.get(id).parentId ?? null) !== parent)) return false;
   const notes = new Map(space.notes.map(n => [n.id,n]));
   // A parent grid may have moved or changed width. Its row and column still
@@ -350,6 +356,7 @@ export function restoreRemovedArea(space, {area,index,before,after,children,dele
     }
   }
   restoreDeletedNoteAreas(space,deletedNotes);
+  restoreAreaInk(space,inkMoves);
   return true;
 }
 
@@ -393,4 +400,7 @@ export function normalizeAreaTree(space) {
     }
   }
   for (const [id,notes] of repairs) seats.settle(notes,id);
+  if(space.mapInk?.some(item=>item.areaId!=null && !byId.has(item.areaId))){
+    space.mapInk=space.mapInk.map(item=>item.areaId!=null && !byId.has(item.areaId)?{...item,areaId:null}:item);
+  }
 }

@@ -1,8 +1,10 @@
 import { boardElementText } from './board-summary.js'
+import { attachmentName } from './note-attachment.js'
 
 export const textTypes = new Set(['paragraph', 'heading', 'subheading', 'quote'])
 
 export function blockText(block) {
+  if (block.type === 'attachment') return attachmentName(block)
   if (block.type === 'credentials') return ''
   if (block.type === 'code') return block.text || ''
   if (textTypes.has(block.type)) return (block.runs || []).map(run => run.text).join('')
@@ -83,7 +85,7 @@ export function searchTarget(note, position) {
       const match = boardTarget(block.board?.elements, text, start - offset, Math.min(end, limit) - offset)
       if (match) return {...match, index}
     }
-    if (textTypes.has(block.type) || block.type === 'code') {
+    if (textTypes.has(block.type) || block.type === 'code' || block.type === 'attachment') {
       const from = Math.max(start, offset), to = Math.min(end, limit)
       if (from < to || (from === to && !boundary)) {
         const span = block.type === 'code'

@@ -10,11 +10,16 @@ import { resolveMapMetrics, openMetricPicker, drawAreaMetric, drawNoteMetric } f
 import { areaDisplayName, areaPath, createArea, moveArea, descendantAreaIds, placeAreaNotes, releaseGridNotes, moveAreaGrid, isMapFolder } from './areas.js';
 import { suggestGrid, slotAt } from './map-slots.js';
 import { DEFAULT_GRID_SPACING, MAX_GRID_SPACING, MIN_GRID_SPACING, fullGridIds, gridRowSpacing, gridSpacing, inSlot, isPinned } from './area-grid.js';
-import { rememberMapAction, lastMapAction, applyImportLayout, trackMapLayoutMotion, resizeGridWithHistory, reorderStageWithHistory, insertStageWithHistory, deleteStageWithHistory, deleteAreaWithHistory, editMapInk, deleteMapInk, groupMapItems, ungroupMapItems, moveMapGroup, undoMapAction } from './map-history.js';
+import { rememberMapAction, lastMapAction, applyImportLayout, trackMapLayoutMotion, resizeGridWithHistory, reorderStageWithHistory, insertStageWithHistory, deleteStageWithHistory, deleteAreaWithHistory, editMapInk, deleteMapInk, groupMapItems, ungroupMapItems, moveMapGroup, transferMapItems, undoMapAction } from './map-history.js';
 import { mountMapInk } from './map-ink.js';
 import { areaPicker } from './area-picker.js';
 import { mountAreaDrag } from './area-drag.js';
+import { mountMapFolders } from './map-folders.js';
+import { areaMoveKeepsGroups, projectMapFolders } from './map-folder-model.js';
+import { prepareFolderLayout } from './folder-layout.js';
+import { migrateContourFolders } from './folder-migration.js';
 import { mountSidebarTree, sidebarRows } from './sidebar-tree.js';
+import { mountSidebarWidth } from './sidebar-width.js';
 import { openExtensions, dismissExtensions } from './extensions.js';
 import { supportsNoteCommand } from './extension-manifest.js';
 import { applyExtensionNoteRequest } from './extension-notes.js';
@@ -36,10 +41,10 @@ import { bindStaticTranslations, getLanguage, getLanguages, setLanguage, setLang
 import { isMacPlatform, primaryCommand, shortcutLabel, shortcutAria } from './shortcuts.js';
 import { deleteNotes } from './note-deletion.js';
 import { deleteTreeSelection } from './tree-deletion.js';
-import { visibleWorkspaceAreas, workspaceAreaVisibility } from './area-visibility.js';
+import { moveMapSelection } from './map-selection-move.js';
 import { isProtectedNote, protectedNoteTitle, openNoteSession } from './note-vault.js';
 import { searchNoteTypeLabel } from './search-filters.js';
-import { appearanceOf } from './icons/node-art.js';
+import { appearanceOf, iconSvg } from './icons/node-art.js';
 import { mountNoteTabs } from './note-tabs.js';
 import { mountWorkspaceTasks } from './workspace-tasks.js';
 import { configureTitleSpoilers } from './note-title-particles.js';
@@ -50,6 +55,7 @@ import { createQuickEntry, quickNotePatch } from './quick-note.js';
 import { openQuickNoteCapture, dismissQuickNoteCapture, forgetQuickNoteDrafts, updateQuickNoteCapturePosition } from './quick-note-capture.js';
 import { mountMapQuickEntry } from './map-quick-entry.js';
 import { openVaultSettings, openVaultPassword, showVaultUnlock, interruptVaultDialogs } from './vault-ui.js';
+import { touchIDUnlock } from './touch-id.js';
 import {concealPasswordField} from './vault-password-field.js';
 import { createIdleLock, normalizeIdleMinutes } from './idle-lock.js';
 import { showLockScreen } from './lock-screen.js';
@@ -80,8 +86,9 @@ function button(text,action,style='secondary'){
 }
 const visibleNoteTitle=title=>title?.trim()||tr('Без названия','Untitled');
 let library=newLibrary(), page='map', currentArea=null, selected=null, editor=null, tool='select';
-let graph, areaDrag, native, ready=false, revision=0, saved=0, pending=null, timer, dirtySince=0, toastTimer, popover=null;
+let graph, areaDrag, mapFolders, native, ready=false, revision=0, saved=0, pending=null, timer, dirtySince=0, toastTimer, popover=null;
 let reading,routes,mapMetrics,routeCamera,stageControls,ink;
+let folderOwners=new Map(), inkProjection=null;
 let mapSearch=null;
 let noteSession=null, openingNote=null, projectProtected=false, policyWrite=null;
 let noteHistories;
@@ -96,7 +103,7 @@ let mapQuickEntry, quickCaptureId=null;
 let idle=null, lockScreen=null, locking=null, lockDuringStartup=false;
 const storageKey='videron.library.v1';
 const mapCameraMemory=createMapCameraMemory();
-let folderSession=null,spaceOperation=null,catalogSnapshot=null,startupNotice='';
+let folderSession=null,spaceOperation=null,catalogSnapshot=null,startupNotice='',startupTouchIDNotice='';
 let deferredStartupFolder='';
 // Only IDs for the idle timer and lock button. Folder keys stay in the native process.
 const suspendedSpaceIds=new Set();
@@ -164,30 +171,54 @@ function tabsForSpace(){
   if(!noteTabsBySpace.has(id))noteTabsBySpace.set(id,[]);
   return noteTabsBySpace.get(id);
 }
+const noteTabKey=id=>'note:'+id;
+const folderTabKey=id=>'folder:'+id;
+const isFolderTab=key=>key?.startsWith('folder:');
+const tabRecordId=key=>key.slice(isFolderTab(key)?7:5);
+function activeTabKey(){
+  if(editor && noteSession)return noteTabKey(noteSession.note.id);
+  if(showingMap() && mapFolders?.docked)return folderTabKey(mapFolders.id);
+  if(page==='area' && currentArea && tabsForSpace().includes(folderTabKey(currentArea)))return folderTabKey(currentArea);
+  return null;
+}
 function renderNoteTabs(){
   if(!noteTabs)return;
   if(!ready || !library.active || lockScreen || closingApp){noteTabs.update([],null);return}
   const ids=tabsForSpace(),records=[];
   for(let i=0;i<ids.length;){
-    const record=byId(ids[i]);
+    const key=ids[i],id=tabRecordId(key);
+    if(isFolderTab(key)){
+      const folder=areaById(id);
+      if(!folder){ids.splice(i,1);continue}
+      records.push({key,id,title:areaDisplayName(folder),type:'folder',color:folder.color});
+      i++;
+      continue;
+    }
+    const record=byId(id);
     if(!record){ids.splice(i,1);continue}
     const style=appearanceOf(record);
-    records.push({id:record.id,title:noteTitle(record),icon:style.icon,
+    records.push({key,id,title:noteTitle(record),icon:style.icon,
       color:mapNoteColor(style,areaById(record.areaId)?.color,record.color),
       locked:concealsTitle(record),type:isProtectedNote(record)?null:record.type});
     i++;
   }
-  noteTabs.update(records,editor?noteSession?.note.id:null);
+  noteTabs.update(records,activeTabKey());
 }
-async function changeNoteTab(id,close=false,keepTabFocus=false){
-  const ids=tabsForSpace(),index=ids.indexOf(id),scope=library.active;
+async function openWorkspaceTab(key){
+  if(isFolderTab(key))openMapFolder(tabRecordId(key));
+  else await edit(tabRecordId(key));
+}
+async function changeNoteTab(key,close=false,keepTabFocus=false){
+  const id=tabRecordId(key),folder=isFolderTab(key);
+  const ids=tabsForSpace(),index=ids.indexOf(key),scope=library.active;
   if(index<0 || changingTab || openingNote || spaceOperation || lockScreen || closingApp || reviewing)return;
   changingTab=true;
   try{
     if(editorMerge)await editorMerge;
     if(scope!==library.active || lockScreen || closingApp)return;
-    const active=editor && noteSession?.note.id===id;
-    if(!close && (active || !byId(id)))return;
+    const active=activeTabKey()===key;
+    const inFolderList=folder && page==='area' && currentArea===id;
+    if(!close && ((active && !inFolderList) || !(folder?areaById(id):byId(id))))return;
     if(editor && (active || !close)){
       if(!close || ids.length>1){
         // Keep the editor background in place while the next note loads.
@@ -200,20 +231,24 @@ async function changeNoteTab(id,close=false,keepTabFocus=false){
     }
     if(scope!==library.active || lockScreen || closingApp)return;
     if(close){
-      const position=ids.indexOf(id);
+      const position=ids.indexOf(key);
       if(position>=0)ids.splice(position,1);
+      if(active && folder){
+        if(inFolderList)navigate('map');
+        else mapFolders.close();
+      }
       renderNoteTabs();
       const next=ids[position]??ids[position-1];
       if(active && next){
-        await edit(next);
-        if(keepTabFocus && editor && noteSession?.note.id===next)noteTabs.focus(next);
+        await openWorkspaceTab(next);
+        if(keepTabFocus && activeTabKey()===next)noteTabs.focus(next);
       }
       else if(next)noteTabs.focus(next);
       else if(active || keepTabFocus){
         if(page==='tasks')openTasks.focusReturn();
         else (showingMap()?$('graph'):listNoteRow(id)||$('new-note')).focus({preventScroll:true});
       }
-    }else await edit(id);
+    }else await openWorkspaceTab(key);
   }catch(error){reportWriteError(error)}
   finally{
     changingTab=false;
@@ -228,6 +263,23 @@ function moveNoteTab(id,before){
   const ids=tabsForSpace(),from=ids.indexOf(id);
   if(from<0 || id===before || lockScreen || changingTab || (before!==null && !ids.includes(before)))return;
   ids.splice(from,1);ids.splice(before===null?ids.length:ids.indexOf(before),0,id);renderNoteTabs();
+}
+function pinMapFolderTab(id,before){
+  if(!ready || !mapFolders.owner(id) || lockScreen || openingNote || changingTab || spaceOperation || reviewing || closingApp)return;
+  const key=folderTabKey(id),ids=tabsForSpace();
+  if(!ids.includes(key)){
+    const position=ids.indexOf(before);
+    ids.splice(position<0?ids.length:position,0,key);
+  }else if(before!==undefined)moveNoteTab(key,before);
+  renderNoteTabs();
+  if(!editor && showingMap() && mapFolders.id===id)mapFolders.open(id);
+  else void changeNoteTab(key);
+}
+function unpinMapFolderTab(id){
+  const ids=tabsForSpace(),position=ids.indexOf(folderTabKey(id));
+  if(position<0 || editor || lockScreen || spaceOperation)return;
+  ids.splice(position,1);
+  mapFolders.open(id);
 }
 const areaById=id=>workspace().areas.find(a=>a.id===id);
 const gridRecords=id=>({areas:[areaById(id)],notes:workspace().notes.filter(note=>note.areaId===id)});
@@ -333,7 +385,10 @@ function syncMapVisibility(){
   if(ink?.active && (editor || lockScreen || !showingMap()))chooseTool('select');
   const visible=showingMap() && !document.hidden && !editor && !tabHandoff && !lockScreen;
   graph?.setVisible(visible);
+  if(lockScreen || !library.active)mapFolders?.close();
+  mapFolders?.setVisible(visible);
   if(!visible)mapQuickEntry?.hide();
+  syncFolderNavigation();
 }
 function zoomMap(factor){
   reading?.resume();graph.zoomBy(factor);
@@ -895,13 +950,13 @@ function gridSpacingField(grid,columns,rows){
   preview.append(sample,size);field.append(preview);update();
   return {field,container,value,slider:horizontal.slider};
 }
-function areaDialog(area=null,{parentId=null,point=null,startAsGrid=false,focusSpacing=false,anchor=null,stageIndex=null}={}){
+function areaDialog(area=null,{parentId=null,point=null,startAsGrid=false,startAsFolder=false,focusSpacing=false,anchor=null,stageIndex=null}={}){
   const parent=areaById(parentId);
-  const chooseType=!area && !point && !startAsGrid;
-  const newAreaTitle=parent?tr('Подобласть в «{name}»','New area in “{name}”',{name:areaDisplayName(parent)}):tr('Новая область','New area');
+  const chooseType=!area && !point && !startAsGrid && !startAsFolder;
+  const folderTitle=tr('Новая папка','New folder');
   const newGridTitle=parent?tr('Сетка в «{name}»','New grid in “{name}”',{name:areaDisplayName(parent)}):tr('Новая сетка','New grid');
   const d=anchor && area?.grid?gridSettingsPanel(anchor,!!area.grid.stages):
-    dialog(area?tr('Изменить область','Edit area'):startAsGrid?newGridTitle:newAreaTitle);
+    dialog(area?.grid?tr('Изменить сетку','Edit grid'):area?tr('Изменить папку','Edit folder'):startAsGrid?newGridTitle:folderTitle);
   const form=element('form'),field=element('label','field',tr('Название','Name')),input=element('input');
   input.maxLength=80;input.value=area?.name||'';field.append(input);
   const palette=element('div','palette');let color=area?.color||colors[workspace().areas.length%colors.length];
@@ -911,9 +966,9 @@ function areaDialog(area=null,{parentId=null,point=null,startAsGrid=false,focusS
     function update(){b.classList.toggle('chosen',color===value);b.setAttribute('aria-pressed',String(color===value))}
     b.onclick=()=>{color=value;palette.dispatchEvent(new Event('change'))};palette.addEventListener('change',update);update();palette.append(b);
   }
-  let areaType=area?.grid?.stages?'track':area?.grid || startAsGrid?'grid':'free';
+  let areaType=area?.grid?.stages?'track':area?.grid || startAsGrid?'grid':'folder';
   const types=element('div','area-type-options');
-  types.setAttribute('role','group');types.setAttribute('aria-label',tr('Тип области','Area type'));
+  types.setAttribute('role','group');types.setAttribute('aria-label',tr('Создать на карте','Create on the map'));
   const dimensions=element('div','area-grid-dimensions');
   function dimension(label,value){
     const field=element('label','field',label),number=element('input');
@@ -945,7 +1000,7 @@ function areaDialog(area=null,{parentId=null,point=null,startAsGrid=false,focusS
   const submit=element('button','button primary');submit.type='submit';
   function setType(type){
     areaType=type;
-    const grid=type!=='free',track=type==='track';
+    const grid=type==='grid'||type==='track',track=type==='track';
     input.required=!grid;
     input.placeholder=grid?tr('Необязательно','Optional'):tr('Например, Исследования','For example, Research');
     dimensions.hidden=!grid;
@@ -957,14 +1012,14 @@ function areaDialog(area=null,{parentId=null,point=null,startAsGrid=false,focusS
     columns.dispatchEvent(new Event('input'));
     for(const b of types.children)b.setAttribute('aria-pressed',String(b.dataset.type===type));
     if(!area){
-      const title=grid?newGridTitle:newAreaTitle;
+      const title=grid?newGridTitle:folderTitle;
       d.box.querySelector('.dialog-title h2').textContent=title;
       d.box.setAttribute('aria-label',title);
     }
-    submit.textContent=area?tr('Сохранить','Save'):grid?tr('Создать сетку','Create grid'):tr('Создать область','Create area');
+    submit.textContent=area?tr('Сохранить','Save'):grid?tr('Создать сетку','Create grid'):tr('Создать папку','Create folder');
   }
   if(chooseType){
-    for(const [type,label,symbol] of [['free',tr('Свободная область','Freeform area'),'circle'],['grid',tr('Сетка','Grid'),'slots']]){
+    for(const [type,label,symbol] of [['folder',tr('Папка','Folder'),'folder'],['grid',tr('Сетка','Grid'),'slots']]){
       const b=button(label,()=>setType(type));b.type='button';b.dataset.type=type;b.prepend(iconEl(symbol));types.append(b);
     }
   }
@@ -994,15 +1049,18 @@ function areaDialog(area=null,{parentId=null,point=null,startAsGrid=false,focusS
     }
     else {
       const origin=point||graph.worldCenter();
-      const grid=areaType!=='free'?(point?{rows:r,cols:c,x:point.x,y:point.y,...pitch}:
-        suggestGrid(r,c,origin,{areas:visibleWorkspaceAreas(space),notes:space.notes},pitch)):undefined;
+      const grid=areaType==='grid'||areaType==='track'?(point?{rows:r,cols:c,x:point.x,y:point.y,...pitch}:
+        suggestGrid(r,c,origin,space,pitch)):undefined;
       result=createArea(space,{name:input.value.trim(),color,parentId,grid});
       if(!result)return;
-      if(!grid)result.anchor=graph.suggestAreaAnchor(origin,parentId);
+      if(!grid)result.anchor=mapFolders?.owner(parentId)
+        ? (point || mapFolders.freePoint(parentId)) : graph.suggestAreaAnchor(origin,parentId);
+      if(areaType==='folder'){result.mapStyle='folder';result.folderLayoutVersion=1}
       expandTo(parentId);
     }
     dirty(resized?gridRecords(result.id):{areas:[result]});d.close();render();
-    if(!area&&showingMap())graph.focusArea(result.id);
+    if(!area && result.mapStyle==='folder')openMapFolder(result.id);
+    else if(!area&&showingMap())graph.focusArea(result.id);
     if(resized)notify(stages?tr('Дорожка обновлена','Stage track updated'):tr('Настройки сетки сохранены','Grid settings saved'),undoButton());
   };
   const first=Number.isInteger(stageIndex)?stageInputs.children[stageIndex]?.querySelector('input'):null;
@@ -1022,7 +1080,14 @@ function placeNotes(ids,id,created=false,slot=null,positions=[]){
   if(!ready||editor||openingNote||lockScreen)return false;
   const area=areaById(id);
   if(id!==null&&!area)return false;
-  const space=workspace(), change=placeAreaNotes(space,ids,id,slot,positions);
+  const space=workspace();
+  const picked=Array.from(ids), pickedIds=new Set(picked);
+  if(mapFolders.owner(id) || (folderOwners.size && space.notes.some(n=>pickedIds.has(n.id) && mapFolders.owner(n.areaId)))){
+    const source=byId(positions[0]?.id ?? picked[0]);
+    return moveFolderItems({noteIds:picked,targetId:id,sourcePoint:source,
+      targetPoint:positions[0] || (mapFolders.owner(id)?mapFolders.freePoint(id):null),slot,created});
+  }
+  const change=placeAreaNotes(space,ids,id,slot,positions);
   if(!change.ok){
     if(change.reason==='full')notify(area?.grid?.stages?tr('На этапе недостаточно мест для всех выбранных заметок.','This stage needs more free seats for the selected notes.'):tr('В сетке недостаточно свободных мест для выделения.','The grid needs more free slots for this selection.'));
     return false;
@@ -1039,16 +1104,125 @@ function placeNotes(ids,id,created=false,slot=null,positions=[]){
   if(area?.grid && ids.length===1 && count===2)notify(tr('Заметки поменялись местами','Notes swapped places'),undoButton());
   else if(count && area?.grid?.stages && Number.isInteger(slot))notify(areaDisplayName(area)+' → '+area.grid.stages[slot%area.grid.cols]+' · '+count,undoButton());
   else if(count)notify(area
-    ?tr('В области «{name}» · {count}','Moved to “{name}” · {count}',{name:areaDisplayName(area),count})
+    ?tr('Перемещено в «{name}» · {count}','Moved to “{name}” · {count}',{name:areaDisplayName(area),count})
     :tr('Перемещено на верхний уровень · {count}','Moved to the top level · {count}',{count}),undoButton());
   return true;
 }
-function placeArea(id,parentId){
+function placeArea(id,parentId,point=null){
   const previous=areaById(id)?.parentId??null;
-  if(!ready||editor||openingNote||lockScreen||!moveArea(workspace(),id,parentId))return;
-  rememberMapAction(workspace(),{kind:'folder',id,parentId:previous,afterParentId:parentId});
+  const space=workspace(),area=areaById(id);
+  if(!ready||editor||openingNote||lockScreen||!area)return;
+  if(!areaMoveKeepsGroups(space,id,parentId)){
+    notify(tr('Переместите связанную группу целиком.','Move the whole group together.'));return false;
+  }
+  const before={parentId:previous,anchor:area.anchor && {...area.anchor}};
+  if(previous!==parentId && !moveArea(space,id,parentId))return false;
+  if(point && area.mapStyle==='folder'){
+    area.anchor={x:point.x,y:point.y};
+    rememberMapAction(space,{kind:'map-folder-position',id,before,after:{parentId,anchor:{...area.anchor}}});
+  }else if(previous!==parentId)rememberMapAction(space,{kind:'folder',id,parentId:previous,afterParentId:parentId});
+  else return false;
   expandTo(parentId);dirty({areas:[areaById(id)]});render();
-  notify(tr('Область перемещена','Area moved'),undoButton());
+  notify(area.grid?tr('Сетка перемещена','Grid moved'):tr('Папка перемещена','Folder moved'),undoButton());
+  return true;
+}
+function saveFolderTransfer(change,area){
+  const space=workspace(),noteIds=new Set(change.after.map(item=>item.id)),inkIds=new Set(change.inkAfter.map(item=>item.id));
+  dirty({notes:space.notes.filter(item=>noteIds.has(item.id)),mapInk:(space.mapInk || []).filter(item=>inkIds.has(item.id)),areas:area?[area]:[]});
+  if(showingMap())renderMapPlacement(change.after);else render();
+}
+function folderTransferPosition(note){
+  if(Number.isFinite(note?.x) && Number.isFinite(note?.y))return note;
+  const live=graph?.nodes.get(note?.id);
+  return live && Number.isFinite(live.x) && Number.isFinite(live.y)?live:{x:0,y:0};
+}
+function moveFolderItems({noteIds=[],inkIds=[],targetId=null,sourcePoint,targetPoint,slot=null,created=false}){
+  if(!ready || editor || openingNote || reviewing || lockScreen || spaceOperation || closingApp)return false;
+  const area=areaById(targetId);
+  if(targetId!==null && !area)return false;
+  const origin=folderTransferPosition(sourcePoint);
+  const dx=targetPoint && sourcePoint ? targetPoint.x-origin.x : 0;
+  const dy=targetPoint && sourcePoint ? targetPoint.y-origin.y : 0;
+  const change=transferMapItems(workspace(),{noteIds,inkIds,areaId:targetId,dx,dy,slot,positionForNote:folderTransferPosition});
+  if(!change.ok){
+    if(change.reason==='full')notify(tr('В сетке недостаточно свободных мест для выделения.','The grid needs more free slots for this selection.'));
+    if(change.reason==='group-grid')notify(tr('Для рамки с заметками выберите свободное место на карте или в папке.','Choose an open spot on the map or in a folder for the frame and its notes.'));
+    return false;
+  }
+  if(!created && !change.after.length && !change.inkAfter.length)return true;
+  expandTo(targetId);
+  listSelection.clear();lastListId=null;
+  saveFolderTransfer(change,created?area:null);
+  if(change.before.some(item=>item.areaId!==targetId) || change.inkBefore.some(item=>(item.areaId??null)!==targetId))
+    notify(area?tr('Перемещено в «{name}»','Moved to “{name}”',{name:areaDisplayName(area)}):tr('Перенесено на карту','Moved onto the map'),undoButton());
+  return true;
+}
+function dropOnFolderMap({fromId,noteIds,inkIds,childIds,sourcePoint,targetId,targetPoint,clientX,clientY}){
+  if(!ready || !showingMap() || mapFolders.id!==fromId || editor || openingNote || reviewing || lockScreen || spaceOperation || closingApp)return false;
+  if(!targetPoint){
+    if(mapFolders.owner(targetId))targetPoint=mapFolders.freePoint(targetId);
+    else if(Number.isFinite(clientX) && Number.isFinite(clientY) && document.elementFromPoint(clientX,clientY)===$('graph'))
+      targetPoint=graph.world(graph.local({clientX,clientY}));
+  }
+  if(childIds.length){
+    if(targetId===fromId && targetPoint){
+      return commitMapSelection({areaIds:new Set(childIds),noteIds:new Set(noteIds),inkIds:new Set(inkIds),
+        dx:targetPoint.x-sourcePoint.x,dy:targetPoint.y-sourcePoint.y},fromId);
+    }
+    if(childIds.length!==1 || noteIds.length || inkIds.length)return false;
+    const child=areaById(childIds[0]),anchor=child?.grid ?? child?.anchor;
+    const point=anchor && sourcePoint && targetPoint?{x:anchor.x+targetPoint.x-sourcePoint.x,y:anchor.y+targetPoint.y-sourcePoint.y}:targetPoint;
+    return placeArea(childIds[0],targetId,point);
+  }
+  const grid=areaById(targetId)?.grid;
+  const slot=grid && targetPoint?slotAt(grid,targetPoint):null;
+  return moveFolderItems({noteIds,inkIds,targetId,sourcePoint,targetPoint,slot});
+}
+function dropFolderItemOnMap(item,clientX,clientY){
+  if(!ready || !showingMap() || editor || openingNote || lockScreen || spaceOperation || item.space!==workspace())return;
+  const point=graph.world(graph.local({clientX,clientY}));
+  if(item.mapSelection){
+    const {selection,start}=item.mapSelection;
+    commitMapSelection({...selection,dx:point.x-start.x,dy:point.y-start.y});
+    return;
+  }
+  if(item.kind==='notes'){
+    moveFolderItems({noteIds:item.ids,sourcePoint:byId(item.ids[0]),targetPoint:point});return;
+  }
+  placeArea(item.id,null,point);
+}
+function previewDraggedMapFolder(item,clientX,clientY){
+  if(!item){
+    const selection=graph.externalFolderSelection;
+    graph.externalFolderSelection=null;
+    if(selection)graph.previewFolderSelection(selection,0,0);
+    return;
+  }
+  if(!canChangeMapGroup())return;
+  const start=item.mapSelection?.start ?? graph.world(graph.local({clientX:item.start.x,clientY:item.start.y}));
+  const selection=graph.externalFolderSelection ??= graph.selectedAreaIds.has(item.id)
+    ?graph.startFolderSelection():graph.startFolderSelection(new Set([item.id]),new Set(),new Set());
+  const point=graph.world(graph.local({clientX,clientY}));
+  graph.previewFolderSelection(selection,point.x-start.x,point.y-start.y);
+  return {selection,start,mixed:selection.areaIds.size+selection.noteIds.size+selection.inkIds.size>1};
+}
+function commitMapSelection(selection,folderId=null){
+  if(!folderId && !canChangeMapGroup())return false;
+  const space=workspace(),change=moveMapSelection(space,selection);
+  if(!change)return false;
+  change.folderId=folderId;
+  rememberMapAction(space,change);
+  const notes=new Set(change.notes.map(item=>item.id)),ink=new Set(change.ink.map(item=>item.id));
+  dirty({areas:change.entries.map(item=>areaById(item.id)),notes:space.notes.filter(item=>notes.has(item.id)),
+    mapInk:space.mapInk?.filter(item=>ink.has(item.id)) ?? []});
+  renderMapPlacement(change.notes);
+  if(folderId)mapFolders.panel.querySelector('.map-folder-items').focus({preventScroll:true});
+  else{
+    graph.changeSelection(selection.noteIds,selection.areaIds,selection.inkIds);
+    $('graph').focus({preventScroll:true});
+  }
+  notify(tr('Выделение перемещено','Selection moved'),undoButton());
+  return true;
 }
 function pickForNotes(ids,anchor){
   if(!ready||editor||lockScreen)return;
@@ -1063,15 +1237,15 @@ function pickForNotes(ids,anchor){
     closeMenu();
     if(space===workspace())placeNotes(wanted,id,created);
   };
-  popover=areaPicker({anchor,title:tr('Поместить в область','Move notes to area'),areas:visibleWorkspaceAreas(space),
+  popover=areaPicker({anchor,title:tr('Переместить заметки','Move notes'),areas:space.areas,
     full:fullGridIds(space,wanted),
-    rootLabel:records.some(note=>note.areaId)?tr('Без области','No area'):null,currentId:common,
+    rootLabel:records.some(note=>note.areaId)?tr('На основную карту','To the main map'):null,currentId:common,
     createIn:parentId?areaPath(space.areas,parentId).map(areaDisplayName).join(' / '):'',
     choose:id=>complete(id),create:name=>{
       const area=createArea(space,{name,parentId,color:colors[space.areas.length%colors.length]});
       if(area){
         const x=records.reduce((sum,n)=>sum+n.x,0)/records.length,y=records.reduce((sum,n)=>sum+n.y,0)/records.length;
-        area.anchor={x,y};complete(area.id,true);
+        area.anchor={x,y};area.mapStyle='folder';area.folderLayoutVersion=1;complete(area.id,true);
       }
     },close:closeMenu});
 }
@@ -1079,15 +1253,16 @@ function pickParent(area,anchor){
   closeMenu();
   const space=workspace(), excluded=descendantAreaIds(space.areas,area.id);
   excluded.add(area.parentId||null);
-  popover=areaPicker({anchor,title:tr('Переместить область','Move area'),areas:visibleWorkspaceAreas(space),
+  popover=areaPicker({anchor,title:tr('Переместить в папку','Move to folder'),areas:space.areas,
     rootLabel:tr('Верхний уровень','Top level'), allowed:id=>!excluded.has(id),
     choose:id=>{
       closeMenu();if(space===workspace())placeArea(area.id,id);
     },close:closeMenu});
 }
 function areaDeleteLabel(area){
+  if(area.mapStyle==='folder')return tr('Удалить папку…','Delete folder…');
   if(area.grid?.stages)return tr('Удалить дорожку','Delete stage track');
-  return area.grid?tr('Удалить сетку','Delete grid'):tr('Удалить область…','Delete area…');
+  return area.grid?tr('Удалить сетку','Delete grid'):tr('Удалить папку…','Delete folder…');
 }
 function deleteFolder(area){
   const space=workspace(), parent=areaById(area.parentId);
@@ -1101,37 +1276,60 @@ function deleteFolder(area){
     else render();
     if(showingMap())$('graph').focus({preventScroll:true});
     const message=area.grid?.stages?tr('Дорожка удалена','Stage track deleted'):
-      area.grid?tr('Сетка удалена','Grid deleted'):tr('Область удалена','Area deleted');
+      area.grid?tr('Сетка удалена','Grid deleted'):tr('Папка удалена','Folder deleted');
     notify(message+tr('. Все заметки сохранены.','. All notes were kept.'),undoButton());
   }
   if(area.grid || (!space.notes.some(n=>n.areaId===area.id) && !space.areas.some(a=>a.parentId===area.id))){remove();return}
-  const d=dialog(tr('Удалить область «{name}»?','Delete area “{name}”?',{name:area.name}));
+  const d=dialog(tr('Удалить папку «{name}»?','Delete folder “{name}”?',{name:area.name}));
   const detail=parent?.grid
-    ?tr('Заметки займут свободные места в «{name}». Остальные поднимутся выше по дереву. Вложенные области перейдут в «{name}».','Notes will take available slots in “{name}”. Any remaining notes move up the tree. Child areas will move into “{name}”.',{name:areaDisplayName(parent)})
-    :parent ?tr('Заметки и вложенные области останутся в «{name}».','Notes and child areas will move into “{name}”.',{name:areaDisplayName(parent)})
-    :tr('Заметки и вложенные области останутся на верхнем уровне пространства.','Notes and child areas will move to the top level of this workspace.');
+    ?tr('Заметки займут свободные места в «{name}». Остальные поднимутся выше по дереву.','Notes will take available slots in “{name}”. Any remaining notes move up the tree.',{name:areaDisplayName(parent)})
+    :parent ?tr('Содержимое папки перейдёт в «{name}».','The folder contents will move to “{name}”.',{name:areaDisplayName(parent)})
+    :tr('Содержимое папки перейдёт на основную карту.','The folder contents will move to the main map.');
   d.box.append(element('p','',detail));
   const actions=element('div','dialog-actions');
-  actions.append(button(tr('Отмена','Cancel'),d.close),button(tr('Удалить область','Delete area'),()=>{d.close();remove()}));d.box.append(actions);
+  actions.append(button(tr('Отмена','Cancel'),d.close),button(tr('Удалить папку','Delete folder'),()=>{d.close();remove()}));d.box.append(actions);
 }
 function areaActions(area,anchor){
+  if(area.mapStyle==='folder'){
+    menu(anchor,[{icon:'folder',name:tr('Открыть на карте','Open on map'),run:()=>openMapFolder(area.id,{locate:true})},
+      {icon:'newTextNote',name:tr('Открыть во вкладке','Open in a tab'),run:()=>pinMapFolderTab(area.id)},
+      {icon:'list',name:tr('Открыть списком','Open as list'),run:()=>navigate('area',area.id)},
+      ...(isMapFolder(area)?[{icon:'slots',name:tr('Упорядочить на карте','Arrange on map'),run:()=>arrangeImportedArea(area)}]:[]),
+      {icon:'plus',name:tr('Новая вложенная папка…','New subfolder…'),run:()=>areaDialog(null,{parentId:area.id,startAsFolder:true})},
+      {icon:'edit',name:tr('Изменить папку','Edit folder'),run:()=>areaDialog(area)},
+      {icon:'folder',name:tr('Переместить папку…','Move folder…'),run:()=>pickParent(area,anchor)},metricAction(area,'area',anchor),null,
+      {icon:'trash',name:areaDeleteLabel(area),run:()=>deleteFolder(area)}]);return;
+  }
   const items=[{icon:'map',name:tr('Показать на карте','Show on map'),run:()=>showArea(area.id)},
-    ...(isMapFolder(area)?[{icon:'slots',name:tr('Упорядочить на карте','Arrange on map'),run:()=>arrangeImportedArea(area)}]:[]),
-    {icon:'plus',name:tr('Создать вложенную область','Create child area'),run:()=>areaDialog(null,{parentId:area.id})},
-    {icon:'edit',name:area.grid?.stages?tr('Настроить дорожку…','Stage track settings…'):tr('Изменить область','Edit area'),run:()=>areaDialog(area,{anchor})},metricAction(area,'area',anchor)];
+    {icon:'list',name:tr('Открыть списком','Open as list'),run:()=>navigate('area',area.id)},
+    {icon:'edit',name:area.grid?.stages?tr('Настроить дорожку…','Stage track settings…'):tr('Изменить сетку','Edit grid'),run:()=>areaDialog(area,{anchor})},metricAction(area,'area',anchor)];
   if(area.parentId || descendantAreaIds(workspace().areas,area.id).size<workspace().areas.length)
-    items.push({icon:'folder',name:tr('Переместить область…','Move area…'),run:()=>pickParent(area,anchor)});
+    items.push({icon:'folder',name:tr('Переместить в папку…','Move to folder…'),run:()=>pickParent(area,anchor)});
   items.push(null,{icon:'trash',name:areaDeleteLabel(area),run:()=>deleteFolder(area)});
   menu(anchor,items);
 }
 function showArea(id){
-  navigate('map');graph.resize();graph.focusArea(id);$('graph').focus({preventScroll:true});
+  if(mapFolders?.owner(id)) {openMapFolder(id,{locate:true});return}
+  navigate('map',id);graph.resize();graph.focusArea(id);graph.changeSelection(new Set(),id);$('graph').focus({preventScroll:true});
+}
+function openMapFolder(id,{locate=false}={}){
+  if(!ready || lockScreen || editor || openingNote || reviewing || spaceOperation)return;
+  if(!showingMap()){navigate('map');locate=true}
+  closeMenu();chooseTool('select');reading?.hide();
+  const anchor=mapFolders.owner(id)?.anchor;
+  if(locate && anchor){
+    graph.resize();
+    graph.fly(anchor.x,anchor.y,Math.max(.75,graph.zoom));
+    expandTo(id);
+  }
+  mapFolders.open(id);graph.repaint();
 }
 function presentImportLayout(positions){
   const ids=new Set(positions.map(p=>p.id));
   dirty({notes:workspace().notes.filter(note=>ids.has(note.id))});
   if(!showingMap())navigate('map');
   graph.applyLayoutPositions(positions);
+  if(mapFolders.id)render();
   $('graph').focus({preventScroll:true});
 }
 function arrangeImportedArea(area){
@@ -1141,7 +1339,7 @@ function arrangeImportedArea(area){
   const change=plan && applyImportLayout(space,plan);
   if(!change){notify(tr('Нет заметок, которые нужно переместить','No notes need moving'));return}
   presentImportLayout(change.after);
-  graph.resize();graph.focusArea(area.id);
+  openMapFolder(area.id,{locate:true});mapFolders.fit();
   notify(tr('Заметки упорядочены на карте','Notes arranged on the map'),undoButton());
 }
 function showHelp(){
@@ -1162,7 +1360,7 @@ function showHelp(){
     [tr('Выделить сетку или дорожку целиком','Select a whole grid or stage track'),tr('Обвести рамкой','Drag a box around it')],
     [tr('Выбрать все заметки и рисунки на карте','Select all notes and drawings on the map'),'Ctrl A'],
     [tr('Удалить выбранные заметки, сетку или дорожку','Delete selected notes, grid or track'),isMacPlatform()?'⌫ / Delete':'Delete'],
-    [tr('Переместить заметки в область','Move notes into an area'),tr('Потянуть в контур или на папку','Drag into its outline or sidebar folder')],
+    [tr('Переместить заметки в папку','Move notes into a folder'),tr('Потянуть на значок папки или её строку в дереве','Drag onto the folder icon or its sidebar row')],
     [tr('Изменить порядок этапов','Reorder stages'),tr('Потянуть ручку у названия этапа','Drag the handle beside a stage name')],
     [tr('Вставить этап','Insert a stage'),tr('Плюс между заголовками','Plus between stage headings')],
     [tr('Удалить этап','Delete a stage'),tr('Правый щелчок по названию этапа','Right-click its heading')],
@@ -1199,6 +1397,7 @@ function changeSpace(work,message){
   return spaceOperation;
 }
 async function showSpace(next,session){
+  mapFolders?.close();
   document.querySelector('.ap-dialog[open]')?.close();
   dismissNoteImport?.();
   dismissWorkspaceNoteExport();
@@ -1249,7 +1448,11 @@ async function activateSpace(next,session=null){
 }
 function promptForVault(options){
   if(lockScreen || lockDuringStartup || closingApp)return Promise.resolve(false);
-  return openVaultPassword(options);
+  return openVaultPassword({...options,onEnrollmentError:showTouchIDWarning});
+}
+function showTouchIDWarning(message){
+  if(ready)notify(message);
+  else startupTouchIDNotice=message;
 }
 function switchSpace(id){
   if(id===library.active && !deferredStartupFolder)return;
@@ -1825,7 +2028,7 @@ function spaceMenu(anchor){
 }
 function noteImportError(error){
   switch(String(error?.message||error).split('|')[0]){
-    case 'VD_IMPORT_FORMAT': return tr('Выберите Markdown, CSV, TSV или ZIP с такими файлами.','Choose Markdown, CSV, TSV or a ZIP containing those files.');
+    case 'VD_IMPORT_FORMAT': return tr('Выберите Markdown, CSV, TSV, Excalidraw или ZIP с такими файлами.','Choose Markdown, CSV, TSV, Excalidraw or a ZIP containing those files.');
     case 'VD_IMPORT_ZIP_NAME_ENCODING': return tr('Не удалось прочитать имена файлов в ZIP. Выберите распакованную папку с заметками или создайте ZIP с именами в UTF-8.',
       'Could not read the file names in this ZIP. Choose the unpacked notes folder or create a ZIP with UTF-8 file names.');
     case 'VD_IMPORT_EMPTY': return tr('В источнике нет подходящих заметок.','This source contains no supported notes.');
@@ -1841,7 +2044,7 @@ function showNoteExport(){
   const name=spaceTitle(scope,session?.link??workspace());
   const isCurrent=()=>ready && library.active===scope && folderSession===session && !spaceOperation && !lockScreen && !closingApp &&
     encrypted===!!(projectProtected || folderSession?.encrypted);
-  const initialArea=page==='area'?currentArea:page==='map'?graph.selectedAreaId:null;
+  const initialArea=page==='area'?currentArea:page==='map'?(mapFolders.id ?? graph.selectedAreaId):null;
   openWorkspaceNoteExport({dialog,native,workspace,folder:session?.folder??'',name,initialArea,encrypted,isCurrent,onError:storageErrorMessage,
     onExported:(folder,result,kind)=>{
       let message=tr('Заметок экспортировано · {count}','Exported notes · {count}',{count:result.notes});
@@ -1855,6 +2058,25 @@ function showNoteExport(){
 function importMenuItem(){
   return {name:tr('Импорт из Obsidian и файлов…','Import from Obsidian or files…'),icon:'import',run:showNoteImport};
 }
+async function importMapFolderFiles(areaId,files,point){
+  if(!ready || !files?.length || lockScreen || spaceOperation || closingApp)return;
+  const space=workspace(), area=areaById(areaId), scope=library.active;
+  if(!area)return;
+  const current=()=>ready && library.active===scope && workspace()===space && area===areaById(areaId) && !lockScreen && !closingApp && !spaceOperation;
+  try{
+    const {readMapFolderFiles}=await import('./map-folder-files.js');
+    const notes=await readMapFolderFiles(Array.from(files),area,current,point || mapFolders.freePoint(areaId));
+    if(!current() || !notes.length)return;
+    if(area.grid && !placeAreaNotes({...space,notes:space.notes.concat(notes)},notes.map(n=>n.id),areaId).ok){
+      notify(tr('Для этих файлов не хватает свободных мест.','There are not enough free slots for these files.'));return;
+    }
+    space.notes.push(...notes);
+    rememberMapAction(space,noteImportAction({notes,areas:[]}));
+    dirty({notes});render();
+    notify(tr('Добавлено в папку: {count}','Added to folder: {count}',{count:notes.length}),undoButton());
+    await flush();
+  }catch(error){if(current())notify(storageErrorMessage(error))}
+}
 function showNoteImport(){
   if(!native?.ReadNoteImport || !ready || !library.active || spaceOperation || editor || openingNote || lockScreen || reviewing || closingApp || dismissNoteImport)return;
   const scope=library.active,space=workspace();
@@ -1863,16 +2085,16 @@ function showNoteImport(){
   d.box.classList.add('note-import-dialog');
   const valid=()=>ready && scope===library.active && space===workspace() && !lockScreen && !closingApp;
   const name=spaceTitle(scope,folderSession?.link??space);
-  const destination=element('p','space-hint',tr('Копии появятся в отдельной области на карте пространства «{name}».',
-    'Copies will appear in a new area on the map in “{name}”.',{name}));
+  const destination=element('p','space-hint',tr('Копии появятся в отдельной папке пространства «{name}».',
+    'Copies will appear in a new folder in “{name}”.',{name}));
   let source,files,busy=false;
   const choices=element('div','note-transfer-choices');
   const folder=noteTransferChoice({label:tr('Папка с заметками…','Notes folder…'),symbol:'folder',
     description:tr('Хранилище Obsidian, папка Logseq или распакованный экспорт Markdown с картинками.',
       'An Obsidian vault, a Logseq folder, or an unpacked Markdown export with images.'),run:()=>void pick('folder')});
   const file=noteTransferChoice({label:tr('ZIP или файл…','ZIP or file…'),symbol:'import',
-    description:tr('ZIP с заметками и картинками или отдельный файл Markdown, CSV или TSV.',
-      'A ZIP with notes and images, or a single Markdown, CSV or TSV file.'),run:()=>void pick('file')});
+    description:tr('ZIP с заметками и картинками или отдельный файл Markdown, CSV, TSV или Excalidraw.',
+      'A ZIP with notes and images, or a single Markdown, CSV, TSV or Excalidraw file.'),run:()=>void pick('file')});
   choices.append(folder,file);
   const summary=element('div','note-import-summary');
   summary.tabIndex=-1;
@@ -1939,12 +2161,15 @@ function showNoteImport(){
         batch=planNoteImport(space,files,{name:tr('Импорт · {name}','Import · {name}',{name:source}),
           bounds:graph.contentBounds(),center:graph.worldCenter()});
         space.notes.push(...batch.notes);space.areas.push(...batch.areas);
+        migrateContourFolders({areas:batch.areas,notes:batch.notes});
+        for(const area of batch.areas)area.folderLayoutVersion=1;
         rememberMapAction(space,noteImportAction(batch));
         dirty({notes:batch.notes,areas:batch.areas});
-        d.close();navigate('map');graph.resize();graph.focusArea(batch.root.id);
+        d.close();navigate('map');
         await flush();
       });
       if(!batch || !valid())return;
+      openMapFolder(batch.root.id,{locate:true});
       $('graph').focus({preventScroll:true});
       const {id,name}=batch.root;
       const result=element('span','note-import-result');
@@ -1952,7 +2177,7 @@ function showNoteImport(){
         if(!valid() || !areaById(id) || editor || openingNote || spaceOperation)return;
         $('toast').hidden=true;
         navigate('area',id);
-        $('list-stage').querySelector('.area-locate')?.focus({preventScroll:true});
+        $('workspace-view-map').focus({preventScroll:true});
       },'plain');
       location.title=tr('Открыть папку «{name}»','Open folder “{name}”',{name});
       location.setAttribute('aria-label',location.title);
@@ -1965,6 +2190,7 @@ function showNoteImport(){
   }
 }
 function navigate(target,area=null,{keepTaskList=false}={}){
+  mapFolders?.close();
   if(page!==target && !keepTaskList)openTasks.reset();
   clearMapSearch();
   dismissQuickNoteCapture();
@@ -1990,7 +2216,7 @@ function edit(id,returnToResults=null,searchTarget=null,navigation={}){
   ink?.flushText();
   cancelNoteTransition();
   const origin=navigation.origin,fromMap=origin==='map' && showingMap();
-  const visit=fromMap || origin==='sidebar'
+  const visit=fromMap || origin==='sidebar' || origin==='folder'
     ? {origin,space:library.active,noteId:id,camera:showingMap()?graph.captureCamera():null}
     : navigation.visit;
   routes?.reset();reading?.suspend(id);
@@ -2071,7 +2297,7 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap){
   }
   syncIdle();
   chooseTool('select');selected=id;graph.select(id);record.opens=(record.opens||0)+1;dirty({notes:[record]},false);
-  const backLabels={map:tr('К карте','Back to map'),list:tr('К списку','Back to list'),pinned:tr('К закреплённым','Back to pinned'),area:tr('К области','Back to area'),tasks:tr('К задачам','Back to tasks')};
+  const backLabels={map:tr('К карте','Back to map'),list:tr('К списку','Back to list'),pinned:tr('К закреплённым','Back to pinned'),area:tr('К папке','Back to folder'),tasks:tr('К задачам','Back to tasks')};
   const saveStatus=createEditorSaveStatus();
   const source=fromMap && visit.space===library.active && showingMap() && !lockScreen?graph.noteViewportRect(id):null;
   const agentControls=agentEditorButton(record,session);
@@ -2080,7 +2306,7 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap){
     textAreaDefaults:{style:library.view?.textAreaStyle,save(style){
       library.view={...library.view,textAreaStyle:style};dirty({settings:['view']})
     }},
-    backLabel:returnToResults?tr('К результатам','Back to results'):backLabels[page],
+    backLabel:returnToResults?tr('К результатам','Back to results'):mapFolders?.id && showingMap()?tr('К папке','Back to folder'):backLabels[page],
     onReturn:returnToResults,onSearch:()=>search(),
     onChange:patch=>{
       const previousArea=record.areaId;
@@ -2119,7 +2345,8 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap){
         returnToNoteMap(graph,id,visit,library.active);
       const treeNote=visit?.origin==='sidebar' && visit.space===library.active && visit.noteId;
       if(reason!=='tab' && document.activeElement===document.body && !(treeNote && sidebarTree?.focusNote(treeNote))){
-        if(page==='tasks')openTasks.focusReturn();
+        if(mapFolders.id && showingMap())(mapFolders.panel.querySelector('[data-note-id="'+CSS.escape(id)+'"]')||mapFolders.panel).focus({preventScroll:true});
+        else if(page==='tasks')openTasks.focusReturn();
         else (showingMap()?$('graph'):listNoteRow(id)||$('new-note')).focus({preventScroll:true});
       }
       flush().catch(reportWriteError);
@@ -2132,7 +2359,9 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap){
   status();
   editor.returnToResults=returnToResults;
   editor.visit=visit;
-  const tabs=tabsForSpace();if(!tabs.includes(id))tabs.push(id);renderNoteTabs();
+  const tabs=tabsForSpace(),tab=noteTabKey(id);
+  if(!tabs.includes(tab))tabs.push(tab);
+  renderNoteTabs();
   syncMapVisibility();
   $('shell').inert=true;
   if(searchTarget?.kind==='linkedTask')editor.element.querySelector('.ve-agent-state')?.focus();
@@ -2169,6 +2398,7 @@ function captureOnMap(id,focusTarget=$('graph'),startDictation=false){
 function addNote(pos=graph.worldCenter(),type='text',seat=null){
   if(!ready || !library.active || editor || openingNote || spaceOperation || lockScreen)return;
   const checklist=type==='checklist';
+  if(seat?.slot==null && seat?.areaId && mapFolders.owner(seat.areaId))pos=mapFolders.freePoint(seat.areaId);
   const space=workspace(),n=createNote(pos.x,pos.y,null,checklist?'text':type);
   if(checklist)n.body=[{type:'paragraph',listStyle:'task',runs:[]}];
   space.notes.push(n);
@@ -2179,7 +2409,7 @@ function addNote(pos=graph.worldCenter(),type='text',seat=null){
   const changed=[n];
   for(const {id} of placement?.after??[])if(id!==n.id)changed.push(byId(id));
   selected=n.id;dirty({notes:changed});render();
-  if(type==='quick' && showingMap()){
+  if(type==='quick' && showingMap() && !mapFolders.owner(n.areaId)){
     routes?.reset();chooseTool('select');captureOnMap(n.id);
   }
   else edit(n.id,null,checklist?{kind:'body',ranges:[{index:0,start:0,end:0}]}:null);
@@ -2194,6 +2424,7 @@ function noteTypeItems(pos,seat=null){
 function otherNoteTypes(pos,seat=null){
   return [
     {icon:'newData',name:tr('Заметка с данными','Data note'),run:()=>addNote(pos,'data',seat)},
+    {icon:'newData',name:tr('Python-скрипт','Python script'),run:()=>addNote(pos,'python',seat)},
     {icon:'newQuick',name:tr('Быстрая заметка','Quick note'),run:()=>addNote(pos,'quick',seat)}
   ];
 }
@@ -2277,7 +2508,7 @@ function applyGroupChange(change){
   const notes=noteIds.map(byId).filter(Boolean);
   dirty({notes,mapInk:(workspace().mapInk??[]).filter(item=>inkSet.has(item.id))});
   if(change.placements?.before.length)renderMapPlacement(notes);
-  else graph.setData(workspace().notes.map(mapNote),visibleWorkspaceAreas(workspace()),new Set(noteIds));
+  else setMapContents(workspace().notes,workspace().areas,new Set(noteIds));
   graph.changeSelection(new Set(noteIds),null,inkSet);
   return true;
 }
@@ -2299,7 +2530,7 @@ function undoWorkspaceChange(){
     const message=previous?.kind==='import-layout'
       ? tr('Расположение заметок изменилось. Текущая раскладка сохранена.','Note positions have changed. The current layout was kept.')
       : previous?.kind==='note-import'
-      ? tr('Импорт сохранён. Заметки или области уже изменились либо используются на карте.','Import kept. Its notes or areas have changed or are in use on the map.')
+      ? tr('Импорт сохранён. Заметки или папки уже изменились либо используются на карте.','Import kept. Its notes or folders have changed or are in use on the map.')
       : previous?.kind==='deletion' && (previous.ids??[previous.id]).some(id=>byId(id))
         ? tr('На карте уже есть заметки из этого выделения. Их текущие версии сохранены.','The map already contains restored notes from this selection. Their versions were kept.')
         : tr('Прежнее место больше недоступно.','The previous location is no longer available.');
@@ -2308,6 +2539,10 @@ function undoWorkspaceChange(){
   if(change.kind==='import-layout'){
     presentImportLayout(change.before);
     notify(tr('Прежняя раскладка восстановлена','Previous layout restored'),undoButton());return;
+  }
+  if(change.kind==='map-transfer'){
+    saveFolderTransfer(change);
+    notify(tr('Перемещение отменено','Move undone'),undoButton());return;
   }
   if(change.kind==='note-import'){
     selected=null;graph.select(null);dirty();render();
@@ -2335,6 +2570,15 @@ function undoWorkspaceChange(){
     if(change.before?.mapGroupId!==change.after?.mapGroupId || (!change.before && graph.selectedInkIds.has(change.id)))graph.refreshMapGroups();
     ink?.refreshSelection();graph.repaint();updateEmptyMap();
     notify(tr('Изменение рисунка отменено','Drawing change undone'),undoButton());return;
+  }
+  if(change.kind==='map-selection-move'){
+    dirty();
+    render();
+    if(showingMap()){
+      const target=change.folderId && change.folderId===mapFolders.id?mapFolders.panel.querySelector('.map-folder-items'):$('graph');
+      target.focus({preventScroll:true});
+    }
+    notify(tr('Перемещение отменено','Move undone'),undoButton());return;
   }
   if(['map-group','map-ungroup','map-group-move'].includes(change.kind)){
     applyGroupChange(change);
@@ -2410,15 +2654,15 @@ function removeNotes(ids,areaIds=[]){
     rememberMapAction(space,action);
     selected=null;graph.select(null);listSelection.clear();lastListId=null;chooseTool('select');dirty();render();
     (showingMap()?$('graph'):$('list-stage').querySelector('.note-row')||$('new-note')).focus({preventScroll:true});
-    const message=areaIds.length?tr('Удалено областей · {areas}, заметок · {notes}','Deleted areas · {areas}, notes · {notes}',{areas:areaIds.length,notes:ids.length})
+    const message=areaIds.length?tr('Удалено папок и сеток · {areas}, заметок · {notes}','Deleted folders and grids · {areas}, notes · {notes}',{areas:areaIds.length,notes:ids.length})
       :single?tr('Удалена «{title}»','Deleted “{title}”',{title}):tr('Удалено заметок · ','Notes deleted · ')+ids.length;
     notify(message,undoButton());
   }
   if(!ids.length){void remove();return}
-  d=dialog(areaIds.length?tr('Удалить выбранные области и заметки?','Delete selected areas and notes?'):
+  d=dialog(areaIds.length?tr('Удалить выделение?','Delete selection?'):
     single?tr('Удалить заметку?','Delete note?'):tr('Удалить выбранные заметки?','Delete selected notes?'));
-  const detail=areaIds.length?tr('Выбрано областей · {areas}, заметок · {notes}. Остальные заметки сохранятся.',
-    'Selected areas · {areas}, notes · {notes}. All other notes will be kept.',{areas:areaIds.length,notes:ids.length}):
+  const detail=areaIds.length?tr('Выбрано папок и сеток · {areas}, заметок · {notes}. Остальные заметки сохранятся.',
+    'Selected folders and grids · {areas}, notes · {notes}. All other notes will be kept.',{areas:areaIds.length,notes:ids.length}):
     single?tr('«{title}» и её связи будут удалены из этого пространства.','“{title}” and its links will be removed from this workspace.',{title}):
     tr('Выбрано заметок · ','Selected notes · ')+ids.length+shortcutLabel(tr('. Удаление можно отменить через Ctrl+Z.','. You can undo this with Ctrl+Z.'));
   d.box.append(element('p','',detail));
@@ -2508,15 +2752,16 @@ function context(id,x,y,gridId=null,openNote=edit){
     const pos=graph.world(graph.local({clientX:x,clientY:y}));
     const slot=gridArea?.grid?slotAt(gridArea.grid,pos):null;
     menu({x,y},[...(gridArea?[...(sizeAction?[sizeAction]:[]),metricAction(gridArea,'area',{x,y}),
-      {icon:'trash',name:areaDeleteLabel(gridArea),run:()=>deleteFolder(gridArea)},null]:[]),...noteTypeItems(pos,slot===null?null:{areaId:gridId,slot}),null,{icon:'folder',name:tr('Создать область здесь…','Create area here…'),run:()=>areaDialog(null,{point:pos})},
+      {icon:'trash',name:areaDeleteLabel(gridArea),run:()=>deleteFolder(gridArea)},null]:[]),...noteTypeItems(pos,slot===null?null:{areaId:gridId,slot}),null,
+      {icon:'folder',name:tr('Создать папку здесь…','Create folder here…'),run:()=>areaDialog(null,{point:pos,startAsFolder:true})},
       {icon:'slots',name:tr('Создать сетку здесь…','Create grid here…'),run:()=>areaDialog(null,{point:pos,startAsGrid:true})},
       null,{icon:'fit',name:tr('Уместить карту','Fit map'),run:()=>graph.fit()},...extensionMenuItems({x,y},null,pos)]);return;
   }
   const group=showingMap()?graph.selectedIds:listSelection;
   if(group.size>1 && group.has(id) && (!showingMap() || !graph.selectedInkIds.size)){
     const ids=[...group];
-    menu({x,y},[...grouping,{icon:'folder',name:tr('В область…','Move to area…'),run:()=>pickForNotes(ids,{x,y})},
-      ...(ids.some(id=>byId(id)?.areaId)?[{icon:'arrowUpRight',name:tr('Вынести из области','Move out of area'),run:()=>placeNotes(ids,null)}]:[]),
+    menu({x,y},[...grouping,{icon:'folder',name:tr('В папку…','Move to folder…'),run:()=>pickForNotes(ids,{x,y})},
+      ...(ids.some(id=>byId(id)?.areaId)?[{icon:'arrowUpRight',name:tr('На основную карту','To the main map'),run:()=>placeNotes(ids,null)}]:[]),
       {icon:'trash',name:tr('Удалить выбранные заметки','Delete selected notes'),run:()=>removeNotes(ids)}]);return;
   }
   if(!grouping.length){selected=id;graph.select(id);renderSelection()}
@@ -2534,12 +2779,12 @@ function context(id,x,y,gridId=null,openNote=edit){
     ...(canQuickCapture(id)?[{icon:'plus',name:tr('Добавить запись','Add entry'),run:()=>captureOnMap(id)}]:[]),
     {icon:'appearance',name:tr('Внешний вид','Appearance'),run:()=>appearance(n)},
     ...(isProtectedNote(n)?[]:[metricAction(n,'note',{x,y})]),{icon:inSlot(n)?'slots':'pin',name:pinLabel(n),run:()=>pin(n)},
-    ...(n.areaId && !inSlot(n)?[{icon:'arrowUpRight',name:tr('Вынести из области','Move out of area'),run:()=>placeNotes([id],null)}]:[]),
+    ...(n.areaId && !inSlot(n)?[{icon:'arrowUpRight',name:tr('На основную карту','To the main map'),run:()=>placeNotes([id],null)}]:[]),
     {icon:'link',name:tr('Связать с заметкой','Link to another note'),run:()=>chooseTool('link')},...(sizeAction?[sizeAction]:[]),
     ...agentMenuItems(n),...(isProtectedNote(n)?[]:extensionMenuItems({x,y},n)),null,{icon:'trash',name:tr('Удалить заметку','Delete note'),run:()=>removeNotes([id])}]);
 }
 function renderSelection(){
-  const s=$('selection'),n=byId(selected);s.hidden=!n||tool==='link';
+  const s=$('selection'),n=byId(selected);s.hidden=!n||tool==='link'||!!graph.selectedAreaIds.size;
   if(n)s.replaceChildren(noteTitleElement('strong',n),iconButton(isProtectedNote(n)?'lock':'edit',tr('Открыть заметку','Open note'),()=>editFromMap(n.id)),
     iconButton('appearance',tr('Внешний вид','Appearance'),()=>appearance(n)),iconButton(inSlot(n)?'slots':'pin',pinLabel(n),()=>pin(n)),iconButton('more',tr('Действия','More actions'),e=>{
       const r=e.currentTarget.getBoundingClientRect();context(n.id,r.left,r.top-175,null,editFromMap);
@@ -2596,7 +2841,7 @@ function renderListSelection(changedCheckbox){
     check.parentElement.classList.toggle('is-selected',selected);
   }
   if(bar.hidden){bar.replaceChildren();return}
-  const move=button(tr('В область…','Move to area…'),e=>pickForNotes([...listSelection],e.currentTarget));
+  const move=button(tr('В папку…','Move to folder…'),e=>pickForNotes([...listSelection],e.currentTarget));
   move.prepend(iconEl('folder'));
   bar.replaceChildren(element('span','',tr('Выбрано · ','Selected · ')+listSelection.size),move,
     iconButton('trash',tr('Удалить выбранные заметки','Delete selected notes'),()=>removeNotes([...listSelection])),
@@ -2607,18 +2852,18 @@ function renderListSelection(changedCheckbox){
 }
 function renderList(areas){
   const list=$('list-stage');list.replaceChildren();
-  const {notes}=workspace(), children=page==='area'?areas.filter(a=>a.parentId===currentArea):[];
-  if(page==='area'){
+  const {notes}=workspace(), folder=page==='area'?areaById(currentArea):null;
+  const grid=folder?.grid,children=folder?areas.filter(a=>a.parentId===folder.id):[];
+  list.classList.toggle('folder-list',!!folder);
+  if(folder){
     const ancestors=areaPath(areas,currentArea);
-    if(ancestors.length>1){
-      const path=element('nav','area-breadcrumbs');path.setAttribute('aria-label',tr('Путь области','Area path'));
-      for(const ancestor of ancestors.slice(0,-1)){
-        const back=button(areaDisplayName(ancestor),()=>navigate('area',ancestor.id),'plain');
-        back.title=back.textContent;path.append(back,iconEl('chevron'));
-      }
-      const here=element('strong','',areaDisplayName(ancestors.at(-1)));here.title=here.textContent;
-      path.append(here);list.append(path);
+    const path=element('nav','area-breadcrumbs');path.setAttribute('aria-label',tr('Путь к папке','Folder path'));
+    for(const ancestor of ancestors.slice(0,-1)){
+      const back=button(areaDisplayName(ancestor),()=>navigate('area',ancestor.id),'plain');
+      back.title=back.textContent;path.append(back,iconEl('chevron'));
     }
+    const here=element('strong','',areaDisplayName(folder));here.title=here.textContent;
+    path.append(here);list.append(path);
     for(const child of children){
       const row=element('button','note-row child-area');row.dataset.areaId=child.id;row.title=areaDisplayName(child);
       const glyph=iconEl(child.grid?.stages?'track':child.grid?'slots':'folder');glyph.style.color=child.color;
@@ -2628,31 +2873,17 @@ function renderList(areas){
       list.append(row);
     }
   }
-  const grid=page==='area'&&areaById(currentArea)?.grid;
   const items=notes.filter(n=>page==='pinned'?isPinned(n):page==='area'?n.areaId===currentArea:true)
     .sort((a,b)=>grid?(grid.stages?(a.slot%grid.cols)-(b.slot%grid.cols):0)||a.slot-b.slot:(b.modified||0)-(a.modified||0));
-  if(page==='area'){
-    const locate=button(tr('Показать на карте','Show on map'),()=>showArea(currentArea));
-    locate.classList.add('area-locate');
-    locate.prepend(iconEl('map'));
-    const path=list.querySelector('.area-breadcrumbs');
-    if(path && !grid)path.append(locate);
-    else {
-      const info=element('div','area-grid-info');
-      if(grid?.stages)info.append(iconEl('track'),element('span','',tr('Этапов: {stages} · Заметок: {notes}','Stages: {stages} · Notes: {notes}',{stages:grid.cols,notes:items.length})));
-      else if(grid)info.append(iconEl('slots'),element('span','',grid.cols+' × '+grid.rows+' · '+tr('Занято ','Occupied ')+items.length+' / '+grid.cols*grid.rows));
-      else info.append(iconEl('folder'),element('strong','area-list-name',areaDisplayName(areaById(currentArea))));
-      info.append(locate);list.prepend(info);
-    }
-  }
   if(listSelection.size){
     const visible=new Set(items.map(item=>item.id));
     for(const id of listSelection)if(!visible.has(id))listSelection.delete(id);
   }
   if(!items.length && !children.length){
-    const empty=element('div','list-empty');empty.append(iconEl(page==='pinned'?'pin':'list'),
-      element('h2','',page==='pinned'?tr('Пока нет закреплённых заметок','No pinned notes yet'):tr('Здесь пока нет заметок','No notes here yet')),
-      element('p','',page==='pinned'?tr('Закрепите заметку через меню круга или в редакторе.','Pin a note from its map menu or in the editor.'):tr('Создайте первую заметку в этой коллекции.','Create the first note in this collection.')));
+    const empty=element('div','list-empty');
+    if(!folder)empty.append(iconEl(page==='pinned'?'pin':'list'));
+    empty.append(element('h2','',page==='pinned'?tr('Пока нет закреплённых заметок','No pinned notes yet'):tr('Здесь пока нет заметок','No notes here yet')));
+    if(page==='pinned')empty.append(element('p','',tr('Закрепите заметку через меню круга или в редакторе.','Pin a note from its map menu or in the editor.')));
     if(page!=='pinned')empty.append(button(tr('Создать заметку','Create a note'),()=>addNote(),'primary'));list.append(empty);
   }
   const areaIndex=new Map(areas.map(a=>[a.id,a]));
@@ -2661,7 +2892,7 @@ function renderList(areas){
   for(const [index,n] of items.entries()){
     if(items.length>128 && index%batchSize===0){
       batch=element('div','note-list-batch');
-      batch.style.setProperty('--batch-height',Math.min(batchSize,items.length-index)*68+'px');
+      batch.style.setProperty('--batch-height',Math.min(batchSize,items.length-index)*(folder?46:68)+'px');
       fragment.append(batch);
     }
     const entry=element('div','note-list-entry'),check=element('input','note-check');
@@ -2677,10 +2908,12 @@ function renderList(areas){
     const snippet=locked?(concealsTitle(n)?tr('Нужен пароль заметки','Note password required'):tr('Разблокирована','Unlocked')):
       typeof content==='string' && content?content:canvas?tr('Холст','Canvas'):tr('Пустая заметка','Empty note');
     const preview=snippet.length>320?snippet.slice(0,320).replace(/[\uD800-\uDBFF]$/u,'')+'…':snippet;
-    summary.append(noteTitleElement('strong',n),element('small','',preview));row.append(symbol,summary);
+    summary.append(noteTitleElement('strong',n));
+    if(!folder || (typeof content==='string' && content.trim() && !locked))summary.append(element('small','',preview));
+    row.append(symbol,summary);
     const area=areaIndex.get(n.areaId);
     const trackStage=grid?.stages?.[n.slot%grid.cols];
-    if(area && !trackStage){
+    if(area && !trackStage && (!folder || grid)){
       const coords=area.grid&&Number.isInteger(n.slot)?(Math.floor(n.slot/area.grid.cols)+1)+', '+(n.slot%area.grid.cols+1):'';
       const stage=area.grid?.stages?.[n.slot%area.grid.cols];
       const label=areaDisplayName(area)+(stage?' · '+stage:coords?' · '+coords:'');
@@ -2688,7 +2921,7 @@ function renderList(areas){
       pill.title=label+(coords?' ('+tr('Строка, столбец','Row, column')+' · '+coords+')':'');
       pill.append(areaMarker(area),element('span','area-pill-label',label));row.append(pill);
     }
-    if(!trackStage)row.append(iconEl('chevron'));
+    if(!trackStage && !folder)row.append(iconEl('chevron'));
     row.onclick=e=>{
       if(e.shiftKey||e.ctrlKey||e.metaKey||listSelection.size)selectListNote(n.id,e.shiftKey,check,row);
       else edit(n.id);
@@ -2717,20 +2950,20 @@ function areaMarker(area){
 let sidebarTree, treeSpaceId;
 function toggleTreeArea(item){
   if(item.expanded)collapsedAreas.add(item.id);else collapsedAreas.delete(item.id);
-  renderAreas(visibleWorkspaceAreas(workspace()));
+  renderAreas(workspace().areas);
 }
 function sidebarSelectionMenu(item,anchor){
   const items=sidebarTree.contextSelection(item);
   if(items.length<2)return false;
   const actions=[];
   if(items.every(row=>row.kind==='note'))
-    actions.push({icon:'folder',name:tr('Переместить в область…','Move to area…'),run:()=>pickForNotes(items.map(row=>row.id),anchor)});
+    actions.push({icon:'folder',name:tr('Переместить в папку…','Move to folder…'),run:()=>pickForNotes(items.map(row=>row.id),anchor)});
   actions.push({icon:'trash',name:tr('Удалить выбранное','Delete selection'),run:()=>deleteSidebarItems(items)});
   menu(anchor,actions);return true;
 }
 function sidebarRow(item){
-  const folder=item.kind==='area',active=folder && page==='area' && currentArea===item.id;
-  const row=element('div',folder?'area-tree-row'+(active?' is-active':''):'tree-note-row');
+  const folder=item.kind==='area';
+  const row=element('div',folder?'area-tree-row':'tree-note-row');
   const open=element('button',folder?'nav-item area-tree-link':'nav-item tree-note-link');
   open.type='button';open.setAttribute('role','treeitem');
   const glyph=iconEl(item.icon);if(folder)glyph.style.color=item.color;
@@ -2747,14 +2980,17 @@ function sidebarRow(item){
       row.append(toggle);
     }else row.append(element('span','area-disclosure-space'));
     open.title=item.path+(item.gridSize?' · '+item.gridSize:'');
-    if(active)open.setAttribute('aria-current','page');
-    open.onclick=()=>navigate('area',item.id);
+    open.onclick=()=>{
+      $('shell').classList.remove('mobile-open');updateSidebarToggle();
+      if(mapFolders?.owner(item.id))openMapFolder(item.id,{locate:true});
+      else showArea(item.id);
+    };
     const actions=anchor=>{
       if(sidebarSelectionMenu(item,anchor))return;
       const area=areaById(item.id);if(area)areaActions(area,anchor);
     };
     row.oncontextmenu=e=>{e.preventDefault();actions(e.clientX||e.clientY?{x:e.clientX,y:e.clientY}:open)};
-    const more=iconButton('more',tr('Действия с областью «{name}»','Actions for area “{name}”',{name:item.title}),e=>actions(e.currentTarget));
+    const more=iconButton('more',tr('Действия с папкой «{name}»','Actions for folder “{name}”',{name:item.title}),e=>actions(e.currentTarget));
     more.classList.add('area-more');more.tabIndex=-1;more.setAttribute('aria-haspopup','menu');
     row.append(open,more);
   }else if(item.kind==='note'){
@@ -2795,29 +3031,46 @@ function renderAreas(areas){
   const rows=sidebarRows(areas,workspace().notes,collapsedAreas,n=>({
     title:noteTitle(n),concealed:concealsTitle(n),icon:isProtectedNote(n)?'lock':n.type==='canvas'?'board':n.type==='data'?'newData':n.type==='quick'?'newQuick':'newTextNote'
   }));
-  if(!rows.length)rows.push({kind:'add',depth:0,parentId:null,icon:'folder',title:tr('Создать область','Create area')});
-  sidebarTree.update(rows,tr('Области и заметки','Areas and notes'));
+  if(!rows.length)rows.push({kind:'add',depth:0,parentId:null,icon:'folder',title:tr('Создать папку','Create folder')});
+  sidebarTree.update(rows,tr('Папки и заметки','Folders and notes'));
+  syncFolderNavigation();
 }
 const mapNote=n=>isProtectedNote(n)?{...n,title:noteTitle(n)}:n;
 function updateEmptyMap(){
   const space=workspace();
-  $('empty').hidden=!showingMap() || tool==='ink' || !!(space.notes.length || graph?.groups.length || space.mapInk?.length);
+  $('empty').hidden=!showingMap() || tool==='ink' || !!(space.notes.length || graph?.groups.length || mapFolders?.markers.length || space.mapInk?.length);
 }
 function mapAreas(){
   const space=workspace();
-  if(!ready || lockScreen || !library.active)return visibleWorkspaceAreas(space);
-  const {areas,changed}=workspaceAreaVisibility(space);
+  if(!ready || lockScreen || !library.active)return space.areas;
+  const changed=migrateContourFolders(space);
   if(changed.length)dirty({areas:changed});
-  return areas;
+  return space.areas;
 }
 function renderMapPlacement(states){
   const {notes}=workspace(),areas=mapAreas();
   if(states.some(state=>Object.hasOwn(state,'areaId')) && notes.some(n=>n.agentTask))mapMetrics=resolveMapMetrics(workspace());
-  graph.setData(notes.map(mapNote),areas,new Set(states.map(state=>state.id)));
+  setMapContents(notes,areas,new Set(states.map(state=>state.id)));
   $('pin-count').textContent=notes.filter(isPinned).length;
   renderNoteTabs();
   renderAreas(areas);
   renderSelection();
+}
+function setMapContents(notes,areas,placementIds=null){
+  const projected=projectMapFolders(notes,areas);
+  folderOwners=projected.owners;
+  inkProjection=null;
+  if(lockScreen || !library.active)mapFolders.update(emptyMap,[],projectMapFolders([],[]));
+  else mapFolders.update(workspace(),areas,projected);
+  graph.setData(projected.notes.map(mapNote),projected.areas,placementIds);
+  mapFolders.highlight(mapSearch?.watch.matches);
+  mapFolders.sync(graph);
+}
+function mainMapInk(){
+  const items=workspace().mapInk;
+  if(!items?.length || !folderOwners.size)return items || [];
+  if(inkProjection?.source!==items)inkProjection={source:items,visible:items.filter(i=>!folderOwners.has(i.areaId))};
+  return inkProjection.visible;
 }
 function render(){
   const {notes}=workspace(),areas=mapAreas();
@@ -2832,7 +3085,7 @@ function render(){
   syncMapVisibility();
   const map=showingMap(),area=areaById(currentArea);
   const views={map:tr('Карта заметок','Note map'),list:tr('Все заметки','All notes'),pinned:tr('Закреплённые','Pinned notes'),tasks:tr('Открытые задачи','Open tasks')};
-  const title=views[page]||(area?areaDisplayName(area):tr('Область','Area'));
+  const title=views[page]||(area?areaDisplayName(area):tr('Папка','Folder'));
   $('crumb-page').textContent=page==='map'?tr('Карта','Map'):title;
   const hasSpace=!!library.active;
   $('space-name').textContent=$('crumb-space').textContent=hasSpace?spaceTitle(library.active,folderSession?.link??workspace()):tr('Выберите пространство','Choose a space');
@@ -2856,15 +3109,16 @@ function render(){
   $('map-stage').hidden=!map;$('list-stage').hidden=map;
   $('routes').hidden=!map;
   mapMetrics=map && !lockScreen?resolveMapMetrics(workspace()):null;
-  graph.setView(library.view);graph.setData(notes.map(mapNote),areas);
+  graph.setView(library.view);setMapContents(notes,areas);
   if(mapSearch)refreshMapSearch();
   if(ink?.active)ink.refreshSelection();
   if(tool==='link')renderLinkHint();
   reading?.invalidate();routes?.refresh();
-  if(!graph.selectedInkIds.size && (selected || (!graph.selectedAreaIds.size && graph.selectedIds.size<2)))graph.select(selected);
+  if(!graph.selectedInkIds.size && !graph.selectedAreaIds.size && (selected || graph.selectedIds.size<2))graph.select(selected);
   updateEmptyMap();$('try-demo').hidden=library.active==='demo'||!!library.demoHidden;
   $('view').hidden=!map&&page!=='area';
-  $('view').replaceChildren(iconEl(map?'sliders':'folder'),document.createTextNode(map?tr('Вид','View'):tr('Область','Area')));
+  $('view').replaceChildren(iconEl(map?'sliders':area?.grid?'slots':'folder'),
+    document.createTextNode(map?tr('Вид','View'):area?.grid?tr('Сетка','Grid'):tr('Папка','Folder')));
   document.querySelector('.surface-actions').hidden=page==='tasks';
   if(page==='tasks'){
     $('list-selection').hidden=true;
@@ -2887,7 +3141,7 @@ function renderSearchHeader(){
   if(state && !label){
     const area=areaById(state.area);
     label=[state.type && searchNoteTypeLabel(state.type),
-      area?areaDisplayName(area):state.area==='_none' && tr('Без области','No area'),
+      area?areaDisplayName(area):state.area==='_none' && tr('Верхний уровень','Top level'),
       state.flags.pinned && tr('Закреплённые','Pinned')].filter(Boolean).join(' · ');
   }
   $('map-search-query').textContent=label;
@@ -2904,13 +3158,13 @@ function refreshMapSearch(force=false){
     const record=byId(id);
     if(!record || isProtectedNote(record)){matches.delete(id);changed=true}
   }
-  if(changed || force)graph.setSearchMatches(matches.keys());
+  if(changed || force){graph.setSearchMatches(matches.keys());mapFolders.highlight(matches)}
   renderSearchHeader();
 }
 function clearMapSearch(returnToOrigin=false){
   if(!mapSearch)return;
   const {origin,watch}=mapSearch;mapSearch=null;watch.close();
-  graph.setSearchMatches(null);renderSearchHeader();
+  graph.setSearchMatches(null);mapFolders.highlight(null);renderSearchHeader();
   graph.restoreCamera(origin.camera);
   if(returnToOrigin){
     let focus;
@@ -2920,6 +3174,7 @@ function clearMapSearch(returnToOrigin=false){
       list.scrollTop=origin.scroll;
       focus=origin.taskKey?list.querySelector('[data-task-key="'+CSS.escape(origin.taskKey)+'"]'):listNoteRow(origin.rowId);
     }
+    if(origin.folder && mapFolders.owner(origin.folder) && showingMap()){mapFolders.open(origin.folder);focus=mapFolders.panel}
     if(origin.note && byId(origin.note))edit(origin.note,origin.back,null,{visit:origin.visit});
     else (focus || (showingMap()?$('graph'):$('search'))).focus({preventScroll:true});
   }
@@ -2932,7 +3187,7 @@ function refreshOpenSearch(delta){
     else if(delta.lists?.notes)mapSearch.watch.update([...(delta.lists.notes.remove||[]),...(delta.lists.notes.upsert||[]).map(note=>note.id)]);
   }
   if(!activeSearch)return;
-  const space=workspace(),areas=visibleWorkspaceAreas(space);
+  const space=workspace(),areas=space.areas;
   // A note arriving or leaving can change which folders appear in the scope picker.
   const changes=delta?.lists?.notes || delta?.set?.notes ? {...delta,set:{...delta.set,areas:true}} : delta;
   activeSearch.refresh({notes:space.notes,areas},changes);
@@ -2945,7 +3200,7 @@ async function search(initialState=mapSearch?.state ?? {},onDismiss){
   const lifetime=new AbortController();
   searchLifetime=lifetime;
   const origin=editor,originId=selected;
-  const mapOrigin=mapSearch?.origin ?? {camera:routeCamera ?? graph.captureCamera(),page,area:currentArea,
+  const mapOrigin=mapSearch?.origin ?? {camera:routeCamera ?? graph.captureCamera(),page,area:currentArea,folder:mapFolders.id,
     scroll:$('list-stage').scrollTop,taskKey:document.activeElement?.dataset.taskKey,
     rowId:document.activeElement?.closest?.('.note-row[data-note-id]')?.dataset.noteId,
     note:origin?originId:null,visit:origin?.visit,back:origin?.returnToResults};
@@ -2957,7 +3212,7 @@ async function search(initialState=mapSearch?.state ?? {},onDismiss){
     if(editorMerge)await editorMerge.catch(()=>{});
     if(lockScreen||closingApp||spaceOperation||!ready||lifetime.signal.aborted)return;
     editor?.flush?.();
-    const dialog=openSearch({notes:workspace().notes,areas:visibleWorkspaceAreas(workspace()),
+    const dialog=openSearch({notes:workspace().notes,areas:workspace().areas,
       spaceName:spaceTitle(library.active,folderSession?.link??workspace()),initialState,signal:lifetime.signal,
       onClose:()=>{
         if(searchLifetime===lifetime)activeSearch=null;
@@ -2983,7 +3238,7 @@ async function search(initialState=mapSearch?.state ?? {},onDismiss){
         const watch=watchSearchMap({hits,state,workspace,getNote:byId,onChange:()=>refreshMapSearch(true),
           onError:()=>{clearMapSearch();notify(tr('Не удалось обновить подсветку. Откройте поиск и уточните запрос.','Could not update highlights. Open search and refine the query.'))}});
         mapSearch={origin:mapOrigin,state,watch};
-        refreshMapSearch(true);graph.frameSearchMatches(watch.matches.keys());
+        mapFolders.close();refreshMapSearch(true);graph.frameSearchMatches(watch.matches.keys(),mapFolders.highlight(watch.matches));
         if(revision!==searchRevision)watch.update();
         $('graph').focus({preventScroll:true});
       },
@@ -3011,6 +3266,19 @@ async function search(initialState=mapSearch?.state ?? {},onDismiss){
   finally{openingSearch=false}
 }
 const narrowSidebar=matchMedia('(max-width:680px)');
+function folderForView(){
+  if(page==='area')return currentArea;
+  return showingMap()?(mapFolders?.id ?? (areaById(currentArea)?.grid?currentArea:null)):null;
+}
+function syncFolderNavigation(){
+  const map=showingMap(),folder=areaById(folderForView());
+  $('workspace-view-switch').hidden=!library.active || !!lockScreen || !['map','list','area'].includes(page);
+  $('workspace-view-map').setAttribute('aria-pressed',String(map));
+  $('workspace-view-list').setAttribute('aria-pressed',String(!map));
+  if(map)$('crumb-page').textContent=folder?areaDisplayName(folder):tr('Карта','Map');
+  if(noteSession?.note)sidebarTree?.setCurrent('note',noteSession.note.id);
+  else sidebarTree?.setCurrent('area',folder?.id);
+}
 function updateSidebarToggle(){
   const open=narrowSidebar.matches?$('shell').classList.contains('mobile-open'):!$('shell').classList.contains('collapsed');
   const b=$('sidebar-toggle'),label=open?tr('Скрыть боковую панель','Hide sidebar'):tr('Показать боковую панель','Show sidebar');
@@ -3108,20 +3376,32 @@ function bindUI(){
   $('welcome-server').onclick=serverSettings;
   document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>navigate(b.dataset.page));
   $('sidebar-toggle').onclick=toggleSidebar;
+  mountSidebarWidth($('shell'),$('sidebar-resize'),narrowSidebar);
+  $('workspace-view-map').onclick=()=>{
+    if(showingMap())return;
+    const folder=folderForView();
+    if(folder)showArea(folder);else navigate('map');
+  };
+  $('workspace-view-list').onclick=()=>{
+    if(!showingMap())return;
+    const folder=folderForView();
+    if(folder)navigate('area',folder);else navigate('list');
+  };
   $('new-area').onclick=()=>areaDialog();$('try-demo').onclick=()=>switchSpace('demo');
-  $('new-note').onclick=$('first-note').onclick=()=>addNote();
-  $('new-canvas').onclick=()=>addNote(graph.worldCenter(),'canvas');
+  const folderSeat=()=>showingMap() && mapFolders.id?{areaId:mapFolders.id}:null;
+  $('new-note').onclick=$('first-note').onclick=()=>addNote(graph.worldCenter(),'text',folderSeat());
+  $('new-canvas').onclick=()=>addNote(graph.worldCenter(),'canvas',folderSeat());
   $('map-add').onclick=e=>{
-    const items=otherNoteTypes(graph.worldCenter());
+    const items=otherNoteTypes(graph.worldCenter(),folderSeat());
     if(native?.ReadNoteImport && library.active)items.push(importMenuItem());
     if(showingMap())items.push(null,
-      {icon:'folder',name:tr('Область…','Area…'),run:()=>areaDialog(null,{point:graph.worldCenter()})},
+      {icon:'folder',name:tr('Папка…','Folder…'),run:()=>areaDialog(null,{parentId:mapFolders.id,point:mapFolders.freePoint() || graph.worldCenter(),startAsFolder:true})},
       {icon:'slots',name:tr('Сетка…','Grid…'),run:()=>areaDialog(null,{startAsGrid:true})});
     menu(e.currentTarget,items);
   };
   $('import-notes-empty').hidden=!native?.ReadNoteImport;
   $('import-notes-empty').onclick=showNoteImport;
-  $('routes').onclick=e=>{closeMenu();if(tool!=='select')chooseTool('select');routes.open(e.currentTarget)};
+  $('routes').onclick=e=>{closeMenu();mapFolders.close();if(tool!=='select')chooseTool('select');routes.open(e.currentTarget)};
   $('cancel-link').onclick=()=>chooseTool('select');
   for(const [id,changeView] of [
     ['plus',()=>zoomMap(1.2)],['minus',()=>zoomMap(1/1.2)],
@@ -3183,6 +3463,7 @@ function bindUI(){
     }
     if(!command && !e.shiftKey && e.key==='Escape'){
       if(e.repeat)return;
+      if(mapFolders.id){e.preventDefault();mapFolders.close(true);return}
       if(mapSearch){e.preventDefault();clearMapSearch(true);return}
       selected=null;graph.select(null);listSelection.clear();lastListId=null;chooseTool('select');renderSelection();renderListSelection();return;
     }
@@ -3191,7 +3472,7 @@ function bindUI(){
         e.preventDefault();
         if(!e.repeat && !graph.drag && !graph.pinch && !$('map-stage').dataset.routeMode){
           if(tool!=='select')chooseTool('select');
-          graph.changeSelection(new Set(graph.nodes.keys()),null,new Set((workspace().mapInk??[]).map(item=>item.id)));
+          graph.changeSelection(new Set(graph.nodes.keys()),null,new Set(mainMapInk().map(item=>item.id)));
         }
       }else if(!showingMap() && page!=='tasks' && $('list-stage').contains(e.target)){
         e.preventDefault();
@@ -3206,7 +3487,7 @@ function bindUI(){
       e.preventDefault();if(!e.repeat)undoWorkspaceChange();return;
     }
     if(command && !e.shiftKey && e.code==='KeyK'){e.preventDefault();if(!e.repeat)search();return}
-    if(command && e.code==='KeyN'){e.preventDefault();if(!e.repeat)addNote(graph.worldCenter(),e.shiftKey?'canvas':'text');return}
+    if(command && e.code==='KeyN'){e.preventDefault();if(!e.repeat)addNote(graph.worldCenter(),e.shiftKey?'canvas':'text',folderSeat());return}
     if(command && !e.shiftKey && e.code==='Backslash'){e.preventDefault();if(!e.repeat)toggleSidebar();return}
     if(command)return;
     if(e.key==='?' || (e.key==='F1' && !e.shiftKey)){e.preventDefault();if(!e.repeat)showHelp();return}
@@ -3266,9 +3547,12 @@ async function loadDesktopLibrary(){
       if(String(error?.message||error).split('|')[0]!=='VD_LOCKED')throw error;
       if(lockDuringStartup)continue;
       projectProtected=true;
-      const opened=await showVaultUnlock({onUnlock:async password=>{
-        loaded=await native.UnlockProject(password);library=readLibrary(loaded);
-      }});
+      const touchID=touchIDUnlock(native,{scope:'project'},native.UnlockProjectWithTouchID && (async()=>{
+        loaded=await native.UnlockProjectWithTouchID();library=readLibrary(loaded);
+      }));
+      const opened=await showVaultUnlock({touchID,onEnrollmentError:showTouchIDWarning,
+        onUnlock:async password=>{loaded=await native.UnlockProject(password);library=readLibrary(loaded)}
+      });
       if(!opened || lockDuringStartup){lockDuringStartup=true;continue}
     }
     resume=(await native.TakeResumeNote())||resume;
@@ -3363,18 +3647,43 @@ async function init(){
   }
   const demoChanged=translateDemoSamples(library.spaces.demo);
   $('shell').hidden=false;
-  areaDrag=mountAreaDrag({sidebar:$('sidebar'),tree:$('areas'),list:$('list-stage'),
-    getWorkspace:workspace,getListSelection:()=>listSelection,getTreeSelection:()=>sidebarTree?.selection()??[],onAssign:placeNotes,onMove:placeArea,
-    onExpand:id=>{if(collapsedAreas.delete(id))renderAreas(visibleWorkspaceAreas(workspace()))}
-  });
   const stage=$('map-stage');
+  mapFolders=mountMapFolders(stage,{openNote:id=>edit(id,null,null,{origin:'folder'}),actions:areaActions,remove:deleteFolder,files:importMapFolderFiles,
+    folderMetric:id=>mapMetrics?.areas.get(id),
+    tabs:{
+      pinned:id=>tabsForSpace().includes(folderTabKey(id)),
+      drop:(point,id)=>noteTabs.folderDrop(point,folderTabKey(id)),
+      pin:pinMapFolderTab,unpin:unpinMapFolderTab
+    },
+    onFolderChange:()=>{renderNoteTabs();syncFolderNavigation()},
+    prepareFolder:area=>{
+      if(area.folderLayoutVersion===1)return;
+      const notes=prepareFolderLayout(workspace(),area);
+      dirty({notes,areas:[area]});
+    },
+    onSpatialDrop:dropOnFolderMap,
+    noteLabel:noteTitle,noteIcon:n=>{
+      if(isProtectedNote(n))return 'lock';
+      return iconSvg(appearanceOf(n).icon) || ({canvas:'board',data:'newData',quick:'newQuick'}[n.type] || 'newTextNote');
+    },
+    add:(area,anchor,pickFiles)=>menu(anchor,[...noteTypeItems(area.anchor || graph.worldCenter(),{areaId:area.id}),
+      {icon:'import',name:tr('Добавить файлы…','Add files…'),run:pickFiles},null,
+      {icon:'folder',name:tr('Новая папка…','New folder…'),run:()=>areaDialog(null,{parentId:area.id,point:mapFolders.freePoint(area.id),startAsFolder:true})}])});
+  areaDrag=mountAreaDrag({sidebar:$('sidebar'),tree:$('areas'),list:$('list-stage'),canvas:$('graph'),mapFolders,dropOnMap:dropFolderItemOnMap,onMapFolderPreview:previewDraggedMapFolder,
+    getWorkspace:workspace,getListSelection:()=>listSelection,getTreeSelection:()=>sidebarTree?.selection()??[],
+    onAssign:(ids,id,point,source)=>{
+      if(point && mapFolders.owner(id))return moveFolderItems({noteIds:ids,targetId:id,sourcePoint:source || byId(ids[0]),targetPoint:point});
+      return placeNotes(ids,id);
+    },onMove:placeArea,
+    onExpand:id=>{if(collapsedAreas.delete(id))renderAreas(workspace().areas)}
+  });
   reading=mountMapReading({stage,getNote:byId,getMetric:id=>mapMetrics?.notes.get(id),
     isActive:()=>ready && showingMap() && tool!=='ink' && !lockScreen && !editor && !openingNote && !tabHandoff && !quickCaptureId &&
       !spaceOperation && !reviewing && !closingApp && !routes?.isEditing(),
     onChange:note=>dirty({notes:[note]}),onOpen:editFromMap});
   routes=mountMapRoutes({stage,getSpace:workspace,getFragments:readingFragments,onChange:()=>dirty({meta:true}),
     onVisit:(id,fragment)=>{
-      const node=graph.nodes.get(id);if(!node)return;
+      const node=graph.nodes.get(id) || graph.callbacks.foldedNoteAnchor(id);if(!node)return;
       routeCamera??={...graph.camera};
       graph.fly(node.x,node.y,Math.min(2.25,Math.max(1.35,graph.zoom)));
       reading.present(graph,id,fragment);
@@ -3391,8 +3700,23 @@ async function init(){
   stageControls=mountStageControls({canvas:$('graph'),onEdit:editMapGrid,onInsert:insertMapStage});
   mapQuickEntry=mountMapQuickEntry($('graph'),canQuickCapture,captureOnMap,()=>graph.repaint());
   graph=new Graph($('graph'),{onSelect:id=>{selected=id;renderSelection()},onAreaAction:pickForNotes,onOpen:editFromMap,onLink:linkClick,
+    mapFolderAnchors:()=>mapFolders.markers,
+    onMoveFolderSelection:commitMapSelection,
+    onGroupFolderHover:mapFolders.groupTarget,
+    foldedNoteAnchor:id=>{
+      const point=mapFolders.owner(byId(id)?.areaId)?.anchor;
+      return point && {id,...point,r:24/graph.zoom};
+    },
+    onDropGroupInFolder:(group,x,y,sourcePoint)=>{
+      const target=document.elementFromPoint(x,y)?.closest('[data-folder-target],.area-tree-row[data-area-id],.sidebar .area-label');
+      if(!target)return false;
+      const id=target.dataset.folderTarget ?? target.dataset.areaId ?? null;
+      const point=mapFolders.pointAt(x,y,id) || (mapFolders.owner(id)?mapFolders.freePoint(id):null);
+      moveFolderItems({noteIds:group.noteIds,inkIds:group.inkIds,targetId:id,sourcePoint,targetPoint:point});
+      return true;
+    },
     concealsTitle,
-    getInkItems:()=>workspace().mapInk??[],inkItemAt:point=>ink?.itemAt(point),
+    getInkItems:mainMapInk,inkItemAt:point=>ink?.itemAt(point),
     inkIdsInRect:rect=>ink?.idsInRect(rect)??[],inkSelectionBounds:ids=>ink?.selectionBounds(ids),
     groupAction,onGroupAction:changeMapGroup,
     onMoveMapGroup:({groupId,dx,dy})=>canChangeMapGroup() && applyGroupChange(moveMapGroup(workspace(),groupId,dx,dy)),
@@ -3421,6 +3745,7 @@ async function init(){
     recordingRoute:routes.isEditing,onRoutePick:routes.pick,onMapFrame:g=>{
       rememberMapView();
       reading.sync(g);if(showingMap()){
+        mapFolders.sync(g);
         stageControls.sync(g);popover?.followMap?.();mapQuickEntry.sync(g,quickCaptureId);
         if(quickCaptureId)updateQuickNoteCapturePosition();
       }
@@ -3467,7 +3792,7 @@ async function init(){
       }
       if(moved.length)dirty({notes:moved},false); // Map motion does not change searchable fields.
     },onZoom:scale=>$('actual-size').textContent=Math.round(scale*100)+'%'});
-  ink=mountMapInk({graph,getItems:()=>workspace().mapInk ?? [],onExit:()=>chooseTool('select'),
+  ink=mountMapInk({graph,getItems:mainMapInk,onExit:()=>chooseTool('select'),
     onChange:(id,before,after)=>{
       if(!ready || editor || openingNote || lockScreen || reviewing || spaceOperation || !library.active || !showingMap())return false;
       if(!editMapInk(workspace(),id,before,after))return false;
@@ -3479,7 +3804,7 @@ async function init(){
   queueSync(200);
   if(catalogRecords)dirty({catalogOnly:true});
   else if(demoChanged || catalogSnapshot!==serializeLibrary(catalogWithStartupFolder(library,deferredStartupFolder)))dirty();
-  if(startupNotice)notify(startupNotice);
+  if(startupNotice || startupTouchIDNotice)notify([startupNotice,startupTouchIDNotice].filter(Boolean).join(' '));
   restoreMapView();
   if(resume && byId(resume))await edit(resume);
   if(!native)window.addEventListener('pagehide',()=>{

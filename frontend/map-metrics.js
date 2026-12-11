@@ -219,7 +219,7 @@ export function openMetricPicker({target, kind, space, anchor, onChange, onClose
   const sources = [...catalogue.notes.values()].filter(note => catalogue.tables(note.id).length);
   const box = element('form', 'map-metric-picker');
   box.setAttribute('role', 'dialog');
-  const heading = isArea ? tr('Прогресс области', 'Area progress') : tr('График заметки', 'Note trend');
+  const heading = isArea ? tr('Прогресс на карте', 'Progress on map') : tr('График заметки', 'Note trend');
   box.setAttribute('aria-label', heading);
   box.anchor = anchor instanceof Element ? anchor : null;
   const header = element('header'), closeButton = element('button', 'metric-close', '×');

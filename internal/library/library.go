@@ -44,10 +44,23 @@ func (l *Library) UnlockProject(store *workspacestore.Store, password string, in
 	if err != nil {
 		return "", err
 	}
+	l.acceptUnlock(key, invalidate)
+	return payload, nil
+}
+
+func (l *Library) UnlockProjectWithKey(store *workspacestore.Store, key *vault.Key, invalidate func()) (string, error) {
+	payload, key, err := l.catalog.UnlockWithKey(store, key)
+	if err != nil {
+		return "", err
+	}
+	l.acceptUnlock(key, invalidate)
+	return payload, nil
+}
+
+func (l *Library) acceptUnlock(key *vault.Key, invalidate func()) {
 	l.revoke(invalidate)
 	l.key = key
 	l.loaded = true
-	return payload, nil
 }
 
 func (l *Library) Save(store *workspacestore.Store, payload string) error {

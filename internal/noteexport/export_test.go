@@ -71,6 +71,30 @@ func TestWriteMarkdownFolder(t *testing.T) {
 	assertNames(t, parent, bundle.Name, bundle.Name+" (2)")
 }
 
+func TestGenericAttachments(t *testing.T) {
+	const prefix = "data:application/octet-stream;base64,"
+	for _, raw := range [][]byte{nil, {0, 0xff, 0x80}} {
+		bundle := Bundle{Name: "Attachments", Files: []File{{Path: "_attachments/file.bin", Src: prefix + base64.StdEncoding.EncodeToString(raw)}}}
+		folder, err := WriteFolder(t.TempDir(), bundle, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join(folder, "_attachments", "file.bin"))
+		if err != nil || !bytes.Equal(got, raw) {
+			t.Fatalf("attachment = %x, %v", got, err)
+		}
+	}
+	for _, file := range []File{
+		{Path: "file.bin", Src: prefix + "AA=="},
+		{Path: "_attachments/file.html", Src: prefix + "AA=="},
+		{Path: "_attachments/file.bin", Src: prefix + "AA?="},
+	} {
+		if _, err := WriteFolder(t.TempDir(), Bundle{Name: "Attachments", Files: []File{file}}, nil); !errors.Is(err, ErrFormat) {
+			t.Fatalf("%s: %v", file.Path, err)
+		}
+	}
+}
+
 func TestWriteZip(t *testing.T) {
 	parent := t.TempDir()
 	destination := filepath.Join(parent, "Проект.zip")

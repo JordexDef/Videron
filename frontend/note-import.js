@@ -221,6 +221,7 @@ export function noteImportAction(batch) {
 export function undoNoteImport(space, action) {
   const areas = new Map(action.areas.map(area => [area.id, area]));
   const notes = new Map(action.notes.map(note => [note.id, note]));
+  if(space.mapInk?.some(item=>areas.has(item.areaId)))return false;
   if (Array.isArray(space.routes) && space.routes.some(route =>
     Array.isArray(route?.stops) && route.stops.some(stop => notes.has(stop?.noteId)))) return false;
   let foundNotes = 0, foundAreas = 0;

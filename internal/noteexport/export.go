@@ -205,8 +205,13 @@ func prepareFile(file File) (entry, int, error) {
 		return item, len(*file.Text), nil
 	}
 	mime := imageTypes[ext]
+	// Generic attachments are exported as inert binary files in the reserved
+	// asset directory. The Markdown link retains the original display name.
+	if ext == ".bin" && path.Dir(file.Path) == "_attachments" {
+		mime = "application/octet-stream"
+	}
 	header, encoded, ok := strings.Cut(file.Src, ",")
-	if mime == "" || !ok || encoded == "" || header != "data:"+mime+";base64" {
+	if mime == "" || !ok || (encoded == "" && mime != "application/octet-stream") || header != "data:"+mime+";base64" {
 		return entry{}, 0, ErrFormat
 	}
 	if len(encoded) > base64.StdEncoding.EncodedLen(maxFileBytes) {
@@ -236,6 +241,9 @@ func (file entry) write(w io.Writer) error {
 		return err
 	}
 	decoded := base64.NewDecoder(base64.StdEncoding.Strict(), strings.NewReader(file.encoded))
+	if file.mime == "application/octet-stream" {
+		return copyDecoded(w, decoded)
+	}
 	var sample [512]byte
 	n, err := io.ReadFull(decoded, sample[:])
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
@@ -252,7 +260,11 @@ func (file entry) write(w io.Writer) error {
 	if _, err := w.Write(sample[:n]); err != nil {
 		return err
 	}
-	_, err = io.Copy(w, decoded)
+	return copyDecoded(w, decoded)
+}
+
+func copyDecoded(w io.Writer, decoded io.Reader) error {
+	_, err := io.Copy(w, decoded)
 	var malformed base64.CorruptInputError
 	if errors.As(err, &malformed) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return ErrFormat

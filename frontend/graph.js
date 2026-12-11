@@ -3,7 +3,7 @@ import { defaultMapView } from './data.js';
 import { agentTaskInfo, isAgentPlanLive } from './agent-tasks.js';
 import { areaTreeRows, isMapFolder } from './areas.js';
 import { gridRowSpacing, gridSpacing, planGridSlots, slotPoint, validSlot } from './area-grid.js';
-import { slotAt, slotGridBounds, gridMarqueeBounds, gridFocusCamera, drawSlotGrid, drawGridGrip, draggedGridSpacing, stageHandleAt, stageTitleAt } from './map-slots.js';
+import { slotAt, slotGridBounds, gridMarqueeBounds, gridFocusCamera, drawSlotGrid, drawGridGrip, draggedGridSpacing, stageHandleAt, stageTitleAt, seatedRadius } from './map-slots.js';
 import { shapeSiblingContours, insideContour, hitsContourEdge, traceContour, emptyContourAnchor } from './map-contours.js';
 import { contourLabelPositions } from './contour-label.js';
 import { drawMapBackgroundDots } from './map-background.js';
@@ -14,7 +14,7 @@ import { dragPaintLayer, releaseDragPaint } from './map-drag-paint.js';
 import { MapZoomPreview } from './map-zoom-preview.js';
 import { areaContactFamilies, measureAreaHulls, separateAreaSiblings } from './area-physics.js';
 import { intersectsNote, mapAreaButton, marqueeLabel, selectionRect } from './map-selection.js';
-import { appearanceOf, badgeRadius, contact, containsPoint, contentRadius, edgeRadius, geometryFor, lockSticker, maxNoteRadius } from './icons/node-art.js';
+import { appearanceOf, badgeRadius, contact, containsPoint, contentRadius, edgeRadius, geometryFor, lockSticker } from './icons/node-art.js';
 
 const NEUTRAL = '#b3b3b3';
 const TAU = Math.PI * 2;
@@ -36,16 +36,6 @@ function rgb(color, fallback = NEUTRAL) {
 const rgba = (color, alpha) => `rgba(${color},${alpha})`;
 const tethered = (node, drag) => node.pinned || node.seated || node.inMapGroup || !!drag?.held?.has(node.id);
 const noteGap = (a, b) => 6 + 0.14 * Math.min(a.r, b.r);
-
-function seatedRadius(natural, grid) {
-  // Compress only notes approaching the room available in the smaller axis.
-  // Smaller notes keep their visual size while their seats move closer.
-  const largest = (Math.min(gridSpacing(grid),gridRowSpacing(grid))-6)/2.14;
-  if (largest >= maxNoteRadius) return natural;
-  const threshold = largest*.75;
-  if (natural <= threshold) return natural;
-  return threshold + (natural-threshold)*(largest-threshold)/(maxNoteRadius-threshold);
-}
 
 function spatialCell(grid, x, y) {
   let column = grid.get(x);
@@ -465,13 +455,15 @@ export class Graph {
     this.groups = ordered;
     this.refreshMapGroups();
     if (this.selectedAreaIds?.size) {
+      const markers=new Set(this.callbacks.mapFolderAnchors?.().map(folder=>folder.id));
       const keep=[...this.selectedAreaIds].filter(id=>{
         const area=areaMap.get(id);
-        return area && !area.containerOnly && !!area.grid===!!previousAreas.get(id)?.grid;
+        return markers.has(id) || area && !area.containerOnly && !!area.grid===!!previousAreas.get(id)?.grid;
       });
-      if(keep.length!==this.selectedAreaIds.size)this.changeSelection(new Set(),new Set(keep));
-    } else if ([...this.selectedIds].some(id => !next.has(id))) {
-      this.changeSelection(new Set([...this.selectedIds].filter(id => next.has(id))),null,this.selectedInkIds);
+      if(keep.length!==this.selectedAreaIds.size)this.changeSelection(this.selectedIds,new Set(keep),this.selectedInkIds);
+    }
+    if ([...this.selectedIds].some(id => !next.has(id))) {
+      this.changeSelection(new Set([...this.selectedIds].filter(id => next.has(id))),this.selectedAreaIds,this.selectedInkIds);
     }
     if (this.hover && !next.has(this.hover)) this.hover = null;
     if (this.linkSource && !next.has(this.linkSource)) this.linkSource = null;
@@ -808,15 +800,19 @@ export class Graph {
     const groupId = canPick && (node?.mapGroupId || ink?.mapGroupId);
     const group = this.mapGroups?.get(groupId);
     const grid = resizeGrid || (canGrabGrid && !group && !stage && this.callbacks.onGridMove && surface?.move);
-    if (this.selectedAreaIds?.size && (header || (grid && grid.id !== this.selectedAreaId))) this.changeSelection(new Set());
+    const selectedGrid=grid && this.selectedAreaIds?.has(grid.id);
+    if (this.selectedAreaIds?.size && (header || grid) && !selectedGrid) this.changeSelection(new Set());
     const selectedMember = node ? this.selectedIds.has(node.id) : this.selectedInkIds?.has(ink?.id);
+    const dragSelection=canPick && !extend && !resizeGrid && !stage && this.selectedAreaIds?.size &&
+      (selectedMember || selectedGrid && this.selectedAreaIds.size+this.selectedIds.size+(this.selectedInkIds?.size ?? 0)>1);
     const holdSelection = selectedMember && !group && this.selectedIds.size + (this.selectedInkIds?.size || 0) > 1 && (this.selectedInkIds?.size ||
       this.mapGroups?.size && [...this.selectedIds].some(id => this.nodes.get(id)?.inMapGroup));
     const pan = e.button === 1 || this.spacePan || this.tool === 'hand' || this.callbacks.recordingRoute?.() || (!node && !grid && !stage && !group && (this.linking || e.pointerType === 'touch'));
-    const marquee = !pan && !node && !grid && !stage && !group && !holdSelection;
+    const marquee = !pan && !node && !grid && !stage && !group && !holdSelection && !dragSelection;
     this.drag = { id:e.pointerId,node,ink,groupId:group ? groupId : null,cell,pan,grid:!pan && grid,stage,resizeGrid:!pan && !!resizeGrid,marquee,extend,start:p,prev:p,moved:false,button:e.button };
     this.drag.startWorld = this.world(p);
     this.drag.holdSelection = holdSelection;
+    this.drag.dragSelection = dragSelection && !pan;
     if (this.drag.grid) this.drag.gridOrigin = grid.grid;
     // Catch a moving bubble on press, even when the pointer has not yet
     // travelled far enough to distinguish a drag from a click.
@@ -871,7 +867,7 @@ export class Graph {
       for (const id of group.inkIds) update(inks,id);
     } else if (noteId) update(notes,noteId);
     else if (inkId) update(inks,inkId);
-    this.changeSelection(notes,null,inks);
+    this.changeSelection(notes,extend?this.selectedAreaIds:null,inks);
   }
 
   moveComposition(drag, point) {
@@ -900,6 +896,31 @@ export class Graph {
       node.vx = node.vy = 0;
     }
   }
+
+  startFolderSelection(areaIds=this.selectedAreaIds,notes=this.selectedIds,inkIds=this.selectedInkIds) {
+    this.flushPositions();
+    const grids=this.groups.filter(group=>group.grid && areaIds.has(group.id))
+      .map(group=>({group,grid:group.grid}));
+    const noteIds=new Set([...notes].filter(id=>{
+      const node=this.nodes.get(id);
+      return node && (!node.seated || areaIds.has(node.areaId));
+    }));
+    const positions=[...noteIds].filter(id=>!this.nodes.get(id).seated).map(id=>{
+      const {x,y}=this.nodes.get(id);
+      return {id,x,y};
+    });
+    return {areaIds,noteIds,inkIds,grids,positions,dx:0,dy:0};
+  }
+
+  previewFolderSelection(selection,dx,dy) {
+    Object.assign(selection,{dx,dy});
+    for(const {group,grid} of selection.grids)
+      this.previewGrid(group,dx || dy?{...grid,x:grid.x+dx,y:grid.y+dy}:grid);
+    this.positionComposition(selection,dx,dy);
+    this.repaint();
+  }
+
+  get folderSelection() { return this.drag?.folderSelection ?? this.externalFolderSelection; }
 
   restoreLayout(drag) {
     if (!drag.layout) return;
@@ -1137,7 +1158,8 @@ export class Graph {
     this.drag = null;
     this.hoverStage=this.hoverHandle=null;
     if (drag?.grid) this.previewGrid(drag.grid,drag.gridOrigin);
-    if (drag?.composition) this.positionComposition(drag.composition,0,0);
+    if (drag?.folderSelection) this.previewFolderSelection(drag.folderSelection,0,0);
+    if (drag?.composition) {this.positionComposition(drag.composition,0,0);this.callbacks.onGroupFolderHover?.()}
     if (drag?.noteIds) {
       this.restoreLayout(drag);
       this.callbacks.onNoteDragEnd?.();
@@ -1212,12 +1234,17 @@ export class Graph {
     drag.preview = new Set(drag.extend ? this.selectedIds : []);
     drag.previewInkIds = new Set(drag.extend ? this.selectedInkIds : []);
     drag.previewAreaId = null;
-    drag.previewAreas = null;
-    if (!drag.extend) {
+    const folderAreas=new Set(drag.extend ? this.selectedAreaIds : []);
+    for(const {id,anchor} of this.callbacks.mapFolderAnchors?.() ?? []){
+      if(anchor && anchor.x>=rect.left && anchor.x<=rect.right && anchor.y>=rect.top && anchor.y<=rect.bottom)folderAreas.add(id);
+    }
+    drag.previewAreas = folderAreas.size?folderAreas:null;
+    if (!drag.extend || drag.previewAreas) {
       for (const group of this.groups) {
         if (!group.grid) continue;
         const bounds = gridMarqueeBounds(group, this.zoom);
         if (bounds.left < rect.left || bounds.right > rect.right || bounds.top < rect.top || bounds.bottom > rect.bottom) continue;
+        if(drag.previewAreas){drag.previewAreas.add(group.id);continue}
         if (drag.previewAreaId !== null) {
           // An ambiguous container selection must never delete its contents.
           drag.previewAreaId = null;
@@ -1229,7 +1256,7 @@ export class Graph {
     }
     for (const node of this.nodes.values()) if (intersectsNote(rect,node)) drag.preview.add(node.id);
     for (const id of this.callbacks.inkIdsInRect?.(rect) || []) drag.previewInkIds.add(id);
-    if (!drag.extend && !drag.preview.size && !drag.previewInkIds.size) {
+    if (!drag.previewAreas && !drag.extend && !drag.preview.size && !drag.previewInkIds.size) {
       const enclosed=new Set();
       for (const area of this.groups) {
         const h=area.hull;
@@ -1265,12 +1292,16 @@ export class Graph {
     const drag = this.drag;
     if (drag && e.pointerId === drag.id) {
       if (!drag.moved && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) < 4) return;
-      if (!drag.moved && drag.node && !drag.pan && !this.linking && !drag.groupId && !drag.holdSelection) this.startNoteDrag(drag);
+      if (!drag.moved && drag.dragSelection)drag.folderSelection=this.startFolderSelection();
+      if (!drag.moved && drag.node && !drag.pan && !this.linking && !drag.groupId && !drag.holdSelection && !drag.folderSelection) this.startNoteDrag(drag);
       drag.moved = true;
       const dx = (p.x - drag.prev.x) / this.zoom, dy = (p.y - drag.prev.y) / this.zoom;
-      if (drag.stage) this.updateStageDrop(drag.stage,p);
+      if (drag.folderSelection) {
+        const world=this.world(p);
+        this.previewFolderSelection(drag.folderSelection,world.x-drag.startWorld.x,world.y-drag.startWorld.y);
+      } else if (drag.stage) this.updateStageDrop(drag.stage,p);
       else if (drag.pan) { this.camera.x -= dx; this.camera.y -= dy; }
-      else if (drag.groupId) this.moveComposition(drag,p);
+      else if (drag.groupId) {this.moveComposition(drag,p);this.callbacks.onGroupFolderHover?.(e.clientX,e.clientY)}
       else if (drag.grid) {
         const pos = this.world(p), origin = drag.gridOrigin;
         const dx=pos.x-drag.startWorld.x, dy=pos.y-drag.startWorld.y;
@@ -1326,7 +1357,13 @@ export class Graph {
     if (cancelled) { this.discardGesture(); this.updateCursor(); this.repaint(); return; }
     releaseDragPaint(drag);
     this.drag = null;
-    if (drag.stage) {
+    if (drag.folderSelection) {
+      const selection=drag.folderSelection,{dx,dy}=selection;
+      this.previewFolderSelection(selection,0,0);
+      const p=this.local(e);
+      if(p.x>=0 && p.x<this.width && p.y>=0 && p.y<this.height && document.elementFromPoint(e.clientX,e.clientY)===this.canvas)
+        this.callbacks.onMoveFolderSelection?.({...selection,dx,dy});
+    } else if (drag.stage) {
       const {group,from,to}=drag.stage;
       if(drag.moved)this.hoverStage=this.hoverHandle=null;
       if (drag.moved && to!==null && from!==to) this.callbacks.onStageReorder?.(group.id,from,to);
@@ -1345,7 +1382,9 @@ export class Graph {
       const change = drag.composition;
       this.positionComposition(change,0,0);
       const p = this.local(e);
-      if ((change.dx || change.dy) && p.x>=0 && p.x<this.width && p.y>=0 && p.y<this.height)
+      this.callbacks.onGroupFolderHover?.();
+      if ((change.dx || change.dy) && !this.callbacks.onDropGroupInFolder?.(change,e.clientX,e.clientY,drag.startWorld) &&
+          p.x>=0 && p.x<this.width && p.y>=0 && p.y<this.height)
         this.callbacks.onMoveMapGroup?.(change);
     } else if (drag.preview) this.changeSelection(drag.preview,drag.previewAreas ?? drag.previewAreaId,drag.previewInkIds);
     else if (!drag.moved && drag.button === 0 && !this.spacePan && this.tool !== 'hand') {
@@ -1363,7 +1402,7 @@ export class Graph {
       }
     } else if (drag.noteIds) {
       try {
-        if (drag.overSidebar) this.callbacks.onNoteDrop?.(drag.noteIds, e.clientX, e.clientY);
+        if (drag.overSidebar) this.callbacks.onNoteDrop?.(drag.noteIds, e.clientX, e.clientY,drag.startWorld);
         else if (drag.mapTarget) {
           const target = drag.mapTarget;
           const positions = target.blocked ? [] : drag.members.map(({node})=>({id:node.id,x:node.x,y:node.y}));
@@ -1433,8 +1472,12 @@ export class Graph {
     this.zoomAt(factor, { x: this.width / 2, y: this.height / 2 });
   }
 
-  frameSearchMatches(ids) {
+  frameSearchMatches(ids,folderAnchors=[]) {
     let left=Infinity, right=-Infinity, top=Infinity, bottom=-Infinity;
+    for (const {x,y} of folderAnchors) {
+      left=Math.min(left,x-40);right=Math.max(right,x+40);
+      top=Math.min(top,y-30);bottom=Math.max(bottom,y+30);
+    }
     for (const id of ids) {
       const n=this.nodes.get(id);
       if (!n || n.protectedNote) continue;
@@ -1471,6 +1514,7 @@ export class Graph {
     const ancestors = new Set();
     for (let g=byId.get(parentId); g && !ancestors.has(g.id); g=byId.get(g.parentId)) ancestors.add(g.id);
     const obstacles = this.groups.filter(g=>!g.containerOnly && !ancestors.has(g.id)).map(g=>g.gridBounds || g.hull);
+    for (const f of this.callbacks?.mapFolderAnchors?.() || []) if(f.anchor)obstacles.push({...f.anchor,r:45});
     for (const n of this.nodes.values()) if (!byId.has(n.areaId) || byId.get(n.areaId).containerOnly || ancestors.has(n.areaId)) obstacles.push(n);
     return emptyContourAnchor(point,obstacles);
   }
@@ -1517,11 +1561,15 @@ export class Graph {
   }
 
   contentBounds() {
-    const ink = this.callbacks?.inkBounds?.();
-    if (!this.nodes.size && !this.groups.length && !ink) return null;
+    const ink = this.callbacks?.inkBounds?.(),folders=this.callbacks?.mapFolderAnchors?.() || [];
+    if (!this.nodes.size && !this.groups.length && !ink && !folders.length) return null;
     this.measureGroups();
     let l = ink?.left ?? Infinity, r = ink?.right ?? -Infinity;
     let t = ink?.top ?? Infinity, b = ink?.bottom ?? -Infinity;
+    for (const {anchor} of folders) if(anchor){
+      l=Math.min(l,anchor.x-40);r=Math.max(r,anchor.x+40);
+      t=Math.min(t,anchor.y-30);b=Math.max(b,anchor.y+30);
+    }
     for (const n of this.nodes.values()) {
       l = Math.min(l, n.x - n.r); r = Math.max(r, n.x + n.r);
       t = Math.min(t, n.y - n.r); b = Math.max(b, n.y + n.r + 20);
@@ -1664,7 +1712,7 @@ export class Graph {
     }
     // Grids and multi-note selections move as a unit. Keep their surroundings
     // in place while aiming, then settle the links against the committed layout.
-    const layoutPreview = this.drag?.grid || this.drag?.composition || this.drag?.held?.size > 1;
+    const layoutPreview = this.drag?.grid || this.drag?.composition || this.folderSelection || this.drag?.held?.size > 1;
     // Paint the new camera before advancing the world under the pointer.
     // Remaining physics work resumes on the next frame without wheel input.
     const zoomFrame = this.zoomChanged;
@@ -1764,7 +1812,7 @@ export class Graph {
     c.fillRect(0, 0, w, h);
     const ox = w / 2 - this.camera.x * z, oy = h / 2 - this.camera.y * z;
     if (this.view.grid) drawMapBackgroundDots(c, ox, oy, z, w, h, this.dpr, palette);
-    this.callbacks.onDrawInk?.(c,{ox,oy,zoom:z,width:w,height:h});
+    this.callbacks.onDrawInk?.(c,{ox,oy,zoom:z,width:w,height:h,folderSelection:this.folderSelection});
 
     const labels = [], labelObstacles = new Map();
     if (this.measuredGroups !== this.groups) this.measureGroups();
@@ -1788,8 +1836,10 @@ export class Graph {
           : hover ? {hoverSlot:this.hoverSeat.index}
           : !this.drag && this.hoverGridArea===g && this.tool==='select' && !this.linking && !this.spacePan && !this.callbacks.recordingRoute?.()
             ? {hoverStage:this.hoverStage,hoverHandle:this.hoverHandle} : undefined;
-        const selected = (this.drag?.preview ? this.drag.previewAreaId : this.selectedAreaId) === g.id;
-        if (selected && this.drag?.preview) marqueeGrid = g;
+        const selected = this.drag?.preview
+          ? this.drag.previewAreas?.has(g.id) || this.drag.previewAreaId===g.id
+          : this.selectedAreaIds?.has(g.id);
+        if (selected && this.drag?.previewAreaId===g.id) marqueeGrid = g;
         const label = drawSlotGrid(c,g,{ox,oy,zoom:z,width:w,height:h},{...style,selected});
         if (label) {
           if(label.stageHeader)this.stageHeaders.push(label.stageHeader);
@@ -1933,7 +1983,7 @@ export class Graph {
       c.strokeRect(left,top,right-left,bottom-top);
     }
     this.callbacks.onDrawInkSelection?.(c,view);
-    const showAction = this.tool === 'select' && !this.linking && !this.drag?.moved && !this.pinch && !this.callbacks.recordingRoute?.();
+    const showAction = this.tool === 'select' && !this.linking && !this.drag?.moved && !this.externalFolderSelection && !this.selectedAreaIds?.size && !this.pinch && !this.callbacks.recordingRoute?.();
     const inks = this.selectedInkIds;
     let action = null;
     if (showAction && this.areaAction) {

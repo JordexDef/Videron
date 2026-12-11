@@ -38,8 +38,8 @@ export function areaPicker({anchor, title, areas, allowed = () => true, rootLabe
     const query = input.value.trim(), term = query.toLocaleLowerCase();
     const found = naming ? [] : entries.filter(entry =>
       (entry.parent + ' / ' + entry.name).toLocaleLowerCase().includes(term));
-    input.placeholder = naming ? tr('Название новой области','New area name') :
-      create ? tr('Найти или создать область','Find or create an area') : tr('Найти область','Find an area');
+    input.placeholder = naming ? tr('Название новой папки','New folder name') :
+      create ? tr('Найти или создать папку','Find or create a folder') : tr('Найти папку или сетку','Find a folder or grid');
     input.setAttribute('aria-label', input.placeholder);
     list.replaceChildren();
     for (const entry of found) {
@@ -54,7 +54,7 @@ export function areaPicker({anchor, title, areas, allowed = () => true, rootLabe
     const exact = found.find(entry => entry.name.toLocaleLowerCase() === term);
     active = exact ? list.children[found.indexOf(exact)] : list.querySelector('button:enabled');
     if (create) {
-      const label = query ? tr('Создать «{name}»','Create “{name}”',{name:query}) : tr('Новая область…','New area…');
+      const label = query ? tr('Создать «{name}»','Create “{name}”',{name:query}) : tr('Новая папка…','New folder…');
       const add = row('plus', label, createIn, () => {
         if (query) create(query);
         else { naming = true; render(); input.focus(); }
@@ -64,7 +64,7 @@ export function areaPicker({anchor, title, areas, allowed = () => true, rootLabe
       list.append(add);
       if (!active || naming) active = add;
     } else if (!found.length) {
-      const empty = document.createElement('p'); empty.textContent = tr('Нет подходящих областей','No matching areas'); list.append(empty);
+      const empty = document.createElement('p'); empty.textContent = tr('Нет подходящих папок или сеток','No matching folders or grids'); list.append(empty);
     }
     active?.classList.add('area-picker-current');
   }

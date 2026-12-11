@@ -10,10 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"syscall"
-	"unsafe"
-
-	"golang.org/x/sys/windows"
 )
 
 // npm's standard Windows launcher points to a Node entry point. Run that
@@ -58,31 +54,4 @@ func acpExecutable(path string, args []string) (string, []string, error) {
 		}
 	}
 	return node, append([]string{entry}, args...), nil
-}
-
-func acpConfigureProcess(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
-}
-
-func acpOwnProcess(cmd *exec.Cmd) (func(), error) {
-	job, err := windows.CreateJobObject(nil, nil)
-	if err != nil {
-		return nil, err
-	}
-	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
-	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-	_, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)))
-	if err == nil {
-		var process windows.Handle
-		process, err = windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
-		if err == nil {
-			err = windows.AssignProcessToJobObject(job, process)
-			windows.CloseHandle(process)
-		}
-	}
-	if err != nil {
-		windows.CloseHandle(job)
-		return nil, err
-	}
-	return func() { _ = windows.CloseHandle(job) }, nil
 }

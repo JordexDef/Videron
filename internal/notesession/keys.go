@@ -99,12 +99,25 @@ func (g *rememberedNote) expired() bool {
 // visit, -1 for this workspace session, or a fixed number of minutes.
 // canUnlock checks the caller's session before and after decrypting.
 func (s *NoteKeys) UnlockFor(spaceID, id, sealed, password string, minutes int, canUnlock func() bool) (UnlockedNote, error) {
+	return s.unlockFor(spaceID, id, sealed, password, nil, minutes, canUnlock)
+}
+
+// UnlockForWithKey takes ownership of the device-unwrapped key.
+func (s *NoteKeys) UnlockForWithKey(spaceID, id, sealed string, key *vault.Key, minutes int, canUnlock func() bool) (UnlockedNote, error) {
+	if key == nil {
+		return UnlockedNote{}, vault.ErrLocked
+	}
+	return s.unlockFor(spaceID, id, sealed, "", key, minutes, canUnlock)
+}
+
+func (s *NoteKeys) unlockFor(spaceID, id, sealed, password string, key *vault.Key, minutes int, canUnlock func() bool) (UnlockedNote, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if spaceID == "" || minutes < -1 || minutes > 1440 {
+		key.Forget()
 		return UnlockedNote{}, vault.ErrInvalid
 	}
-	plain, err := s.readSealedNote(id, sealed, password, true, canUnlock)
+	plain, err := s.readSealedNote(id, sealed, password, key, true, canUnlock)
 	if err != nil {
 		return UnlockedNote{}, err
 	}
@@ -220,7 +233,7 @@ func (s *NoteKeys) Protect(id, payload, password string) (string, error) {
 func (s *NoteKeys) Unlock(id, sealed, password string, canUnlock func() bool) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.readSealedNote(id, sealed, password, true, canUnlock)
+	return s.readSealedNote(id, sealed, password, nil, true, canUnlock)
 }
 
 // Preview reads a historical copy without granting an editor session access
@@ -228,11 +241,12 @@ func (s *NoteKeys) Unlock(id, sealed, password string, canUnlock func() bool) (s
 func (s *NoteKeys) Preview(id, sealed, password string, canUnlock func() bool) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.readSealedNote(id, sealed, password, false, canUnlock)
+	return s.readSealedNote(id, sealed, password, nil, false, canUnlock)
 }
 
 // The caller holds mu. A preview never changes the live editor or a remembered key.
-func (s *NoteKeys) readSealedNote(id, sealed, password string, keepKey bool, canUnlock func() bool) (string, error) {
+func (s *NoteKeys) readSealedNote(id, sealed, password string, key *vault.Key, keepKey bool, canUnlock func() bool) (string, error) {
+	defer func() { key.Forget() }()
 	if !canUnlock() {
 		return "", vault.ErrLocked
 	}
@@ -243,22 +257,21 @@ func (s *NoteKeys) readSealedNote(id, sealed, password string, keepKey bool, can
 	if err != nil {
 		return "", err
 	}
-	key := vault.DeriveKey(password, env.Salt)
+	if key == nil {
+		key = vault.DeriveKey(password, env.Salt)
+	}
 	plain, err := openNoteContents(key, env, id)
 	if err != nil {
-		key.Forget()
 		return "", err
 	}
 	defer clear(plain)
 	if !canUnlock() {
-		key.Forget()
 		return "", vault.ErrLocked
 	}
 	if keepKey {
 		s.forgetRememberedNote(id)
 		s.cacheNoteKey(id, key)
-	} else {
-		key.Forget()
+		key = nil
 	}
 	return string(plain), nil
 }

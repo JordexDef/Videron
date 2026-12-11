@@ -135,7 +135,7 @@ export function openAppearance({ note, areaColor, onChange, concealed = false })
     colorRow = element('div', 'ap-color-row');
   const auto = tr('Авто', 'Auto');
   const autoButton = addChoice(colorRow, 'color', null, auto, 'ap-auto', document.createTextNode(auto));
-  autoButton.title = tr('Использовать цвет области', 'Use the area color');
+  autoButton.title = tr('Использовать цвет папки или сетки', 'Use the folder or grid color');
   for (const [hex, ru, en] of colors) {
     const swatch = addChoice(colorRow, 'color', hex, tr(ru, en), 'ap-color', element('span'));
     swatch.style.setProperty('--ap-swatch', hex);

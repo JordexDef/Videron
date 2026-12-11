@@ -1,6 +1,7 @@
 {
   "actions": [
-    {"id":"map.locate-import","label":"Find an imported folder on the map","entry":"Use the folder link after importing, or open the area and choose Show on map.","source":"frontend/app.js"},
+    {"id":"map.open-folder","label":"Open a map folder","entry":"Use Add → Folder, then open its marker or sidebar row.","source":"frontend/map-folders.js"},
+    {"id":"map.locate-import","label":"Find an imported folder on the map","entry":"Open the folder from the tree or switch its list to Map.","source":"frontend/app.js"},
     {"id":"map.quick-entry","label":"Capture a quick note entry","entry":"Use Add entry beside a quick note bubble, then Save.","source":"frontend/map-quick-entry.js"},
     {"id":"map.quick-dictation","label":"Dictate a quick note entry","entry":"Use the microphone beside the bubble or Dictate in its draft.","source":"frontend/quick-note-voice.js"},
     {
@@ -198,7 +199,7 @@
     {
       "id": "map.showArea",
       "label": "Center the map on a grid",
-      "entry": "Open a grid's area list → Show on map",
+      "entry": "Select the grid in the sidebar or switch its list to Map",
       "source": "frontend/app.js"
     },
     {
@@ -209,20 +210,20 @@
     },
     {
       "id": "map.areaCreate",
-      "label": "Open area creation",
+      "label": "Open folder and grid creation",
       "entry": "Sidebar Areas and notes → +",
       "source": "frontend/app.js"
     },
     {
       "id": "map.gridCreate",
       "label": "Create a grid with an optional name",
-      "entry": "Add → Grid, or New area → Grid → Create grid",
+      "entry": "Add → Grid, or use the plus beside Folders and notes → Grid",
       "source": "frontend/app.js"
     },
     {
       "id": "map.gridEdit",
       "label": "Open dimensions and spacing",
-      "entry": "Grid or area settings → Edit area",
+      "entry": "Grid context menu → Edit grid",
       "source": "frontend/app.js"
     },
     {
@@ -251,8 +252,8 @@
     },
     {
       "id": "map.deleteArea",
-      "label": "Remove a freeform area while keeping its contents",
-      "entry": "Focus area in tree → Delete → Delete area",
+      "label": "Remove a folder while keeping its contents",
+      "entry": "Focus folder in tree → Delete → Delete folder",
       "source": "frontend/app.js"
     },
     {
@@ -347,8 +348,8 @@
     },
     {
       "id": "map.listDestination",
-      "label": "Choose an area for selected notes",
-      "entry": "List selection bar → Move to area…",
+      "label": "Choose a folder for selected notes",
+      "entry": "List selection bar → Move to folder…",
       "source": "frontend/area-picker.js"
     },
     {
@@ -359,6 +360,11 @@
     }
   ],
   "scenarios": [
+    {"id":"map.folder-contents","actions":["map.open-folder","map.treeOpen","map.back"],"steps":["Create a map folder and drag a note into it. Create a nested folder and drag the note into it.","Return from its editor, then drag the note back onto the map. Undo, reload and reopen the nested folder."],"expected":"The open folder shows its own contents. All moves preserve the note, nesting and undo in both themes.","risk":"high"},
+    {"id":"map.spatial-folder-frame","actions":["map.open-folder","map.treeOpen","map.undo"],"steps":["Drag a frame containing a note and a Python script from the main map into a folder, undo, then repeat. Move the frame and an independent note within the folder.","Move the frame into a nested map, open its script, return to that map and drag it out. Undo the transfer, reopen the workspace and inspect both layouts."],"expected":"Frame, script and note travel as one group with unchanged offsets. Independent notes keep their freely chosen positions after a restart. One undo restores every member of a moved frame.","risk":"high"},
+    {"id":"map.folder-tabs","actions":["map.open-folder"],"steps":["Drag the folder window by its title. Cancel a second drag with Escape.","Drag the title to the top of the window to open it as a tab. Open a note, return to the folder, undock and dock it again.","Reorder the folder tab, close it and reopen the same folder on the map."],"expected":"The popup can be moved and keeps its position on cancellation. Docking works before any note tabs exist. The tab can switch, reorder and close beside a note tab, and all contents stay in the folder.","risk":"medium"},
+    {"id":"map.folder-mixed-selection","actions":["map.open-folder","map.undo"],"steps":["Shift-click a child folder and a note, then move them on the parent folder map and undo.","Select a child folder, grid, note and drawing with a Shift-drag marquee. Move them together and undo."],"expected":"Everything in the selection moves by the same world delta. The child folder's inner map, grid seats, and item ownership are preserved. One undo restores every position.","risk":"high"},
+    {"id":"map.folder-selection-move","actions":["map.open-folder","map.viewMap"],"steps":["Open a legacy freeform folder fixture, then marquee its map icon and a loose note.","Drag from the note, undo, drag from the folder icon, and undo again.","Select just the folder and delete it, then undo."],"expected":"The folder and note translate together. The child folder and its note keep their membership. Deletion promotes the child folder and preserves both notes.","risk":"high"},
     {"id":"map.task-status-card","actions":["map.zoom"],"steps":["Zoom into a linked task with an empty body in both themes.","Move to a normal note, tasks with a missing or private parent, and a locked note."],"expected":"The empty task shows its localized status. Normal notes show their excerpts, protected relationships have no status, and a locked note closes the card.","risk":"high"},
     {"id":"map.change-stage-ux","actions":["map.showArea","map.undo"],"steps":["Open a note's context menu on an existing stage track and inspect the available stages.","Open the same track from the sidebar, change a note's stage using the keyboard, and undo the move."],"expected":"The current stage is marked, full stages cannot be selected, and changing stage moves only the intended note. Undo restores its original place.","risk":"medium"},
     {"id":"map.marquee-feedback","actions":["map.selectBox"],"steps":["Extend a marquee from empty space over two notes, then an entire occupied grid. Verify that the preview names each selection before release.","Delete the selected grid, verify all notes remain, undo and cancel a second marquee."],"expected":"The preview describes the selection Delete will act on and disappears on release or cancellation, with either motion preference and in both themes.","risk":"high"},
@@ -382,8 +388,8 @@
     {
       "id": "map.drag-destinations",
       "actions": ["map.drag", "map.gridSwap", "map.undo"],
-      "steps": ["Drag a group across a nested area and into a grid in both themes.", "Try dropping on a full grid, and undo a successful move."],
-      "expected": "The preview identifies the actual destination or full grid. Undo restores the original memberships and positions.",
+      "steps": ["Drag selected notes from the map into a subfolder in both themes, then undo.", "Move the same selection onto a grid, try dropping another note into the full grid, then undo. Cancel the next grid drop with Escape."],
+      "expected": "The actual folder or grid destination is highlighted. Undo restores the original memberships and positions.",
       "risk": "high"
     },
     {
@@ -451,10 +457,10 @@
       "actions": ["map.viewList", "map.listToggle", "map.listRange", "map.listDestination", "map.delete", "map.cancelDelete"],
       "steps": [
         "Click one checkbox in All notes and press Delete; cancel the single-note confirmation and clear the selection.",
-        "Primary-click a note row and Shift-click a different row. Open Move to area, type XYZ, move the caret to the start and press Delete, then dismiss the picker.",
+        "Primary-click a note row and Shift-click a different row. Open Move to folder, type XYZ, move the caret to the start and press Delete, then dismiss the picker.",
         "Click a fourth row to add it to the existing selection and press Delete."
       ],
-      "expected": "The first dialog names the single note. In the area field only X is deleted. The final Delete addresses the four selected notes and keeps every note intact when cancelled.",
+      "expected": "The first dialog names the single note. In the folder picker only X is deleted. The final Delete addresses the four selected notes and keeps every note intact when cancelled.",
       "risk": "high"
     },
     {
@@ -527,7 +533,7 @@
         "map.undo"
       ],
       "steps": [
-        "Create an unnamed two-by-two grid. Open its area list and choose Show on map.",
+        "Create an unnamed two-by-two grid. Select it in the sidebar to focus the map.",
         "Focus its sidebar row and press Delete. Undo and reload."
       ],
       "expected": "The unnamed grid is usable by its fallback label. Delete removes that grid alone. Its empty 2 × 2 shape and unnamed state survive undo and reload.",
@@ -536,8 +542,8 @@
     {
       "id": "map.unnamed-grid-navigation",
       "actions": ["map.treeOpen", "map.treeNavigate"],
-      "steps": ["Open the parent folder, enter its unnamed grid, then open a nested area and navigate back using the breadcrumb."],
-      "expected": "Both the child row and its breadcrumb use the accessible label Grid.",
+      "steps": ["Open the parent folder on the map, switch to List, then enter its unnamed grid. Open a nested folder, navigate back using the breadcrumb and switch to Map."],
+      "expected": "Both the grid row and its breadcrumb use the accessible label Grid. The Map and List switch preserves the selected folder.",
       "risk": "medium"
     },
     {
@@ -558,7 +564,7 @@
         "map.treeCollapse"
       ],
       "steps": [
-        "In a parent area delete a child area containing a note and another subarea.",
+        "In a parent folder delete a child folder containing a note and a subfolder.",
         "Confirm removal, inspect the promoted children, then undo. Collapse and reopen the parent."
       ],
       "expected": "Both children move to the surviving parent. Undo restores both parent relationships and the link to an outside note.",
@@ -590,10 +596,10 @@
         "map.undo"
       ],
       "steps": [
-        "Place two notes in adjacent seats of a grid nested in a freeform area.",
+        "Place two notes in adjacent seats of a grid on the map and swap them. Then open the same setup inside a parent folder.",
         "Drag the first onto the second, then undo. Use Take out of grid on the first and undo again."
       ],
-      "expected": "The two slots swap without replacing either note. Extraction places the note in the parent area. Each undo restores the original seats.",
+      "expected": "The two seats swap without replacing either note. Extraction places the note in the parent folder. Each undo restores the original seats.",
       "risk": "high"
     },
     {
@@ -696,10 +702,10 @@
       "risk": "high"
     },
     {
-      "id": "map.empty-area-lifecycle",
+      "id": "map.empty-folder-lifecycle",
       "actions": ["map.delete","map.undo"],
-      "steps": ["Move the last note out of a nested area and undo. Select two new, empty contours with a marquee and delete them, then undo. Select one empty contour with a click and delete it."],
-      "expected": "Empty legacy branches disappear from the tree and map. Explicit empty drop targets and grids remain. One undo restores a moved note or a batch of deleted areas.",
+      "steps": ["Move the last note out of a nested folder and undo. Select two empty folder icons with a marquee and delete them, then undo. Focus and delete one empty folder with Delete."],
+      "expected": "Migrated folders stay visible when emptied. One undo restores a moved note or the deleted folders. Unrelated folders and grids stay visible.",
       "risk": "high"
     },
     {
@@ -714,10 +720,10 @@
         "map.back"
       ],
       "steps": [
-        "Pan with the hand tool, switch to Select and zoom in; hide and then reveal the sidebar.",
-        "Create a text note via the map shortcut and return. Reset zoom to 100 percent."
+        "Pan with the hand tool, switch to Select and zoom in. Hide and reveal the sidebar, then widen it by dragging its edge and using the arrow keys.",
+        "Create a text note via the map shortcut and return. Reset zoom to 100 percent and reload."
       ],
-      "expected": "The note is created at the current camera center. Returning preserves scale and camera center. Resetting scale leaves the note in the workspace.",
+      "expected": "The note is created at the current camera center. Returning preserves scale and camera center. Reload restores the sidebar width and the new note.",
       "risk": "medium"
     }
   ]

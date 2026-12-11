@@ -46,11 +46,11 @@ export function createSearchFilters(areas, initialState, onChange, focusQuery) {
   const type=select('type',tr('Тип заметки','Note type'),[
     ['',tr('Все типы','All types')],...['text','canvas','data','quick'].map(value=>[value,searchNoteTypeLabel(value)])
   ])
-  const area=select('area',tr('Область поиска','Search area'),[])
+  const area=select('area',tr('Папка или сетка','Folder or grid'),[])
   let areaLabels
   function updateAreas(areas,selected) {
     areaLabels=new Map(areaTreeRows(areas).map(row=>[row.area.id,row.pathLabel]))
-    area.replaceChildren(new Option(tr('Все области','All areas'),''),new Option(tr('Без области','No area'),'_none'))
+    area.replaceChildren(new Option(tr('Всё пространство','Entire space'),''),new Option(tr('Верхний уровень','Top level'),'_none'))
     for(const [id,label] of areaLabels)area.add(new Option(label,id))
     area.value=selected
     if(area.selectedIndex<0)area.selectedIndex=0

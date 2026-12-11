@@ -65,7 +65,7 @@ export const selectionCases = {
       finally { await page.keyboard.up('Shift'); }
       await bar.getByRole('button', {name:'Group', exact:true}).waitFor();
       assert.equal(await bar.getByRole('status').innerText(), '2 selected');
-      assert.equal(await bar.getByRole('button', {name:'Move to area…', exact:true}).count(), 1);
+      assert.equal(await bar.getByRole('button', {name:'Move to folder…', exact:true}).count(), 1);
       // The title can also be the handle for the entire selection.
       const handle = await point(notes[1].title);
       await page.mouse.move(handle.x, handle.y);await page.mouse.down();

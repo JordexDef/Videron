@@ -48,40 +48,36 @@ export const importMapUXCases = {
       assert.match(await toast.innerText(),/3/);
       assert.ok(await toast.getByRole('button',{name:ru?'Отменить':'Undo',exact:true}).isVisible());
       assert.ok(await page.locator('#graph').isVisible());
-      // This camera was deliberately nowhere near either the old note or the new ones.
-      // Check the production camera memory and persisted records against the actual canvas.
+      // The import focuses its new folder even when the previous camera is far away.
       await page.waitForFunction(({libraryKey,cameraKey})=>{
         const camera=JSON.parse(localStorage.getItem(cameraKey));
-        const notes=JSON.parse(localStorage.getItem(libraryKey)).spaces.personal.notes.filter(n=>n.id!=='outside');
-        const {width,height}=document.querySelector('#graph').getBoundingClientRect();
-        return notes.length===3 && camera?.zoom>=.84 && notes.some(n=>Math.abs(n.x-camera.x)*camera.zoom<width/2 && Math.abs(n.y-camera.y)*camera.zoom<height/2);
+        const space=JSON.parse(localStorage.getItem(libraryKey)).spaces.personal;
+        const root=space.areas.find(area=>!area.parentId);
+        return space.notes.length===4 && !!root && camera?.zoom>=.74 &&
+          Math.hypot(camera.x-root.anchor.x,camera.y-root.anchor.y)<8;
       },{libraryKey,cameraKey});
       await folder.click();
       const list=page.locator('#list-stage');
-      const show=list.getByRole('button',{name:ru?'Показать на карте':'Show on map',exact:true});
+      const show=page.locator('#workspace-view-map');
       assert.equal(await page.locator('#crumb-page').textContent(),imported);
       assert.ok(await show.evaluate(el=>document.activeElement===el),'Opening from the notification gives the folder keyboard focus');
       const actions=await page.locator('.surface-actions').boundingBox(),showBox=await show.boundingBox();
-      assert.ok(showBox.y>=actions.y+actions.height,'A wrapped creation toolbar leaves the folder actions visible');
+      assert.ok(showBox.y+showBox.height<=actions.y,'A wrapped creation toolbar leaves the map switch visible');
       await list.locator('.child-area').filter({hasText:'Trips'}).click();
       await list.locator('.child-area').filter({hasText:'Weekend'}).click();
       assert.ok(await list.getByText('River',{exact:true}).isVisible());
       await show.click();
-      await page.waitForFunction(({libraryKey,cameraKey})=>{
-        const camera=JSON.parse(localStorage.getItem(cameraKey));
-        const river=JSON.parse(localStorage.getItem(libraryKey)).spaces.personal.notes.find(n=>n.title==='River');
-        const zoom=parseInt(document.querySelector('#actual-size').textContent,10);
-        return Math.hypot(camera.x-river.x,camera.y-river.y)<8 && Math.abs(zoom-camera.zoom*100)<2;
-      },{cameraKey,libraryKey});
-      const canvas=await page.locator('#graph').boundingBox();
-      await page.mouse.dblclick(canvas.x+canvas.width/2,canvas.y+canvas.height/2);
+      const weekend=page.getByRole('region',{name:'Weekend',exact:true});
+      await weekend.getByRole('button',{name:'River',exact:true}).click();
       await page.locator('.ve-content').getByText('River crossing',{exact:true}).waitFor();
-      await page.getByRole('button',{name:ru?'К карте':'Back to map',exact:true}).click();
+      await page.locator('.vd-editor .ve-head > button').first().click();
+      await weekend.waitFor();
       await page.reload();
       await openSidebar();
       await page.getByRole('treeitem',{name:imported,exact:true}).click();
-      await show.click();
-      assert.ok(await page.locator('#graph').evaluate(el=>document.activeElement===el));
+      const reopened=page.getByRole('region',{name:imported,exact:true});
+      await reopened.waitFor();
+      assert.ok(await reopened.evaluate(el=>document.activeElement===el));
     }
   }
 };

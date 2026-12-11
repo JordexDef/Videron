@@ -1,3 +1,5 @@
+import {attachmentName} from './note-attachment.js'
+
 // Equal sections stay implicit. Only save a bounded edit path, even when
 // two versions have no words or paragraphs in common.
 function gaps(left, right) {
@@ -99,6 +101,7 @@ export function textDifferences(text,other){
 
 export function readBlockText(block) {
   if(!block)return ''
+  if(block.type==='attachment')return attachmentName(block)
   return typeof block.text==='string'?block.text:Array.isArray(block.runs)?block.runs.map(run=>run?.text || '').join(''):''
 }
 

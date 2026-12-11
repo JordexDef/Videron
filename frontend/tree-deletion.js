@@ -1,5 +1,6 @@
 import { gridReservations } from './area-grid.js';
 import { notePlacement, placementSlot } from './areas.js';
+import { freeParent, promoteAreaInk, canRestoreAreaInk, restoreAreaInk } from './map-ink-areas.js';
 import { canUndoNotesDeletion, deleteNotes, discardNotesDeletion, reparentDeletedNoteAreas,
   restoreAtIndices, restoreDeletedNoteAreas, undoNotesDeletion } from './note-deletion.js';
 
@@ -52,13 +53,15 @@ export function deleteTreeSelection(space, {noteIds=[],areaIds=[]}) {
       seats.reserve(byArea.get(note.areaId),note.slot);
       continue;
     }
-    const parent = parents.get(note.areaId);
+    const destination=parents.get(note.areaId);
+    const parent=note.mapGroupId && byArea.get(destination)?.grid?freeParent(byArea,destination):destination;
     if (!moves.has(parent)) moves.set(parent,[]);
     moves.get(parent).push(note);
     const {id,areaId,slot,x,y} = note;
     action.moves.push({before:{id,areaId,slot,x,y}});
   }
   for (const [parent,members] of moves) seats.settle(members,parent);
+  action.inkMoves=promoteAreaInk(space,parents,byArea);
   const byNote = new Map(space.notes.map(note => [note.id,note]));
   for (const move of action.moves) {
     const note = byNote.get(move.before.id);
@@ -82,6 +85,7 @@ export function undoTreeDeletion(space, action) {
   // Current text, links, coordinates of freeform notes, and unrelated rows
   // may legitimately differ following local edits or a sync.
   const conflict = action.ids.length && !canUndoNotesDeletion(space,action.ids,notes) ||
+    !canRestoreAreaInk(space,action.inkMoves) ||
     action.areas.some(({area}) => areas.has(area.id) ||
       area.parentId != null && !removed.has(area.parentId) && !areas.has(area.parentId)) ||
     action.children.some(({id,promoted}) => !areas.has(id) || (areas.get(id).parentId ?? null)!==promoted) ||
@@ -108,5 +112,6 @@ export function undoTreeDeletion(space, action) {
     }
   }
   restoreDeletedNoteAreas(space,action.deletedPlacements);
+  restoreAreaInk(space,action.inkMoves);
   return !action.ids.length || undoNotesDeletion(space,action.ids);
 }

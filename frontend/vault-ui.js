@@ -136,7 +136,7 @@ function actionTitle(mode, note) {
   }
 }
 
-function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel, hasPlainHistory=false, allowRemember=false}) {
+function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel, hasPlainHistory=false, allowRemember=false, touchID, onEnrollmentError}) {
   const note = scope === 'note'
   const setting = mode === 'set' || mode === 'change'
   const space=scope==='space'
@@ -170,7 +170,16 @@ function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel
   const current = mode === 'change' || mode === 'remove' ? field(tr('Текущий пароль', 'Current password'),'current-password') : null
   const password = mode !== 'remove' ? field(setting ? tr('Новый пароль', 'New password') : tr('Пароль', 'Password'),setting?'new-password':'password') : null
   const confirm = setting ? field(tr('Повторите новый пароль', 'Confirm new password'),'confirm-password') : null
-  let duration
+  let touchOption, rememberTouchID
+  if (mode === 'unlock' && touchID) {
+    touchOption = el('label','vault-touch-option')
+    touchOption.hidden = true
+    rememberTouchID = el('input')
+    rememberTouchID.type = 'checkbox'
+    touchOption.append(rememberTouchID, tr('Использовать Touch ID на этом Mac', 'Use Touch ID on this Mac'))
+    form.append(touchOption)
+  }
+  let duration, durationCaption
   if (note && mode === 'unlock' && allowRemember) {
     const label = el('label', 'vault-field')
     duration = el('select')
@@ -183,7 +192,8 @@ function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel
       const saved = localStorage.getItem(noteUnlockDurationKey)
       if (Array.from(duration.options).some(option => option.value === saved)) duration.value = saved
     } catch {}
-    label.append(el('span', '', tr('Когда снова запрашивать пароль', 'Ask for the password again')), duration)
+    durationCaption = el('span', '', tr('Когда снова запрашивать пароль', 'Ask for the password again'))
+    label.append(durationCaption, duration)
     form.append(label,hint)
     hint.id='vault-duration-hint-'+(++durationHintId)
     duration.setAttribute('aria-describedby',hint.id)
@@ -212,8 +222,23 @@ function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel
   }
   const submit = el('button', 'button primary', labels[mode])
   submit.type = 'submit'
+  const biometricLabel = touchOption ? tr('Разблокировать с Touch ID', 'Unlock with Touch ID') : ''
+  const biometric = touchOption ? button(biometricLabel, 'primary', () => void run(true)) : null
+  const forgetTouchID = touchOption && touchID.forget
+    ? button(tr('Отключить Touch ID на этом Mac', 'Turn off Touch ID on this Mac'), 'vault-touch-forget', () => void forgetBiometric())
+    : null
+  const biometricText = biometric ? el('span','',biometricLabel) : null
+  if (biometric) {
+    biometric.classList.add('vault-touch-button')
+    biometric.innerHTML = icon('fingerprint')
+    biometric.append(biometricText)
+    biometric.hidden = true
+  }
+  if (forgetTouchID) forgetTouchID.hidden = true
   actions.append(submit)
+  if (biometric) actions.append(biometric)
   form.append(errorText, actions)
+  if (forgetTouchID) form.append(forgetTouchID)
   view.panel.append(form)
   const first = current || password
   errorText.id=first.id+'-error'
@@ -223,6 +248,47 @@ function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel
   }
   first.focus()
   let pending = false
+  let latestStatus = null
+  function showTouchStatus({available, enrolled}) {
+    touchOption.hidden = !available || enrolled
+    biometric.hidden = !available || !enrolled
+    if (forgetTouchID) forgetTouchID.hidden = !enrolled
+    submit.classList.toggle('primary',!available || !enrolled)
+    submit.classList.toggle('secondary',available && enrolled)
+    if (!available || enrolled) rememberTouchID.checked = false
+    if (durationCaption && available)
+      durationCaption.textContent = tr('Когда снова блокировать заметку', 'When to lock the note again')
+    if (!duration) hint.textContent = available && enrolled
+      ? tr('Подтвердите Touch ID или введите пароль.', 'Use Touch ID or enter your password.')
+      : help
+  }
+  if (biometric) {
+    // Keep password entry usable during a platform status check.
+    void touchID.status().then(status => {
+      latestStatus = status
+      if (view.node.isConnected && !view.node.inert && !pending) showTouchStatus(status)
+    }).catch(() => {})
+  }
+  async function forgetBiometric() {
+    if (pending) return
+    pending = true
+    errorText.textContent = ''
+    view.setBusy(true)
+    try { await touchID.forget() }
+    catch {
+      if (view.settled(false)) {
+        pending = false
+        errorText.textContent = tr('Не удалось отключить Touch ID. Попробуйте ещё раз.', 'Could not turn off Touch ID. Try again.')
+        forgetTouchID.focus()
+      }
+      return
+    }
+    pending = false
+    if (!view.settled(true)) return
+    latestStatus = {...latestStatus,enrolled:false}
+    showTouchStatus(latestStatus)
+    first.focus()
+  }
   function invalid(input, message) {
     errorText.textContent = message
     input.setAttribute('aria-invalid', 'true')
@@ -237,20 +303,27 @@ function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel
       input.removeAttribute('aria-errormessage')
     }
   }
-  form.onsubmit = async event => {
+  form.onsubmit = event => {
     event.preventDefault()
+    void run(false)
+  }
+  async function run(useTouchID) {
     if (pending) return
-    for (const input of [current, password, confirm]) {
-      if (input && !input.value) return invalid(input, tr('Введите пароль в это поле.', 'Enter a password in this field.'))
+    if (!useTouchID) {
+      for (const input of [current, password, confirm]) {
+        if (input && !input.value) return invalid(input, tr('Введите пароль в это поле.', 'Enter a password in this field.'))
+      }
+      if (setting && Array.from(password.value).length < 8) return invalid(password, vaultError('VD_WEAK_PASSWORD'))
+      if (confirm && confirm.value !== password.value) return invalid(confirm, tr('Пароли различаются. Повторите новый пароль.', 'Passwords differ. Enter the new password again.'))
     }
-    if (setting && Array.from(password.value).length < 8) return invalid(password, vaultError('VD_WEAK_PASSWORD'))
-    if (confirm && confirm.value !== password.value) return invalid(confirm, tr('Пароли различаются. Повторите новый пароль.', 'Passwords differ. Enter the new password again.'))
     pending = true
+    errorText.textContent = ''
     for(const input of [current,password,confirm])if(input)concealPasswordField(input)
     view.setBusy(true)
-    const label = submit.textContent
-    submit.classList.add('is-busy')
-    submit.textContent = {
+    const active = useTouchID ? biometric : submit, activeLabel=useTouchID ? biometricText : submit
+    const label=activeLabel.textContent
+    active.classList.add('is-busy')
+    activeLabel.textContent = {
       set: tr('Шифруем…', 'Encrypting…'),
       unlock: tr('Разблокируем…', 'Unlocking…'),
       change: tr('Меняем пароль…', 'Changing password…'),
@@ -258,14 +331,38 @@ function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel
     }[mode]
     const selectedDuration = duration?.value
     try {
-      const values = {password:password?.value, currentPassword:current?.value}
-      if (duration) values.rememberMinutes = Number(selectedDuration)
-      await onSubmit(values)
+      const rememberMinutes = Number(selectedDuration ?? 0)
+      if (useTouchID) await touchID.unlock(rememberMinutes)
+      else {
+        const values = {password:password?.value, currentPassword:current?.value}
+        if (duration) values.rememberMinutes = rememberMinutes
+        const enroll = rememberTouchID?.checked && !touchOption.hidden
+        await onSubmit(values)
+        if (enroll && !view.node.inert) {
+          try { await touchID.enroll(values.password) }
+          catch {
+            if (!view.node.inert) onEnrollmentError?.(tr('Пароль принят. Не удалось включить Touch ID на этом Mac.',
+              'Password accepted. Could not turn on Touch ID on this Mac.'))
+          }
+        }
+      }
     } catch (error) {
       pending = false
       if (!view.settled(false)) return
-      submit.classList.remove('is-busy')
-      submit.textContent = label
+      active.classList.remove('is-busy')
+      activeLabel.textContent = label
+      if (useTouchID) {
+        const code = String(error?.message || error).split('|')[0]
+        if (latestStatus && ['VD_TOUCH_ID_MISSING','VD_PASSWORD'].includes(code))
+          latestStatus = {...latestStatus,enrolled:false}
+        if (latestStatus) showTouchStatus(latestStatus)
+        errorText.textContent = code === 'VD_TOUCH_ID_CANCELLED'
+          ? tr('Можно снова использовать Touch ID или ввести пароль.', 'Use Touch ID again or enter your password.')
+          : tr('Touch ID не разблокировал данные. Введите пароль.', 'Touch ID could not unlock. Enter your password.')
+        first.focus()
+        return
+      }
+      if (latestStatus) showTouchStatus(latestStatus)
       const message = vaultError(error)
       if (String(error?.message || error).split('|')[0] === 'VD_PASSWORD') {
         first.value = ''
@@ -284,18 +381,20 @@ function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel
   }
 }
 
-export function openVaultPassword({mode, scope = 'note', purpose, onSubmit, signal, hasPlainHistory=false, allowRemember=false}) {
+export function openVaultPassword({mode, scope = 'note', purpose, onSubmit, signal, hasPlainHistory=false, allowRemember=false, touchID, onEnrollmentError}) {
   if (signal?.aborted) return Promise.resolve(false)
   const view = dialog()
-  passwordForm(view, {mode, scope, purpose, onSubmit, hasPlainHistory, allowRemember, onSuccess:() => view.close(true), onCancel:() => view.close()})
+  passwordForm(view, {mode, scope, purpose, onSubmit, hasPlainHistory, allowRemember, touchID, onEnrollmentError,
+    onSuccess:() => view.close(true), onCancel:() => view.close()})
   if (!signal) return view.done
   signal.addEventListener('abort',view.interrupt,{once:true})
   return view.done.finally(()=>signal.removeEventListener('abort',view.interrupt))
 }
 
-export function showVaultUnlock({onUnlock}) {
+export function showVaultUnlock({onUnlock,touchID,onEnrollmentError}) {
   const view = dialog(true)
-  passwordForm(view, {mode:'unlock', scope:'project', onSubmit:({password}) => onUnlock(password), onSuccess:() => view.close(true)})
+  passwordForm(view, {mode:'unlock', scope:'project', touchID, onEnrollmentError,
+    onSubmit:({password}) => onUnlock(password), onSuccess:() => view.close(true)})
   return view.done
 }
 

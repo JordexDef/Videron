@@ -250,7 +250,7 @@ export function mountMapInk({ graph, stage = graph.canvas.parentElement, canvas 
       }
       ctx.restore();
     };
-    const movingGroup = graph.drag?.composition;
+    const movingGroup = graph.folderSelection ?? graph.drag?.composition;
     for (const item of items) {
       if (!drawable(item) || textEditor.item?.id === item.id) continue;
       const moving = movingGroup?.inkIds.has(item.id) ? movingGroup :
@@ -268,7 +268,7 @@ export function mountMapInk({ graph, stage = graph.canvas.parentElement, canvas 
   function drawSelection(ctx, view) {
     const ids = graph.drag?.previewInkIds ?? graph.selectedInkIds;
     if (ids?.size) {
-      const {ox, oy, zoom} = view, move = graph.drag?.composition;
+      const {ox, oy, zoom} = view, move = graph.folderSelection ?? graph.drag?.composition;
       ctx.save();
       ctx.strokeStyle = mapPalette().caption;
       ctx.lineWidth = 1;

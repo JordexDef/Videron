@@ -2,7 +2,7 @@ import { tr, getLanguage } from './i18n.js'
 import { mountAgentTaskList } from './agent-task-list.js'
 import { isLightTheme } from './theme.js'
 import { areaTreeRows, planAreaNotes } from './areas.js'
-import { visibleWorkspaceAreas } from './area-visibility.js'
+import { nearestMapFolder } from './map-folder-model.js'
 import { fullGridIds } from './area-grid.js'
 import { mountBoard, normalizeBoard, boardSummary, emptyBoard } from './board.js'
 import { openBoardFiles } from './board-files.js'
@@ -21,6 +21,8 @@ import { sliceRuns, selectedBlocks, replaceTextRange, moveTextRange } from './ed
 import { installTextMove, textPointAt } from './editor-text-move.js'
 import { mountBlockInsert } from './editor-block-insert.js'
 import { createCredentialBlock } from './credential-block.js'
+import { attachmentName, saveNoteAttachment } from './note-attachment.js'
+import { displayLegacyDrawing } from './excalidraw-note.js'
 import { blockBoundaryAtY, moveListItem } from './vertical-reorder.js'
 import { mountBlockMove } from './editor-block-move.js'
 import { hasCredentialBlock } from './data.js'
@@ -207,7 +209,7 @@ function noteRelations(note) {
 function noteDetails({root,note,notes,areas,current,update,openNote,openTag}) {
   const panel=el('aside','ve-side'), tags=el('div','ve-tags')
   panel.id='ve-note-details'
-  const caption=tr('Область и связи','Area and links')
+  const caption=tr('Папка и связи','Folder and links')
   panel.setAttribute('aria-label',caption)
   let expanded=false
   try { expanded=localStorage.getItem('videron.note-details.v1')==='open' } catch {}
@@ -228,13 +230,24 @@ function noteDetails({root,note,notes,areas,current,update,openNote,openTag}) {
   toggle.setAttribute('aria-controls',panel.id)
   show()
 
-  const areaSelect=el('select','ve-input')
+  const areaSelect=el('select','ve-input'),areaStatus=el('small','ve-side-label')
+  areaStatus.setAttribute('role','status');areaStatus.hidden=true
   const areaSpace={areas,notes:notes.some(n=>n.id===note.id)?notes:[...notes,note]}
   const gridOptions=[]
   let previousArea
-  areaSelect.setAttribute('aria-label',tr('Область заметки','Note area'))
+  areaSelect.setAttribute('aria-label',tr('Папка или сетка заметки','Note folder or grid'))
   areaSelect.onchange=()=>{
-    const id=areaSelect.value||null, plan=planAreaNotes(areaSpace,[note.id],id)
+    const id=areaSelect.value||null
+    const grouped=areaSpace.notes.find(n=>n.id===note.id)?.mapGroupId
+    if(grouped){
+      const byId=new Map(areas.map(a=>[a.id,a]))
+      if(nearestMapFolder(byId,id)!==nearestMapFolder(byId,current().areaId)){
+        areaStatus.textContent=tr('Перенесите группу целиком на карте или сначала разгруппируйте её.','Move the group on the map or ungroup it first.')
+        areaStatus.hidden=false;sync();return
+      }
+    }
+    areaStatus.hidden=true
+    const plan=planAreaNotes(areaSpace,[note.id],id)
     if(!plan.ok){sync();return}
     const next=plan.after[0]
     if(next)update({areaId:id,slot:next.slot},{x:next.x,y:next.y})
@@ -247,11 +260,11 @@ function noteDetails({root,note,notes,areas,current,update,openNote,openTag}) {
   available.onchange=()=>{
     if(available.value)update({links:[...current().links,available.value]})
   }
-  const areaLabel=el('label','ve-side-label',tr('Область','Area'))
+  const areaLabel=el('label','ve-side-label',tr('Папка или сетка','Folder or grid'))
   areaLabel.append(areaSelect)
   const linksSection=el('section','ve-side-links')
   linksSection.append(el('h3','',tr('Связи','Links')),connections,available)
-  panel.append(areaLabel,pin,linksSection,backlinks,tags)
+  panel.append(areaLabel,areaStatus,pin,linksSection,backlinks,tags)
 
   function connectionRow(other, name){
     const row=el('div','ve-connection')
@@ -267,9 +280,9 @@ function noteDetails({root,note,notes,areas,current,update,openNote,openTag}) {
     if(!expanded)return
     const {areaId,pinned,links}=current()
     if(!areaSelect.length || areaId!==previousArea){
-      areaSelect.replaceChildren(option('',tr('Без области','No area')))
+      areaSelect.replaceChildren(option('',tr('Верхний уровень','Top level')))
       gridOptions.length=0
-      for(const {area,pathLabel} of areaTreeRows(visibleWorkspaceAreas(areaSpace))){
+      for(const {area,pathLabel} of areaTreeRows(areaSpace.areas)){
         const choice=option(area.id,pathLabel)
         areaSelect.add(choice)
         if(area.grid)gridOptions.push({area,choice,pathLabel})
@@ -525,6 +538,7 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
   if(note.type==='canvas')return canvasEditor({note,notes,areas,onChange,onClose,onOpenNote,onSearch,backLabel,onReturn,beforeClose,manageProtection,isProtected,openPrivacyMenu,textAreaDefaults,saveIndicator,agentButton,agentTaskActions,historySession})
   let body = Array.isArray(note.body) && note.body.length ? note.body :
     (note.plain || '').split('\n').map(s => ({type:'paragraph',runs:s ? [{text:s}] : []}))
+  if (!embed) body = displayLegacyDrawing(note.title, body)
   if (!body.length) body = [paragraph()]
   let title = note.title || '', relations = noteRelations(note), navigating=false
   let active = 0, finished = false, closePending, lastKey = '', lastInput = 0
@@ -611,6 +625,7 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
     const block=body[index],row=blockRefs[index]
     if(!row||!block)return null
     if(block.type==='code')return {node:row.querySelector('.ve-code-mirror'),input:row.querySelector('.ve-code-source')}
+    if(block.type==='attachment')return {node:row.querySelector('.ve-attachment-name')}
     if(!textTypes.has(block.type))return null
     // A native line break in a still-open contenteditable may currently be a
     // <br>. Restore the saved runs before mapping its searchable text offsets.
@@ -1458,7 +1473,18 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
       row.onfocus=()=>{active=i;syncTools()}
       row.onkeydown=e=>{if(e.target===row&&(e.key==='Backspace'||e.key==='Delete')){e.preventDefault();removeBlock(i)}}
       const ops=el('div','ve-media-actions')
-      if(b.type==='image' && safeImage(b.src)){
+      if(b.type==='attachment'){
+        row.classList.add('ve-attachment')
+        row.append(icon('file'),el('figcaption','ve-attachment-name',attachmentName(b)))
+        const label=tr('Сохранить файл…','Save file…')
+        const save=button(label,null,async()=>{
+          save.disabled=true
+          try{await saveNoteAttachment(b,label)}
+          catch{message.textContent=tr('Не удалось сохранить файл.','Could not save the file.')}
+          finally{save.disabled=false}
+        },true)
+        row.append(save)
+      }else if(b.type==='image' && safeImage(b.src)){
         const img=el('img');img.src=b.src;img.alt=b.alt||tr('Изображение','Image');img.draggable=false;row.append(img)
       }else row.append(el('figcaption','',tr('Вложение','Attachment')))
       ops.append(button(tr('Убрать блок','Remove block'),'trash',()=>removeBlock(i)))

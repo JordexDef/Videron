@@ -24,7 +24,7 @@ func newApp() *App {
 		PickImportFile: func(ctx context.Context, title string) (string, error) {
 			return runtime.OpenFileDialog(ctx, runtime.OpenDialogOptions{
 				Title:   title,
-				Filters: []runtime.FileFilter{{DisplayName: "Markdown / CSV / TSV / ZIP", Pattern: "*.md;*.markdown;*.csv;*.tsv;*.zip"}},
+				Filters: []runtime.FileFilter{{DisplayName: "Markdown / CSV / TSV / Excalidraw / ZIP", Pattern: "*.md;*.markdown;*.csv;*.tsv;*.excalidraw;*.zip"}},
 			})
 		},
 		SaveFile: func(ctx context.Context, file client.SaveFileOptions) (string, error) {

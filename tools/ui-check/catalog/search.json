@@ -23,7 +23,7 @@
     {
       "id": "search.area",
       "label": "Filter to an area and its descendants",
-      "entry": "Search area dropdown",
+      "entry": "Folder or grid dropdown",
       "source": "frontend/search.js"
     },
     {
@@ -81,7 +81,7 @@
       "actions": ["search.map", "search.query", "search.area", "search.highlight", "search.dismiss"],
       "steps": [
         "Pan and zoom the map. Search for a missing term, then search for Contract and limit results to a parent area and its child.",
-        "Choose Show on map and compare painted bubbles with the original map. Select an unrelated note, zoom and press Escape.",
+        "Highlight on the map and open the marked folder to see which notes and child folders match. Close it, select an unrelated note, zoom and press Escape.",
         "Change a matching query to a single offscreen note and immediately press primary+Enter. Select the new result on the map and use the close button."
       ],
       "expected": "The command is disabled for zero results. Only the two matching bubbles gain a highlight. Unrelated, out-of-scope and encrypted notes keep their usual appearance. The unrelated note remains selectable. Escape removes the marks and restores the original map position and zoom.",
@@ -126,10 +126,10 @@
       ],
       "steps": [
         "Search for Fox among six notes in the root, a nested area and a separate area.",
-        "Select the parent area. Enable exact case and Pinned only in sequence. Switch to the child, then to No area.",
+        "Select the parent folder. Enable exact case and Pinned only in sequence. Switch to the child, then to Top level.",
         "Change the query to lowercase to leave zero matches. Clear filters from the empty state."
       ],
-      "expected": "Each filter narrows the result IDs. The parent includes the child. Case excludes lowercase matches and Pinned only excludes unpinned notes. No area lists only the root note. Clear filters restores all six hits, keeps the query and returns focus to it.",
+      "expected": "Each filter narrows the result IDs. The parent includes the child. Case excludes lowercase matches and Pinned only excludes unpinned notes. Top level lists only the root note. Clear filters restores all six hits, keeps the query and returns focus to it.",
       "risk": "medium"
     },
     {

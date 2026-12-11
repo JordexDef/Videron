@@ -1,6 +1,10 @@
-import {blockTagText, richPlain} from './board-rich-text.js';
+import {blockTagText} from './board-rich-text.js';
 import {codeLanguage} from './code-block.js';
 import {noteTags} from './note-tags.js';
+import {boardSummary} from './board-summary.js';
+import {readDrawingNote} from './excalidraw-note.js';
+import {isStandaloneDrawing} from './excalidraw-source.js';
+import {blockText} from './search-location.js';
 
 const markdown = /\.(?:md|markdown)$/i;
 const dataFile = /\.(csv|tsv)$/i;
@@ -57,7 +61,8 @@ function findReference(value, from, index, wiki, note) {
     : wiki ? [root, relative] : [relative, root];
   for (const path of candidates) {
     if (!path) continue;
-    const names = note && !markdown.test(path) && !dataFile.test(path) ? [path, path + '.md', path + '.markdown'] : [path];
+    const names = note && !markdown.test(path) && !dataFile.test(path)
+      ? [path, path + '.md', path + '.markdown', path + '.excalidraw'] : [path];
     for (const candidate of names) {
       const match = index.paths.get(candidate) || index.folded.get(comparable(candidate));
       if (match) return match;
@@ -284,28 +289,37 @@ function parseBlocks(lines, start, scope) {
 }
 
 export function parseImportedNotes(source) {
-  const files = (source.files || []).filter(file => markdown.test(file.path) || dataFile.test(file.path));
+  const files = (source.files || []).filter(file => markdown.test(file.path) || dataFile.test(file.path) || isStandaloneDrawing(file.path));
   const notes = referenceIndex(files, markdown);
   const images = referenceIndex((source.images || []).filter(image => raster.test(image.src)));
   const budget = {remaining:imageBudget};
+  const drawingBudget = {scenes:{remaining:32 * 1024 * 1024}, images:budget};
   return files.map(({path, text}) => {
     const data = dataFile.exec(path);
     if (data) {
       return {path, title:fileName(path).replace(dataFile, ''), type:'data', dataText:text,
         dataLanguage:data[1].toLowerCase(), dataHasHeader:true, body:[], plain:'', weight:0, tags:[], links:[]};
     }
-    const lines = text.replace(/^\uFEFF/, '').split(/\r\n?|\n/);
+    const drawing = readDrawingNote(path, text, address => resolveReference(address, path, images, true, false)?.src, drawingBudget);
+    const lines = (drawing ? drawing.before : text).replace(/^\uFEFF/, '').split(/\r\n?|\n/);
     const meta = splitFrontMatter(lines);
     const scope = {path, notes, images, budget, links:new Set(), omittedImages:0};
-    const title = meta.title || fileName(path).replace(markdown, '');
+    const basename = fileName(path).replace(markdown, '');
+    const title = meta.title || (drawing ? basename.replace(/\.excalidraw$/i, '') : basename);
     const body = parseBlocks(lines, meta.start, scope);
-    const existing = new Set(noteTags(title, body.map(block => blockTagText(block)).join('\n')));
+    if (drawing) {
+      body.push(...drawing.blocks);
+      if (drawing.after) body.push(...parseBlocks(drawing.after.split('\n'), 0, scope));
+    }
+    const summaries = new Map(body.filter(block => block.type === 'drawing').map(block => [block, boardSummary(block.board)]));
+    const existing = new Set(noteTags(title, body.map(block => summaries.get(block)?.tagText ?? blockTagText(block)).join('\n')));
     const tags = [...new Set(meta.tags.map(tag => tag.toLowerCase()))].filter(tag => !existing.has(tag));
     if (meta.other) body.unshift({type:'code', language:'yaml', text:meta.other});
     if (tags.length) body.unshift({type:'paragraph', runs:[{text:tags.map(tag => '#' + tag).join(' ')}]});
     if (!body.length) body.push({type:'paragraph', runs:[]});
-    const plain = richPlain(body);
-    const weight = plain.length + 300 * body.filter(block => block.type === 'image').length;
+    const plain = body.map(block => summaries.get(block)?.plain ?? blockText(block)).join('\n');
+    const weight = plain.length + 300 * body.filter(block => block.type === 'image').length +
+      [...summaries.values()].reduce((sum, item) => sum + 150 + item.weight - item.plain.length, 0);
     return {path, title, body, plain, weight, tags:[...existing, ...tags], links:[...scope.links], omittedImages:scope.omittedImages};
   });
 }

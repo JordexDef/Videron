@@ -228,3 +228,38 @@ func TestConcurrentFirstMapDrawingsMergePerStroke(t *testing.T) {
 		t.Fatal(patch)
 	}
 }
+
+func TestFolderFrameMoveMergesWithIndependentPythonEdit(t *testing.T) {
+	const group = "6a9074ea-2e5f-44de-ba24-4fc93221df28"
+	note := mergeTestNote("script", "Greeting.py")
+	note["type"], note["dataLanguage"], note["dataText"] = "data", "python", "print(1)"
+	note["mapGroupId"], note["x"], note["y"] = group, float64(30), float64(20)
+	base := mergeTestSpace(note)
+	base["areas"] = []any{mergeObject{"id": "desk", "mapStyle": "folder", "name": "Desk", "color": "#aabbcc", "parentId": nil}}
+	base["mapInk"] = []any{
+		mergeObject{"id": "frame", "type": "rect", "mapGroupId": group, "x": float64(5), "y": float64(-3), "w": float64(100), "h": float64(60)},
+		mergeObject{"id": "caption", "type": "text", "mapGroupId": group, "x": float64(10), "y": float64(-20), "text": "Scripts"},
+	}
+	moved, edited := cloneMergeWorkspace(base), cloneMergeWorkspace(base)
+	for _, field := range []string{"notes", "mapInk"} {
+		for _, record := range mergeArray(moved[field]) {
+			item := mergeMap(record)
+			item["areaId"] = "desk"
+			item["x"] = item["x"].(float64) + 100
+			item["y"] = item["y"].(float64) - 25
+		}
+	}
+	mergeMap(mergeArray(edited["notes"])[0])["dataText"] = "print('Привет')"
+	want := cloneMergeWorkspace(moved)
+	mergeMap(mergeArray(want["notes"])[0])["dataText"] = "print('Привет')"
+	for _, peers := range [][2]mergeObject{{moved, edited}, {edited, moved}} {
+		plan := prepareTestMerge(t, base, peers[0], peers[1])
+		if len(plan.Conflicts()) != 0 {
+			t.Fatal("independent content and placement changes conflicted", plan.Conflicts())
+		}
+		merged, _, err := plan.Resolve(nil)
+		if err != nil || !mergeEqual(merged, want) {
+			t.Fatalf("group placement and script edit did not converge: %v, %v", merged, err)
+		}
+	}
+}

@@ -68,7 +68,7 @@ type entries struct {
 
 func documentPath(name string) bool {
 	switch strings.ToLower(path.Ext(name)) {
-	case ".md", ".markdown", ".csv", ".tsv":
+	case ".md", ".markdown", ".csv", ".tsv", ".excalidraw":
 		return true
 	}
 	return false

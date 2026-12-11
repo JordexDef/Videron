@@ -1,8 +1,13 @@
 package client
 
 import (
+	"encoding/base64"
+	"os"
+	"strings"
+
 	"videron/frontend"
 	"videron/internal/desktop"
+	"videron/internal/noteexport"
 	"videron/internal/workspacestore"
 )
 
@@ -54,6 +59,57 @@ func (a *App) SaveLanguageTemplate(title string) (bool, error) {
 		FilterName:      "JSON",
 		FilterPattern:   "*.json",
 	})
+}
+
+// SaveNoteAttachment suggests a portable basename. Only the native picker
+// supplies the actual output path. A lock revokes an outstanding Save As.
+func (a *App) SaveNoteAttachment(name, data, title string) (bool, error) {
+	const maxBytes = 16 << 20
+	if a.hooks.SaveFile == nil {
+		return false, noteexport.ErrWrite
+	}
+	generation := a.noteExportGeneration.Load()
+	allowed := func() bool {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.canUnlockNote() && generation == a.noteExportGeneration.Load()
+	}
+	if !allowed() {
+		return false, errLocked
+	}
+	if len(data) > base64.StdEncoding.EncodedLen(maxBytes) {
+		return false, noteexport.ErrLimit
+	}
+	if strings.ContainsAny(data, "\r\n") || len(name) > 4096 {
+		return false, noteexport.ErrFormat
+	}
+	payload, err := base64.StdEncoding.Strict().DecodeString(data)
+	if err != nil {
+		return false, noteexport.ErrFormat
+	}
+	if len(payload) > maxBytes {
+		return false, noteexport.ErrLimit
+	}
+	name = noteexport.SuggestedFilename(name)
+	target, err := a.hooks.SaveFile(a.runtimeContext(), SaveFileOptions{
+		Title: dialogTitle(title, "Сохранить вложение", "Save attachment"), DefaultFilename: name,
+		FilterName: "*.*", FilterPattern: "*.*",
+	})
+	if err != nil || target == "" {
+		return false, err
+	}
+	if !allowed() {
+		return false, errLocked
+	}
+	_, err = workspacestore.WriteAtomicInDir(target, payload, ".attachment-*.tmp", func(temp, dest string) error {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if !a.canUnlockNote() || generation != a.noteExportGeneration.Load() {
+			return errLocked
+		}
+		return os.Rename(temp, dest)
+	})
+	return err == nil, err
 }
 
 func (a *App) saveFile(payload []byte, pattern string, options SaveFileOptions) (bool, error) {

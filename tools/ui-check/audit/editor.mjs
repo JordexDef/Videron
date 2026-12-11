@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import { moveCases } from './editor-move-ux.mjs';
 import { ideaTaskCases } from './idea-tasks-ux.mjs';
 import { toolbarUXCases } from './editor-toolbar-ux.mjs';
 import { editorInsertCases } from './editor-insert-ux.mjs';
 import { dataViewUXCases } from './data-view-ux.mjs';
+import { pythonTerminal } from './python-terminal.mjs';
+import { folderFileBatch } from './folder-files-ux.mjs';
 import { sortUXCases } from './data-sort-ux.mjs';
 import { dataDedupeUXCases } from './data-dedupe-ux.mjs';
 import { quickFindUXCases } from './quick-find-ux.mjs';
@@ -119,6 +122,29 @@ async function captureClipboard(page) {
   });
 }
 export const cases = {
+  async 'editor.attachment-block'(ctx) {
+    const {page,primary}=ctx, bytes=Buffer.from([0,31,255,1,128,0,9]), name='Sample.bin';
+    await setup(ctx,{body:[paragraph('Before'),{type:'attachment',name,data:bytes.toString('base64')},paragraph('After')]});
+    const attachment=page.locator('.ve-attachment');
+    const download=async()=>{
+      const observed=page.waitForEvent('download');
+      await attachment.getByRole('button',{name:'Save file…'}).click();
+      const file=await observed;
+      assert.equal(file.suggestedFilename(),name);
+      assert.deepEqual(await readFile(await file.path()),bytes);
+    };
+    await download();
+    await attachment.hover();
+    await page.getByRole('button',{name:'Move block',exact:true}).click();
+    await page.getByRole('button',{name:'Move up',exact:true}).click();
+    assert.equal(await page.locator('.ve-content').first().locator(':scope > :first-child').locator('.ve-attachment-name').textContent(),name);
+    await attachment.focus(); await page.keyboard.press('Delete');
+    await attachment.waitFor({state:'detached'});
+    await page.keyboard.press(primary+'+z'); await attachment.waitFor();
+    await page.emulateMedia({colorScheme:'dark'});
+    await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
+    await back(page); await ctx.openNote('draft'); await download();
+  },
   async 'editor.opening-feedback'({page,seed,openNote}) {
     await page.addInitScript(()=>{
       window.go={main:{App:{
@@ -172,6 +198,8 @@ export const cases = {
   ...credentialSearchCases,
   ...credentialCopyUXCases,
   ...dataViewUXCases,
+  'editor.python-terminal': pythonTerminal,
+  'editor.folder-file-batch': folderFileBatch,
   ...sortUXCases,
   ...dataDedupeUXCases,
   ...moveCases,
@@ -239,7 +267,7 @@ export const cases = {
   'editor.narrow-header': async (ctx) => {
     const { page } = ctx;
     await setup(ctx, { title: 'Field observations from the research interviews', ...rich('One two three') });
-    for (const [locale, caption] of [['en', 'Area and links'], ['ru', 'Область и связи']]) {
+    for (const [locale, caption] of [['en', 'Folder and links'], ['ru', 'Папка и связи']]) {
       if (locale === 'ru') {
         await back(page);
         await page.locator('#language-select').selectOption(locale);
@@ -287,7 +315,7 @@ export const cases = {
     assert.equal(await strip.locator('button').evaluateAll(nodes => nodes.filter(n => n.tabIndex === 0).length), 2,
       'Only the current tab and its close button should be in the Tab sequence');
     const picker = page.getByRole('combobox', { name: 'All open tabs' });
-    await picker.selectOption('draft');
+    await picker.selectOption({label:'Audit draft'});
     await page.waitForFunction(() => document.querySelector('.note-tab.is-active')?.dataset.noteId === 'draft');
     const open = id => strip.locator('[data-note-id="' + id + '"] .note-tab-open');
     await open('draft').focus();

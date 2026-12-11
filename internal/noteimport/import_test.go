@@ -111,6 +111,7 @@ func TestReadZipAcceptsExportFoldersAndData(t *testing.T) {
 		zipFixtureEntry{"Export/Notes/Idea.markdown", "Obsidian export", 0},
 		zipFixtureEntry{"Export/Notes/", "", 0},
 		zipFixtureEntry{"Export/Database.csv", "x,y\n1,2\n", 0},
+		zipFixtureEntry{"Export/Notes/Sketch.excalidraw", `{"type":"excalidraw","version":2,"elements":[]}`, 0},
 		zipFixtureEntry{"Export/Notes/Picture.png", pngHeader, 0},
 		zipFixtureEntry{"Export/Shortcut.md", "/private/secret.md", fs.ModeSymlink | 0o777},
 		zipFixtureEntry{"Export/.trash/removed.md", "hidden", 0},
@@ -120,7 +121,11 @@ func TestReadZipAcceptsExportFoldersAndData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Document{{"Export/Notes/Idea.markdown", "Obsidian export"}, {"Export/Database.csv", "x,y\n1,2\n"}}
+	want := []Document{
+		{"Export/Notes/Idea.markdown", "Obsidian export"},
+		{"Export/Database.csv", "x,y\n1,2\n"},
+		{"Export/Notes/Sketch.excalidraw", `{"type":"excalidraw","version":2,"elements":[]}`},
+	}
 	if bundle.Name != "Workspace Export" || !reflect.DeepEqual(bundle.Files, want) || bundle.Skipped != 1 {
 		t.Fatalf("unexpected import %#v", bundle)
 	}

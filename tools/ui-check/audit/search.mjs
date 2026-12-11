@@ -136,7 +136,7 @@ export const cases = {
       note('locked','','', {x:0,y:15,areaId:'Work',sealed:'Contract',body:[]})
     ];
     const distant=note('far','Archive','Contract',{x:3400,y:1000});
-    await seed({areas:[area('Work'),area('Child','Work')],notes:[...notes,distant]});
+    await seed({areas:[{...area('Work'),mapStyle:'folder',anchor:{x:50,y:-40}},area('Child','Work')],notes:[...notes,distant]});
     const canvas=p.locator('#graph'), box=await canvas.boundingBox();
     await canvas.focus();
     await p.keyboard.press('h');
@@ -151,7 +151,7 @@ export const cases = {
       const camera=JSON.parse(localStorage.getItem(key));
       return camera?.zoom>1 && camera.x<0 && camera.y<0 && camera;
     },key)).jsonValue();
-    const before=await bubbleTiles(p,notes,origin);
+    const other=notes[3],before=await bubbleTiles(p,[other],origin);
     await start(p,primary);
     const d=dialog(p),q=query(p),show=d.getByRole('button',{name:'Highlight on map',exact:true});
     await q.fill('nothing matches');
@@ -159,17 +159,22 @@ export const cases = {
     assert.ok(await show.isDisabled());
     await q.fill('Contract');
     await openFilters(d);
-    await d.getByRole('combobox',{name:'Search area'}).selectOption('Work');
+    await d.getByRole('combobox',{name:'Folder or grid'}).selectOption('Work');
     await found(p,['Signed','Draft']);
     await show.click();
     await d.waitFor({state:'hidden'});
     await p.locator('#clear-map-search').waitFor();
     assert.match(await p.locator('#map-search-count').innerText(),/\b2\b/);
-    const marked=await bubbleTiles(p,notes,origin);
-    for(const [i,record] of notes.entries())
-      assert.equal(marked[i]!==before[i],i<2,'Unexpected map paint for '+record.id);
-
-    const other=notes[2];
+    const match=p.locator('.is-match');
+    const marker=p.getByRole('button',{name:'Open folder “Work”',exact:true});
+    await marker.and(match).waitFor();
+    assert.deepEqual(await bubbleTiles(p,[other],origin),before,'An unrelated note is not repainted');
+    await marker.click();
+    const folder=p.getByRole('region',{name:'Work',exact:true});
+    await folder.getByRole('button',{name:'Signed',exact:true}).and(match).waitFor();
+    await folder.getByRole('button',{name:'Child',exact:true}).and(match).waitFor();
+    assert.equal(await folder.getByRole('button',{name:'Calendar',exact:true}).and(match).count(),0);
+    await folder.getByRole('button',{name:'Close folder',exact:true}).click();
     await p.mouse.click(box.x+box.width/2+(other.x-origin.x)*origin.zoom,box.y+box.height/2+(other.y-origin.y)*origin.zoom);
     await p.locator('#selection').getByText(other.title,{exact:true}).waitFor();
     await p.getByRole('button',{name:'Zoom in',exact:true}).click();
@@ -177,8 +182,11 @@ export const cases = {
     await p.keyboard.press('Escape');
     await p.locator('#clear-map-search').waitFor({state:'hidden'});
     assert.equal(await p.locator('#actual-size').innerText(),Math.round(origin.zoom*100)+'%');
-    const restored=await bubbleTiles(p,notes.slice(0,2),origin);
-    assert.deepEqual(restored,before.slice(0,2),'Esc restores the original camera and unmarked bubbles');
+    assert.equal(await marker.and(match).count(),0);
+    await canvas.focus();
+    await p.keyboard.press('Escape');
+    const restored=await bubbleTiles(p,[other],origin);
+    assert.deepEqual(restored,before,'Esc restores the original camera and unmarked bubbles');
 
     await start(p,primary);
     await q.fill('Signed');
@@ -189,7 +197,7 @@ export const cases = {
     await p.mouse.click(box.x+box.width/2,box.y+box.height/2);
     await p.locator('#selection').getByText(distant.title,{exact:true}).waitFor();
     await p.locator('#clear-map-search').click();
-    assert.deepEqual(await bubbleTiles(p,notes.slice(0,2),origin),restored,'Closing a distant result restores the same view');
+    assert.deepEqual(await bubbleTiles(p,[other],origin),restored,'Closing a distant result restores the same view');
   },
   async 'search.highlight-editor'({ page:p, primary, seed, openNote }) {
     const matches=Array.from({length:80},(_,i)=>note('n'+i,'Reference '+i,'Archive',{x:i*80}));
@@ -269,7 +277,7 @@ export const cases = {
       notes.map((n) => n.title)
     );
     const d = dialog(p),
-      scope = d.getByRole('combobox', { name: 'Search area' });
+      scope = d.getByRole('combobox', { name: 'Folder or grid' });
     await openFilters(d);
     await scope.selectOption('Parent');
     await found(p, ['Parent pin', 'Child pin', 'Unpinned', 'Lowercase']);

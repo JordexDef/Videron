@@ -7,6 +7,7 @@ import { selectionCases } from './map-selection-ux.mjs';
 import { quickMapUXCases } from './quick-map-ux.mjs';
 import { quickVoiceUXCases } from './quick-voice-ux.mjs';
 import { importMapUXCases } from './import-map-ux.mjs';
+import { spatialFolderCase, folderTabsCase, folderMixedSelectionCase } from './spatial-folder-ux.mjs';
 
 const libraryKey = 'videron.library.v1',
   cameraKey = 'videron.map-camera.v1.personal';
@@ -118,6 +119,86 @@ async function switchProject(p, name) {
 
 
 export const cases = {
+  async 'map.folder-selection-move'({page:p,seed,primary}){
+    await seed({
+      areas:[area('legacy',{anchor:{x:120,y:0}}),area('nested',{parentId:'legacy',anchor:{x:100,y:80}})],
+      notes:[note('outside',-130,0),note('inside',25,20,{areaId:'nested'})],
+    });
+    const graph=onMap(p),marker=p.locator('.map-folder-marker[data-folder-target="legacy"]');
+    await marker.waitFor();
+    const map=await graph.boundingBox(),x=map.x+map.width/2,y=map.y+map.height/2;
+    const drag=async(x1,y1,x2,y2)=>{
+      await p.mouse.move(x1,y1);await p.mouse.down();await p.mouse.move(x2,y2,{steps:10});await p.mouse.up();
+    };
+    const read=async()=>(await library(p)).spaces.personal;
+    const verify=(dx,dy)=>eventually(read,space=>{
+      assert.deepEqual(space.areas.find(area=>area.id==='legacy').anchor,{x:120+dx,y:dy});
+      assert.equal(space.areas.find(area=>area.id==='nested').parentId,'legacy');
+      assert.equal(space.notes.find(note=>note.id==='inside').areaId,'nested');
+      assert.equal(space.notes.find(note=>note.id==='outside').x,-130+dx);
+    });
+    await drag(x-200,y-70,x+175,y+65);
+    await p.locator('.map-folder-marker.is-selected[data-folder-target="legacy"]').waitFor();
+    await drag(x-130,y,x-90,y+90);
+    await verify(40,90);
+    await p.keyboard.press(primary+'+z');await verify(0,0);
+    const tile=await marker.boundingBox();
+    await drag(tile.x+tile.width/2,tile.y+tile.height/2,tile.x+tile.width/2+55,tile.y+tile.height/2+75);
+    await verify(55,75);
+    await p.keyboard.press(primary+'+z');await verify(0,0);
+    await drag(x+75,y-55,x+172,y+65);
+    await p.keyboard.press('Delete');
+    await button(p,'Delete folder').click();
+    await eventually(read,space=>{
+      assert.deepEqual(sorted(space),['inside','outside']);
+      assert.equal(space.areas.length,1);
+      assert.equal(space.areas[0].parentId,null);
+    });
+    await p.keyboard.press(primary+'+z');await verify(0,0);
+  },
+  async 'map.folder-contents'({page:p,seed,primary}){
+    const region=name=>p.getByRole('region',{name,exact:true});
+    async function move(from,to){
+      await p.mouse.move(from.x,from.y);await p.mouse.down();
+      await p.mouse.move(to.x,to.y,{steps:14});await p.mouse.up();
+    }
+    async function center(element){const b=await element.boundingBox();assert.ok(b);return {x:b.x+b.width/2,y:b.y+b.height/2}}
+    async function create(name) {
+      const dialog=p.getByRole('dialog',{name:'New folder',exact:true});
+      await dialog.getByLabel('Name',{exact:true}).fill(name);
+      await button(dialog,'Create folder').click();await region(name).waitFor();
+    }
+    for (const theme of ['dark','light']){
+      await p.emulateMedia({colorScheme:theme,reducedMotion:'reduce'});await p.setViewportSize({width:1150,height:760});
+      await setup(seed,[note('Memo',-200,90)]);
+      await button(p,'Add').click();await menu(p,'Folder…');await create('Desk');
+      await button(region('Desk'),'Close folder').click();
+      const marker=button(p,'Open folder “Desk”');
+      await move(await at(p,-200,90),await center(marker));await marker.click();
+      await button(region('Desk'),'Memo').waitFor();
+      await button(region('Desk'),'Add to folder').click();await menu(p,'New folder…');await create('Shelf');
+      await button(region('Shelf'),'Go to parent folder').click();
+      await move(await center(button(region('Desk'),'Memo')),await center(button(region('Desk'),'Shelf')));
+      await button(region('Desk'),'Memo').waitFor({state:'detached'});
+      await button(region('Desk'),'Shelf').click();await button(region('Shelf'),'Memo').click();await back(p);
+      const inside=button(region('Shelf'),'Memo');
+      await move(await center(inside),await at(p,-150,130));await inside.waitFor({state:'detached'});
+      await saved(p,s=>assert.equal(s.notes[0].areaId,null));
+      await onMap(p).focus();await press(p,primary+'+z');await inside.waitFor();
+      await saved(p,s=>assert.equal(s.notes[0].areaId,s.areas.find(a=>a.name==='Shelf').id));
+      await p.reload();await marker.click();await button(region('Desk'),'Shelf').click();await inside.waitFor();
+      await p.locator('#search').click();await p.locator('.vs-panel input.query').fill('Memo');
+      await button(p,'Highlight on map').click();await p.locator('.map-folder-marker.is-match').waitFor();
+      await onMap(p).press('Escape');await inside.waitFor();
+      await button(region('Shelf'),'Add to folder').click();await menu(p,'Quick note');
+      await button(p,'Back to folder').click();await region('Shelf').waitFor();
+      await saved(p,s=>assert.equal(s.notes.find(n=>n.type==='quick')?.areaId,s.areas.find(a=>a.name==='Shelf').id));
+      await button(region('Shelf'),'Close folder').click();
+    }
+  },
+  'map.spatial-folder-frame':spatialFolderCase,
+  'map.folder-tabs':folderTabsCase,
+  'map.folder-mixed-selection':folderMixedSelectionCase,
   ...importMapUXCases,
   ...quickMapUXCases,
   ...quickVoiceUXCases,
@@ -184,7 +265,7 @@ export const cases = {
       assert.equal(await add.getAttribute('aria-expanded'),'true');
       const choices=p.getByRole('menu');
       assert.deepEqual(await choices.getByRole('menuitem').allTextContents(),
-        english?['Data note','Quick note','Area…','Grid…']:['Заметка с данными','Быстрая заметка','Область…','Сетка…']);
+        english?['Data note','Python script','Quick note','Folder…','Grid…']:['Заметка с данными','Python-скрипт','Быстрая заметка','Папка…','Сетка…']);
       await press(p,'Escape');
       assert.ok(await add.evaluate(b=>b===document.activeElement));
       await add.click();await menu(p,english?'Quick note':'Быстрая заметка');
@@ -289,7 +370,7 @@ export const cases = {
     const rows = p.locator('#list-stage .note-row');
     await rows.first().click({ modifiers: [primary] });
     await rows.nth(2).click({ modifiers: ['Shift'] });
-    await button(p, 'Move to area…').click();
+    await button(p, 'Move to folder…').click();
     const picker = p.locator('.area-picker');
     const field = picker.getByRole('textbox');
     await field.fill('XYZ');
@@ -470,7 +551,7 @@ export const cases = {
   },
   async 'map.empty-grid'({ page: p, primary, seed }) {
     await setup(seed, [note('Keep')]);
-    await button(p, 'Create area').click();
+    await p.locator('#new-area').click();
     const d = p.getByRole('dialog');
     await button(d, 'Grid').click();
     await d.getByLabel('Columns', { exact: true }).fill('2');
@@ -482,7 +563,7 @@ export const cases = {
     });
     const id = lib.spaces.personal.areas[0].id;
     await folder(p, id).click();
-    await button(p, 'Show on map').click();
+    assert.ok(await onMap(p).isVisible());
     await folder(p, id).focus();
     await press(p, 'Delete');
     await saved(p, (s) => {
@@ -501,11 +582,15 @@ export const cases = {
   async 'map.unnamed-grid-navigation'({ page:p, seed }) {
     await setup(seed,[],[area('Top'),{...grid(),name:'',parentId:'Top'},area('Leaf',{parentId:'Grid',anchor:{x:100,y:40}})]);
     await folder(p,'Top').click();
+    await p.getByRole('region',{name:'Top',exact:true}).waitFor();
+    await p.locator('#workspace-view-list').click();
     await button(p.locator('#list-stage'),'Grid').click();
     assert.equal(await p.locator('.area-breadcrumbs strong').innerText(),'Grid');
     await button(p.locator('#list-stage'),'Leaf').click();
     await button(p.locator('.area-breadcrumbs'),'Grid').click();
     assert.equal(await p.locator('.area-breadcrumbs strong').innerText(),'Grid');
+    await p.locator('#workspace-view-map').click();
+    assert.ok(await onMap(p).isVisible());
   },
   async 'map.nested-promotion'({ page: p, primary, seed }) {
     await setup(
@@ -516,7 +601,7 @@ export const cases = {
     );
     await folder(p, 'Middle').focus();
     await press(p, 'Delete');
-    await confirm(p, 'Delete area');
+    await confirm(p, 'Delete folder');
     const placed = (s, parent) => {
       assert.equal(s.notes.find((n) => n.id === 'Leaf').areaId, parent);
       assert.equal(s.areas.find((a) => a.id === 'Inner').parentId, parent);
@@ -569,11 +654,11 @@ export const cases = {
     );
   },
   async 'map.grid-swap'({ page: p, primary, seed }) {
-    const g = { ...grid(), parentId: 'Parent' };
+    const notes=[note('A', -85, 0, { areaId: 'Grid', slot: 0 }), note('B', 55, 0, { areaId: 'Grid', slot: 1 })];
     await setup(
       seed,
-      [note('A', -85, 0, { areaId: 'Grid', slot: 0 }), note('B', 55, 0, { areaId: 'Grid', slot: 1 })],
-      [area('Parent'), g]
+      notes,
+      [grid()]
     );
     const seats = (s) => s.notes.map((n) => [n.areaId, n.slot]);
     await drag(p, -85, 0, 140, 0);
@@ -590,7 +675,23 @@ export const cases = {
         ['Grid', 1]
       ])
     );
-    await press(p, 'Escape');
+    await setup(seed,notes,[area('Parent'),{...grid(),parentId:'Parent'}]);
+    await folder(p,'Grid').click();
+    const panel=p.getByRole('region',{name:'Grid',exact:true});
+    const cardCenter=async name=>{
+      const {x,y,width,height}=await button(panel,name).boundingBox();
+      return {x:x+width/2,y:y+height/2};
+    };
+    await button(panel,'A').waitFor();
+    const a=await cardCenter('A'),b=await cardCenter('B');
+    await p.mouse.move(a.x,a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x,b.y,{steps:10});
+    await p.mouse.up();
+    await saved(p,s=>assert.deepEqual(seats(s),[['Grid',1],['Grid',0]]));
+    await press(p,primary+'+z');
+    await saved(p,s=>assert.deepEqual(seats(s),[['Grid',0],['Grid',1]]));
+    await press(p,'Escape');
     await tree(p, 'A').click({ button: 'right' });
     await menu(p, 'Take out of grid');
     await saved(p, (s) => {
@@ -612,7 +713,7 @@ export const cases = {
       [grid()]
     );
     await folder(p, 'Grid').click({ button: 'right' });
-    await menu(p, 'Edit area');
+    await menu(p, 'Edit grid');
     const d = p.getByRole('dialog');
     const cols = d.getByLabel('Columns', { exact: true });
     await cols.fill('1');
@@ -878,30 +979,34 @@ export const cases = {
     await press(p,primary+'+z');
     await eventually(()=>peer.record('draft'),n=>assert.deepEqual([n.x,n.y],[-70,110]));
   },
-  async 'map.empty-area-lifecycle'({page:p,primary,seed}) {
+  async 'map.empty-folder-lifecycle'({page:p,primary,seed}) {
     const areas=[area('Legacy'),area('OldLeaf',{parentId:'Legacy'}),area('Parent'),area('Leaf',{parentId:'Parent'}),
       area('Waiting',{anchor:{x:-230,y:80}}),area('Waiting2',{anchor:{x:-85,y:80}}),
       grid({x:210,y:120})];
     await setup(seed,[note('Only',90,-70,{areaId:'Leaf'})],areas);
-    assert.equal(await folder(p,'Legacy').count(),0);
+    await folder(p,'Legacy').waitFor();
     await folder(p,'Waiting').waitFor();
-    await tree(p,'Only').click({button:'right'});
-    await menu(p,'Move out of area');
-    await folder(p,'Parent').waitFor({state:'detached'});
-    assert.equal(await folder(p,'Leaf').count(),0);
+    await tree(p,'Only').dragTo(p.locator('.sidebar .area-label'));
+    await saved(p,s=>assert.equal(s.notes[0].areaId??null,null));
+    await folder(p,'Parent').waitFor();
+    await folder(p,'Leaf').waitFor();
     await onMap(p).focus();await press(p,primary+'+z');
     await folder(p,'Leaf').waitFor();
     await saved(p,s=>assert.equal(s.notes[0].areaId,'Leaf'));
-    // Enclose both unused, deliberately created drop targets without touching a note.
-    await drag(p,-281,27,250,110);
+    const markers=p.locator('.map-folder-layer');
+    const first=await button(markers,'Open folder “Waiting”').boundingBox();
+    const second=await button(markers,'Open folder “Waiting2”').boundingBox();
+    const start={x:Math.min(first.x,second.x)-2,y:Math.min(first.y,second.y)-2};
+    await p.mouse.move(start.x,start.y);await p.mouse.down();
+    await p.mouse.move(Math.max(first.x+first.width,second.x+second.width)+2,Math.max(first.y+first.height,second.y+second.height)+2,{steps:10});
+    await p.mouse.up();
     await press(p,'Delete');
     await saved(p,s=>{
       assert.ok(!s.areas.some(a=>a.id==='Waiting'||a.id==='Waiting2'));
       assert.equal(s.notes[0].areaId,'Leaf');
     });
     await press(p,primary+'+z');await folder(p,'Waiting2').waitFor();
-    // A click inside an empty contour selects it without opening the folder.
-    await clickAt(p,-230,80);await press(p,'Delete');
+    await button(markers,'Open folder “Waiting”').focus();await press(p,'Delete');
     await folder(p,'Waiting').waitFor({state:'detached'});
     await folder(p,'Waiting2').waitFor();await folder(p,'Grid').waitFor();
     await press(p,primary+'+z');await folder(p,'Waiting').waitFor();
@@ -922,6 +1027,13 @@ export const cases = {
     await p.locator('#sidebar-toggle').click();
     assert.equal(await p.locator('#sidebar-toggle').getAttribute('aria-expanded'), 'false');
     await p.locator('#sidebar-toggle').click();
+    const handle=p.getByRole('separator',{name:'Sidebar width',exact:true});
+    const grip=await handle.boundingBox();
+    await p.mouse.move(grip.x+grip.width/2,grip.y+100);await p.mouse.down();
+    await p.mouse.move(grip.x+grip.width/2+96,grip.y+100,{steps:8});await p.mouse.up();
+    assert.equal(await handle.getAttribute('aria-valuenow'),'320');
+    await handle.focus();await press(p,'ArrowRight');
+    assert.equal(await handle.getAttribute('aria-valuenow'),'336');
     await onMap(p).focus();
     await press(p, primary + '+n');
     await p.locator('.ve-title').fill('New at center');
@@ -939,5 +1051,8 @@ export const cases = {
     await button(p, 'Actual size').click();
     assert.equal(await p.locator('#actual-size').innerText(), '100%');
     await saved(p, (s) => assert.equal(s.notes.length, 2));
+    await p.reload();
+    await handle.waitFor();
+    assert.equal(await handle.getAttribute('aria-valuenow'),'336');
   }
 };

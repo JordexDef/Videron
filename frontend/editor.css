@@ -353,6 +353,11 @@ button.ve-tag { background: transparent; cursor: pointer; }
 .ve-tag-menu button:hover,.ve-tag-menu button:focus-visible { background:var(--ve-hover,#363636); color:var(--ve-accent); }
 .ve-media { position: relative; width: 100%; outline: 0; margin: 14px 0; padding: 0; }
 .ve-media img { display: block; max-width: 100%; height: auto; }
+.ve-attachment { display:flex; align-items:center; gap:9px; padding:8px 10px; border:1px solid var(--ve-line); border-radius:6px; }
+.ve-attachment-name { flex:1; min-width:0; overflow-wrap:anywhere; }
+.ve-attachment > .ve-icon { flex:none; color:var(--ve-muted); }
+.ve-attachment > .ve-btn { flex:none; }
+.ve-attachment .ve-media-actions { position:static; padding:0; border:0; background:transparent; }
 .ve-media-actions { display: flex; gap: 2px; position: absolute; top: 7px; right: 7px; padding: 2px; border-radius: 5px; opacity: 0; pointer-events: none; background: var(--ve-popup,#191919ed); border: 1px solid var(--ve-line); }
 .ve-media:hover .ve-media-actions,.ve-media:focus-within .ve-media-actions { opacity: 1; pointer-events: auto; }
 .ve-hidden { display: none; }

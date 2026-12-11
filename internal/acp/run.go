@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"videron/internal/processtree"
 )
 
 type acpConfig struct {
@@ -127,7 +129,7 @@ func acpCommand(c acpConfig) (*exec.Cmd, error) {
 	}
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = c.CWD
-	acpConfigureProcess(cmd)
+	processtree.Configure(cmd)
 	return cmd, nil
 }
 
@@ -289,7 +291,7 @@ func (r *acpRun) execute(ctx context.Context, cmd *exec.Cmd, c acpConfig, server
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("VD_AGENT_START|%w", err)
 	}
-	closeTree, err := acpOwnProcess(cmd)
+	closeTree, err := processtree.Own(cmd)
 	if err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()

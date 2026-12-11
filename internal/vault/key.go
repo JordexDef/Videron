@@ -65,6 +65,25 @@ func (k *Key) Verify(password string) bool {
 	return subtle.ConstantTimeCompare(k.key, candidate.key) == 1
 }
 
+// ExportUnlockKey is for a device-bound credential store. The returned bytes
+// can open the same envelopes as this key and must be cleared after wrapping.
+func (k *Key) ExportUnlockKey() []byte {
+	if k == nil || len(k.key) != 32 || len(k.salt) != saltSize {
+		return nil
+	}
+	material := make([]byte, saltSize+32)
+	copy(material, k.salt)
+	copy(material[saltSize:], k.key)
+	return material
+}
+
+func ImportUnlockKey(material []byte) (*Key, error) {
+	if len(material) != saltSize+32 {
+		return nil, ErrInvalid
+	}
+	return &Key{salt: bytes.Clone(material[:saltSize]), key: bytes.Clone(material[saltSize:])}, nil
+}
+
 func (k *Key) aead() (cipher.AEAD, error) {
 	if k == nil || len(k.key) == 0 {
 		return nil, ErrLocked

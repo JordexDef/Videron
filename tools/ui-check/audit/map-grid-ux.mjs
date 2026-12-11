@@ -22,6 +22,7 @@ export const gridUXCases = {
       await page.keyboard.press('Escape');
       await page.getByRole('treeitem',{name:'Release',exact:true}).click();
       await page.setViewportSize({width,height:700});
+      await page.locator('#workspace-view-list').click();
       const control=page.locator('.note-list-entry').filter({has:page.locator('[data-note-id="map"]')}).locator('.note-stage-choice');
       await control.click();
       assert.equal(await choice('Plan').evaluate(el=>el===document.activeElement),true);
@@ -56,14 +57,14 @@ export const gridUXCases = {
       await page.getByRole('menuitem',{name:'Grid…',exact:true}).click();
       const dialog=page.getByRole('dialog',{name:'New grid',exact:true});
       await dialog.waitFor();
-      assert.equal(await dialog.getByRole('group',{name:'Area type'}).count(),0);
+      assert.equal(await dialog.getByRole('group',{name:'Create on the map'}).count(),0);
       await page.keyboard.press('Escape');
 
       await page.locator('#graph').click({button:'right',position:{x:140,y:175}});
       assert.equal(await page.getByRole('menuitem',{name:/stage track/i}).count(),0);
       await page.getByRole('menuitem',{name:'Create grid here…',exact:true}).click();
       await dialog.waitFor();
-      assert.equal(await dialog.getByRole('group',{name:'Area type'}).count(),0);
+      assert.equal(await dialog.getByRole('group',{name:'Create on the map'}).count(),0);
       assert.equal(await dialog.getByLabel('Name',{exact:true}).getAttribute('required'),null);
       assert.equal(await dialog.getByRole('slider').count(),0);
       await dialog.getByLabel('Columns',{exact:true}).fill('3');
@@ -73,7 +74,7 @@ export const gridUXCases = {
 
       await page.locator('#new-area').click();
       const chooser=page.getByRole('dialog');
-      assert.equal(await chooser.getByRole('group',{name:'Area type'}).getByRole('button').count(),2);
+      assert.deepEqual(await chooser.getByRole('group',{name:'Create on the map'}).getByRole('button').allTextContents(),['Folder','Grid']);
       await button(chooser,'Grid').click();
       await chooser.getByLabel('Name',{exact:true}).fill('Contacts');
       const spacing=chooser.locator('summary').filter({hasText:'Grid spacing'});

@@ -184,6 +184,19 @@ func openCatalogPayload(store *Store, key *vault.Key, env *vault.Envelope) (stri
 
 // Unlock returns a new key only after the catalog has authenticated and decoded.
 func (c *Catalog) Unlock(store *Store, password string) (string, *vault.Key, error) {
+	return c.unlock(store, password, nil)
+}
+
+// UnlockWithKey takes ownership of key even when opening the catalog fails.
+func (c *Catalog) UnlockWithKey(store *Store, key *vault.Key) (string, *vault.Key, error) {
+	if key == nil {
+		return "", nil, errLocked
+	}
+	return c.unlock(store, "", key)
+}
+
+func (c *Catalog) unlock(store *Store, password string, key *vault.Key) (string, *vault.Key, error) {
+	defer func() { key.Forget() }()
 	data, info, err := readCatalog()
 	if err != nil {
 		return "", nil, err
@@ -192,15 +205,18 @@ func (c *Catalog) Unlock(store *Store, password string) (string, *vault.Key, err
 	if err != nil {
 		return "", nil, err
 	}
-	key := vault.DeriveKey(password, env.Salt)
+	if key == nil {
+		key = vault.DeriveKey(password, env.Salt)
+	}
 	payload, err := openCatalogPayload(store, key, env)
 	if err != nil {
-		key.Forget()
 		return "", nil, err
 	}
 	c.ClearIndex()
 	c.disk, c.diskDigest, c.protected = info, sha256.Sum256(data), true
-	return payload, key, nil
+	usableKey := key
+	key = nil
+	return payload, usableKey, nil
 }
 
 // Read both data and identity through the same open handle.

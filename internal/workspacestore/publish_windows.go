@@ -53,12 +53,47 @@ func sharingViolation(err error) bool {
 }
 
 func replaceCheckedFile(temp, path string, verify func(string) error) error {
-	for delay := 10 * time.Millisecond; ; delay *= 2 {
-		// Another writer may edit the file before the incompatible reader closes.
-		err := verify(path)
-		if err == nil {
-			err = os.Rename(temp, path)
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	replace := func() error {
+		// While an indexer denies deletion, the file may still be edited.
+		// Wait for delete sharing before validating the disk revision.
+		if err := probeDeleteAccess(path); sharingViolation(err) {
+			return err
 		}
+		h, err := windows.CreateFile(name, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_DELETE,
+			nil, windows.OPEN_EXISTING, 0, 0)
+		if errors.Is(err, os.ErrNotExist) {
+			return errChanged
+		}
+		if err != nil {
+			return err
+		}
+		if err := verify(path); err != nil {
+			windows.CloseHandle(h)
+			return err
+		}
+		const supportsPOSIXRename = 0x00000400 // FILE_SUPPORTS_POSIX_UNLINK_RENAME
+		var flags uint32
+		if err := windows.GetVolumeInformationByHandle(h, nil, 0, nil, nil, &flags, nil, 0); err == nil && flags&supportsPOSIXRename != 0 {
+			// os.Root.Rename can replace a delete-shared target on NTFS. Keep
+			// the write exclusion in place until the atomic rename finishes.
+			defer windows.CloseHandle(h)
+			return root.Rename(filepath.Base(temp), filepath.Base(path))
+		}
+		// Legacy volumes such as FAT require the destination closed at commit.
+		windows.CloseHandle(h)
+		return os.Rename(temp, path)
+	}
+	for delay := 10 * time.Millisecond; ; delay *= 2 {
+		err := replace()
 		if err == nil || delay > 160*time.Millisecond {
 			return err
 		}
@@ -71,12 +106,8 @@ func replaceCheckedFile(temp, path string, verify func(string) error) error {
 				if target != nil || source != nil {
 					return err
 				}
-				// A brief reader can already be gone by the time we probe. Both
-				// paths now permit deletion; revalidate and try once without waiting.
-				if err := verify(path); err != nil {
-					return err
-				}
-				return os.Rename(temp, path)
+				// A brief reader can already be gone by the time we probe.
+				return replace()
 			}
 		}
 		time.Sleep(delay)
@@ -97,9 +128,8 @@ func PublishNewFile(temp, path string) error {
 	return windows.MoveFileEx(source, target, windows.MOVEFILE_WRITE_THROUGH)
 }
 
-// Keep the document itself closed at replacement time: FAT and some cloud
-// drivers cannot atomically replace an open target. The marker has no content,
-// is created exclusively and is removed by Windows even if the process exits.
+// The marker serializes Videron writers even on volumes where the document
+// must be closed during replacement. Windows removes it if the process exits.
 func WithWriteLock(path string, action func() error) error {
 	name, err := windows.UTF16PtrFromString(filepath.Join(filepath.Dir(path), "~$"+filepath.Base(path)+".lock.tmp"))
 	if err != nil {

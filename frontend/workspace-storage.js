@@ -1,5 +1,6 @@
 import { checkWorkspace, isFolderSpace, spaceNames, validSpaceName } from './data.js';
 import { WorkspaceRecords } from './workspace-records.js';
+import { touchIDUnlock } from './touch-id.js';
 
 export function spaceTitle(id,space){
   return space?.name || spaceNames[id];
@@ -66,7 +67,11 @@ export async function readSpaceFolder(bridge,info,prompt,knownLink){
     if(raw!==undefined)return opened(raw);
   }
   let result;
-  const ok=await prompt({mode:'unlock',scope:'space',onSubmit:async({password})=>{
+  const touchID=touchIDUnlock(bridge,{scope:'folder',target:info.folder},
+    bridge.OpenFolderSpaceWithTouchID && (async()=>{
+      result=await opened(await bridge.OpenFolderSpaceWithTouchID(info.folder));
+    }));
+  const ok=await prompt({mode:'unlock',scope:'space',touchID,onSubmit:async({password})=>{
     result=await opened(await bridge.OpenFolderSpace(info.folder,password));
   }});
   if(!ok){

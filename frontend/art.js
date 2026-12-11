@@ -16,6 +16,7 @@ const paths = {
   newTextNote:'<path d="M13 2.8H6A1.8 1.8 0 0 0 4.2 4.6v14.8A1.8 1.8 0 0 0 6 21.2h12a1.8 1.8 0 0 0 1.8-1.8V9.6z"/><path d="M13 3v6.5h6.5M8 13h8m-8 3.5h5"/>',
   newCanvas:'<path d="M8 3H4.5A1.5 1.5 0 0 0 3 4.5V8m13-5h3.5A1.5 1.5 0 0 1 21 4.5V8M3 16v3.5A1.5 1.5 0 0 0 4.5 21H8m8 0h3.5a1.5 1.5 0 0 0 1.5-1.5V16"/><circle cx="9" cy="9" r="2.5"/><path d="m11.5 15 3.2-4 3.2 4z"/>',
   lock:'<rect x="4.5" y="10" width="15" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',
+  fingerprint:'<path d="M3 11a9 9 0 0 1 18 0v4M5 18c1-2 1-4 1-7a6 6 0 0 1 12 0c0 3-.1 6-1 9M9 11a3 3 0 0 1 6 0c0 4-.5 7-2 10M12 11c0 4-.5 7-2 10M3 14l-.4 2M8.8 15a14 14 0 0 1-1 4"/>',
   key:'<path d="M15 3a6 6 0 1 1-1.8 11.7L7 21H3v-4l6.3-6.2A6 6 0 0 1 15 3z M17 7h.01"/>',
   panelClose:'<rect x="2.5" y="4" width="19" height="16" rx="2.2"/><path d="M8.5 4v16m7-11-3 3 3 3"/>',
   panelOpen:'<rect x="2.5" y="4" width="19" height="16" rx="2.2"/><path d="M8.5 4v16m4-11 3 3-3 3"/>',

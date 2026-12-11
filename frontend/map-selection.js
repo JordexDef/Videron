@@ -29,8 +29,8 @@ export function marqueeLabel(drag, grid) {
   if (grid) return grid.name
     ? tr('Вся сетка «{name}»','Entire grid “{name}”',{name:grid.name})
     : tr('Вся сетка','Entire grid');
-  if (drag.previewAreas?.size) return tr('Областей: {count}','Areas: {count}',{count:drag.previewAreas.size});
   const counts = [];
+  if (drag.previewAreas?.size) counts.push(tr('Папок и сеток: {count}','Folders and grids: {count}',{count:drag.previewAreas.size}));
   if (drag.preview.size) counts.push(tr('Заметок: {count}','Notes: {count}',{count:drag.preview.size}));
   if (drag.previewInkIds.size) counts.push(tr('Элементов рисунка: {count}','Drawing objects: {count}',{count:drag.previewInkIds.size}));
   return counts.join(' · ') || tr('Ничего не выбрано','Nothing selected');
@@ -75,7 +75,7 @@ export function mapAreaButton(canvas, choose, changeGroup) {
           group.setAttribute('aria-keyshortcuts',shortcutAria(keys));
         }
       }
-      const label = tr('В область…','Move to area…');
+      const label = tr('В папку…','Move to folder…');
       if (text.textContent !== label) text.textContent = label;
       const total = size + inkSize;
       count.hidden = total < 2;

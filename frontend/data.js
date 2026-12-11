@@ -122,7 +122,8 @@ export function checkWorkspace(space){
 export function createNote(x,y,areaId=null,type='text'){
   const note={id:crypto.randomUUID(),title:'',bodyVersion:1,body:[],plain:'',tags:[],links:[],x,y,pinned:false,areaId,opens:0,weight:0,created:Date.now(),modified:Date.now()};
   if(type==='canvas')Object.assign(note,{type,board:{version:1,elements:[]}});
-  if(type==='data')Object.assign(note,{type,dataText:'',dataLanguage:'text'});
+  if(type==='data' || type==='python')Object.assign(note,{type:'data',dataText:'',dataLanguage:type==='python'?'python':'text'});
+  if(type==='python')note.appearance={icon:'lucide/terminal'};
   if(type==='quick')Object.assign(note,{type,appearance:{icon:'phosphor/lightning'}});
   return note;
 }

@@ -12,25 +12,35 @@ Use **Language** at the bottom of the sidebar to select English, Russian or an i
 
 On first launch, **Settings → Theme → Use system setting** follows the appearance of Windows or macOS. The map, editors and open dialogs update when the system switches themes. Choose **Light** or **Dark** to keep a fixed theme. Videron remembers this choice on this device across workspaces.
 
-## Areas and notes
+## Folders and notes
 
-The sidebar groups notes by area. Notes outside any area appear at the top level. Click the arrow beside an area to collapse its branch, or click a note to open it. Use the arrow keys to navigate the tree and **Enter** to open the selected note.
+The sidebar shows notes inside their folders and grids. Click the arrow beside a folder to collapse its branch, or click its name to open it on the map. Use **Map / List** next to search to switch views for that folder. Drag the sidebar's right edge to resize it.
+
+### Folders on the map
+
+Choose **Add → Folder…** and give the folder a name. Click its icon to open a small map over the main map. Drag notes and scripts to arrange them. Drag the background to pan, or scroll to zoom inside the folder. Drag the window by its title to reposition it. Drop the title on the tab strip to open the folder as a tab.
+
+To move a frame already grouped with notes, drag its edge onto the folder icon or drop it at a spot on the open canvas. The frame and its contents keep their relative positions. Drag the group onto a subfolder or back onto the main map to move it again. **Ctrl+Z** (**⌘Z** on macOS) undoes the entire move. Deleting a folder moves its contents up one level.
+
+Inside a folder, **Add** creates notes and subfolders, and **Add files…** copies files from your computer. You can also drop files directly onto the canvas. Python scripts, text, tables and images open in the corresponding editors. Other files appear as attachments with a **Save file…** button. Each file can be up to 16 MiB, with up to 32 MiB per batch.
 
 ### Import notes
 
-Choose **Add → Import from Obsidian or files…** on the map, or use the same command in the space menu. Choose **Notes folder…** and select your whole Obsidian vault to copy its notes, subfolders and referenced local images. **ZIP or file…** also accepts a zipped vault, a Notion **Markdown & CSV** export, or an individual Markdown, CSV or TSV file.
+Choose **Add → Import from Obsidian or files…** on the map, or use the same command in the space menu. Choose **Notes folder…** and select your whole Obsidian vault to copy its notes, subfolders and referenced local images. **ZIP or file…** accepts a zipped vault, a Notion **Markdown & CSV** export or individual Markdown, Excalidraw, CSV and TSV files. Supported Excalidraw shapes open as editable drawings, including drawings in previously imported Obsidian notes.
 
 Review the counts of notes, folders and images, then choose **Add to map**. The map moves to the copies. Click **Import · source name** in the confirmation to see what arrived. Later, open that folder or any of its subfolders in the sidebar and choose **Show on map**. Links between notes become map connections, and CSV and TSV files open as data notes. **Ctrl+Z** (**⌘Z** on macOS) immediately after the import undoes the batch.
 
 To tidy an existing import, right-click its folder in the sidebar and choose **Arrange on map**. Videron arranges the notes by subfolder and keeps pinned, grouped and grid notes in place. Press **Ctrl+Z** (**⌘Z** on macOS) once to restore the previous positions.
 
-To take one or more notes out of an area, drag them onto the open map and release when **Move to top level** appears beside the pointer. You can also right-click the selection and choose **Move out of area**. **Ctrl+Z** restores the original folder and positions.
+To take notes out of a folder, drag them onto the main map. You can also right-click the selection and choose **To the main map**. **Ctrl+Z** restores the original folder and positions.
 
 ### Export to Markdown or Obsidian
 
 Open **Export to Markdown or ZIP…** in the space menu. **What to export** lets you choose the whole space or one area with its subfolders. To take just the imported notes back to Obsidian, open their folder first. Videron preselects it for export. Choose **Folder for Obsidian…**, select a destination and open the resulting folder as a vault in Obsidian. **Save ZIP…** packages the same files into an archive you can unpack on another computer.
 
 Areas become folders. Map connections between exported notes appear in a linked-notes section. Embedded images are saved in `_attachments` and referenced by relative paths. Notes retain supported text formatting and tags. Data notes become fenced blocks. Canvas notes and drawings export their supported text, images and tables as Markdown, with no editable map or drawing layout.
+
+File attachments are linked by their original names. Their exported copies in `_attachments` have an additional `.bin` extension. Use **Save file…** inside the note to save a copy under its original name.
 
 Markdown and ZIP exports are unencrypted. An encrypted workspace requires explicit confirmation. The export excludes individually encrypted notes and the contents of credential blocks.
 
@@ -49,6 +59,8 @@ Videron shows the download size before installing the recognizer and models. On 
 Open the note to format, move or delete an entry. Choose **Find entry** or press **Ctrl+F** (**⌘F** on Mac). **Enter** and **Shift+Enter** move between matches. From the map, the main search shows the matching entry’s excerpt and date. Select the result to open that entry.
 
 ## Data notes
+
+Choose **Add → Python script** to keep a runnable script in the workspace. In an existing data note, choose **Python** as its format or insert a `.py` file into an empty note. **Run Python** (**Ctrl+Enter**, or **⌘Enter** on macOS) runs the current text with the Python 3 installed on this computer, using your account and home directory. The terminal displays output as it arrives and accepts replies to `input()`. **Stop** ends the run. Closing the editor also stops it. Opening, importing or syncing a note never starts its script.
 
 Choose **Add → Data note** to create a note with a line editor. Type, paste text, or use **Insert file…**. When you insert a file into an empty note, its extension helps the editor select the format. Supported formats include JSON, JSON Lines, CSV, TSV, JavaScript, TypeScript, Python and SQL.
 
@@ -102,15 +114,13 @@ Grouping a note from a grid frees its seat. Undoing the grouping restores the se
 - **Ctrl+Shift+F** searches the space from the map or any note editor. In a text paragraph, **Ctrl+K** inserts a link. You can also use the magnifier at the top of the editor for workspace search. Click a result or press **Enter** to scroll to a match and briefly highlight it. This works in titles, paragraphs, code blocks, data notes and table cells in notes or on canvases. **Back to results** restores the query, filters and selected row.
 - Search runs locally. Unlock an encrypted library or folder space to search its notes. Notes with their own password stay out of workspace results even while open in an editor. Locking the space closes its search.
 
-### Organize areas
+### Organize folders
 
-In the **Areas and notes** tree, **Ctrl+click** (**⌘+click** on macOS) toggles individual folders or notes. **Shift+click** selects the visible rows between two items. Drag selected notes onto a folder to move them together. **Delete** removes the selected rows. Notes inside a selected folder survive unless you also select the notes themselves. **Ctrl+Z** (**⌘Z** on macOS) undoes the batch.
+In the **Folders and notes** tree, **Ctrl+click** (**⌘+click** on macOS) toggles individual folders or notes. **Shift+click** selects the visible rows between two items. Drag selected notes onto a folder to move them together. **Delete** removes the selected rows. **Ctrl+Z** (**⌘Z** on macOS) undoes the batch.
 
-When the last note leaves a freeform area and its subfolders, the empty branch disappears from the map and tree. Undoing the move or deletion brings it back. A newly created empty area stays available for its first note. Empty grids and stage tracks also stay visible. To remove a visible area, click its name or outline on the map and press **Delete**.
-
-- Drag a selection box around notes or add notes with **Ctrl**-click or **Shift**-click. Drag any selected note onto an area's outline or a sidebar folder to move the group. For nested areas the deepest destination under the pointer is highlighted. Drop outside the area when **Move to top level** appears, or use **Move out of area** in the context menu. **Esc** cancels the drag and **Ctrl+Z** restores the notes' positions and area membership.
-- Choose **Move to area…** on a selection and enter a name to create an area around it. Notes in the same area attract each other and keep a small gap. Neighboring areas push apart and their outlines compress at the point of contact. Nested areas stay within their parents. Pinned notes and notes in grid slots keep their coordinates during automatic layout.
-- To nest an area, drag its title to the destination folder. Pause over a collapsed folder to reveal its contents. Drop on **Top level** to move it to the root, or press **Esc** to cancel. Use **…** beside the area name to create a child area, rename the folder or delete it. Deleting an area moves its child folders and notes up a level. If a parent grid is full, the notes move farther up the tree. Links are preserved.
+- Existing freeform areas open as folders. Empty folders stay on the map and in the tree. Select a folder tile with the selection box and press **Delete** to move its contents up a level.
+- Select folder tiles, notes and drawings together with the selection box. Drag from an item to move the whole selection. Open a folder to see its contents at their original positions within it. **Esc** cancels the drag and **Ctrl+Z** restores the selection's positions.
+- Drag a folder onto another folder to nest it. Pause over a collapsed folder in the tree to reveal its contents. Drop on **Top level** to move it to the root. Use **…** to create a subfolder, rename the folder or delete it.
 - Press **Delete** and confirm to remove selected notes from the map or list. After a move or deletion, click **Undo** in the notification or press **Ctrl+Z** on the map or in the list. Each open space remembers the 20 most recent moves and deletions in order. Restoring a note brings back its content, appearance and links in both directions.
 
 ### Grids and stage tracks
@@ -255,6 +265,12 @@ Videron stores the visible appearance with the map, alongside the node’s posit
 **Auto-lock.** Under **Settings → Auto-lock**, select an idle interval in minutes or **No idle timer** (the default). Input restarts the idle timer. **Lock now** ends access immediately. Locking Windows also covers protected content and saves pending edits before releasing keys, even with the idle timer off. If both the library and a note have passwords, you enter each one to return to the note.
 
 Use a long, unique passphrase and store it in your password manager. Recovering access requires the password. The desktop app encrypts data with AES-256-GCM and derives the key with Argon2id using 64 MiB of memory, three passes and four threads. Each new password setup receives a random salt and each write uses a fresh random nonce. Earlier backups and separately exported files keep the form in which you saved them. [Argon2id parameters in RFC 9106](https://www.rfc-editor.org/rfc/rfc9106.html#section-4)
+
+### Touch ID on macOS
+
+On a Mac with Touch ID set up, enter the password for a protected note, space or library and select **Use Touch ID on this Mac**. Next time, choose **Unlock with Touch ID** in that item's unlock dialog. Each item has its own setting. Choose **Turn off Touch ID on this Mac** in the dialog to clear it.
+
+Videron saves an encrypted copy of the derived unlock key, protected by the Secure Enclave and the fingerprints enrolled on that Mac. Set up Touch ID again using your Videron password if you change the enrolled fingerprints or move to another Mac.
 
 ## AI agents and notes
 

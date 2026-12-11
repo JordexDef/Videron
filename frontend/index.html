@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="areas.css">
   <link rel="stylesheet" href="area-drag.css">
+  <link rel="stylesheet" href="map-folders.css">
   <link rel="stylesheet" href="editor.css">
   <link rel="stylesheet" href="quick-note-capture.css">
   <link rel="stylesheet" href="quick-note-editor.css">
@@ -70,7 +71,7 @@
         <button class="nav-item" data-page="list"><i data-i="list"></i><span data-en="All notes">Все заметки</span><small id="all-count">0</small></button>
         <button class="nav-item" data-page="pinned"><i data-i="pin"></i><span data-en="Pinned notes">Закреплённые</span><small id="pin-count">0</small></button>
         <button class="nav-item" data-page="tasks"><i data-i="checklist"></i><span data-en="Open tasks">Открытые задачи</span></button>
-        <div class="nav-label area-label"><span data-en="Areas and notes">Области и заметки</span><button class="icon-button" id="new-area" title="Создать область" aria-label="Создать область" data-en-title="Create area" data-en-aria="Create area"><i data-i="plus"></i></button></div>
+        <div class="nav-label area-label"><span data-en="Folders and notes">Папки и заметки</span><button class="icon-button" id="new-area" title="Создать папку" aria-label="Создать папку" data-en-title="Create folder" data-en-aria="Create folder"><i data-i="plus"></i></button></div>
         <div id="areas"></div>
       </nav>
       <div class="sidebar-foot">
@@ -110,12 +111,17 @@
         </div>
       </div>
     </aside>
+    <div id="sidebar-resize" class="sidebar-resize" role="separator" aria-controls="sidebar" aria-orientation="vertical" aria-label="Ширина боковой панели" data-en-aria="Sidebar width" title="Перетащите, чтобы изменить ширину" data-en-title="Drag to resize" tabindex="0"></div>
     <main>
       <header class="topbar">
         <div class="crumbs"><button id="sidebar-toggle" class="icon-button" aria-controls="sidebar" aria-expanded="true"><i data-i="panelClose"></i></button><span class="crumb-divider"></span><span id="crumb-space"></span><i data-i="chevron"></i><strong id="crumb-page"></strong></div>
         <div class="workspace-search">
           <button id="search" class="search-button" aria-keyshortcuts="Control+K Control+Shift+F" title="Поиск по заметкам (Ctrl+K / Ctrl+Shift+F)" data-en-title="Search notes (Ctrl+K / Ctrl+Shift+F)"><i data-i="search"></i><span id="search-label" data-en="Search notes">Поиск по заметкам</span><span id="map-search-query" hidden></span><span id="map-search-count" role="status" hidden></span><kbd>Ctrl K</kbd></button>
           <button id="clear-map-search" class="icon-button" type="button" aria-keyshortcuts="Escape" title="Снять подсветку (Esc)" data-en-title="Clear highlights (Esc)" aria-label="Снять подсветку" data-en-aria="Clear highlights" hidden><i data-i="x"></i><kbd aria-hidden="true">Esc</kbd></button>
+        </div>
+        <div id="workspace-view-switch" class="workspace-view-switch" role="group" aria-label="Вид заметок" data-en-aria="Note view" hidden>
+          <button type="button" id="workspace-view-map" aria-pressed="true" aria-label="Карта" data-en-aria="Map"><i data-i="map"></i><span data-en="Map">Карта</span></button>
+          <button type="button" id="workspace-view-list" aria-pressed="false" aria-label="Список" data-en-aria="List"><i data-i="list"></i><span data-en="List">Список</span></button>
         </div>
       </header>
       <section id="space-welcome" aria-labelledby="welcome-title" hidden>

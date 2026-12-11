@@ -45,6 +45,7 @@ export function mountSidebarTree(host,createRow,onToggle) {
   let rows=[], first=-1,last=-1, tabIndex=0;
   const mounted=new Map(), siblingCounts=new Map();
   let selected=new Set(), anchor=null, rangeBase=null;
+  let current=null;
   host.style.setProperty('--tree-row-height',rowHeight+'px');
   host.setAttribute('role','tree');
   host.setAttribute('aria-multiselectable','true');
@@ -55,6 +56,13 @@ export function mountSidebarTree(host,createRow,onToggle) {
     const active=selected.has(key);
     node.classList.toggle('tree-selected',active);
     node.querySelector('[role=treeitem]').setAttribute('aria-selected',String(active));
+  }
+  function paintCurrent(i,node){
+    const active=current!==null && treeKey(rows[i])===current;
+    node.classList.toggle('is-active',active);
+    const item=node.querySelector('[role=treeitem]');
+    if(active)item.setAttribute('aria-current','page');
+    else item.removeAttribute('aria-current');
   }
   function refreshSelection(){for(const [i,node] of mounted)paintSelection(i,node)}
   function clearSelection(focused){selected.clear();anchor=treeKey(focused);rangeBase=null;refreshSelection()}
@@ -117,7 +125,15 @@ export function mountSidebarTree(host,createRow,onToggle) {
         item.setAttribute('aria-posinset',String(rows[i].position));
         item.setAttribute('aria-setsize',String(siblingCounts.get(rows[i].parentId)));
         item.tabIndex=i===tabIndex?0:-1;
+        if(rows[i].depth>0){
+          const guide=document.createElement('span');
+          guide.className='tree-connector';
+          guide.setAttribute('aria-hidden','true');
+          guide.classList.toggle('tree-connector-last',rows[i].position===siblingCounts.get(rows[i].parentId));
+          node.prepend(guide);
+        }
         paintSelection(i,node);
+        paintCurrent(i,node);
         host.insertBefore(node,before);mounted.set(i,node);
       }else itemAt(i).tabIndex=i===tabIndex?0:-1;
       before=node;
@@ -136,7 +152,7 @@ export function mountSidebarTree(host,createRow,onToggle) {
   function resetRows(){
     rows=[];mounted.clear();siblingCounts.clear();host.replaceChildren();host.style.height='0px';first=last=-1;tabIndex=0;
   }
-  function clear(){resetRows();clearSelection()}
+  function clear(){current=null;resetRows();clearSelection()}
   nav.addEventListener('scroll',()=>paint(),{passive:true});
   new ResizeObserver(()=>paint()).observe(nav);
   host.addEventListener('focusin',event=>{
@@ -190,7 +206,12 @@ export function mountSidebarTree(host,createRow,onToggle) {
     }
     event.preventDefault();event.stopPropagation();
   });
-  return {clear,clearSelection,selection,contextSelection,update(next,label){
+  return {clear,clearSelection,selection,contextSelection,setCurrent(kind,id){
+    const key=treeKey({kind,id});
+    if(key===current)return;
+    current=key;
+    for(const [i,node] of mounted)paintCurrent(i,node);
+  },update(next,label){
     const focus=host.contains(document.activeElement), previous=rows[tabIndex], previousIndex=tabIndex;
     resetRows();rows=next;host.setAttribute('aria-label',label);
     // Screen readers cannot infer sibling positions from the mounted window.

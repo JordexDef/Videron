@@ -12,6 +12,26 @@
   -webkit-app-region: no-drag;
 }
 
+.folder-tab-target {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 57;
+  display: grid;
+  place-items: center;
+  height: 37px;
+  pointer-events: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  background: var(--side);
+  font-size: 12px;
+}
+.note-tabs-bar.is-folder-drop-target,
+.folder-tab-target.is-over {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  background: var(--control-hover, var(--panel));
+}
+
 .note-tabs {
   display: flex;
   align-items: center;

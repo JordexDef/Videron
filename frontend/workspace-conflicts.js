@@ -171,6 +171,12 @@ function renderBlock(node,block,other,marker,changed) {
     if(changed)row.append(el('small','conflict-block-label',tr('Учётные данные отличаются','Credentials differ')))
     node.append(row);return
   }
+  if(block.type==='attachment'){
+    const row=el('p',changed?'conflict-block-changed':'',readText(block))
+    if(other?.type==='attachment' && block.data!==other.data)
+      row.append(el('small','conflict-block-label',tr('Содержимое файла отличается','File contents differ')))
+    node.append(row);return
+  }
   if(block.type==='divider'){node.append(el('hr',changed?'conflict-divider-change':''));return}
   if(block.type==='drawing' || block.type==='image'){
     const figure=el('div',changed?'conflict-block-changed':'')
@@ -270,7 +276,7 @@ function noteContent(node, note, other, sharedTitle, getNote) {
   else if (note.type === 'canvas') boardContent(node, note.board,openOther?.type==='canvas' ? openOther.board : null)
   else documentContent(node,note,openOther)
   if (!openOther) return
-  const mapNames = {dataLanguage:tr('Формат данных','Data format'),dataHasHeader:tr('Первая строка — заголовки','First row is a header'),areaId:tr('Область','Area'), slot:tr('Место в сетке','Grid seat'), links:tr('Связи','Links'),
+  const mapNames = {dataLanguage:tr('Формат данных','Data format'),dataHasHeader:tr('Первая строка — заголовки','First row is a header'),areaId:tr('Папка или сетка','Folder or grid'), slot:tr('Место в сетке','Grid seat'), links:tr('Связи','Links'),
     tags:tr('Теги','Tags'),color:tr('Цвет','Color'),mapExcerpt:tr('Закреплённый фрагмент','Pinned passage'),
     pinned:tr('Закрепление','Pin'), appearance:tr('Внешний вид','Appearance'), mapMetric:tr('График','Chart'),mapGroupId:tr('Группа','Group')}
   if(note.pinned || openOther.pinned || note.mapGroupId || openOther.mapGroupId){

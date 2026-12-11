@@ -1,8 +1,58 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseImportedNotes} from '../frontend/note-import-markdown.js';
+import {displayLegacyDrawing} from '../frontend/excalidraw-note.js';
 
 const file = (path, text = '') => ({path, text});
+
+const label = {id:'sample', type:'text', x:10, y:15, width:120, height:32, text:'Тест сцены 🎨'};
+const drawing = elements => ({type:'excalidraw', version:2, elements});
+// Produced by Excalidraw's LZ-String compressToBase64, including Cyrillic and an emoji.
+const compressedDrawing = 'N4IgLgngDgpiBcIYA8DGBDANgSwCYCd0B3EAGhADcZ8BnbAewDsEAmcmTGAWxkbBoQBtUHgQga6LlE5lw0OIjAows5AgCMABnIQNAVnJE8YABYaW2kCZjYA5iZXwAzG3DKxgIhBArCCBBEEBCIAAEPoBiIF6AvCCA0iABgDwbgBX7IAC+ALoJQA=';
+
+test('opens standalone and compressed Obsidian drawings as editable drawing blocks', () => {
+  const [standalone, wrapped] = parseImportedNotes({files:[
+    file('Drawings/Standalone.excalidraw', '\uFEFF' + JSON.stringify(drawing([label]))),
+    file('Drawings/Obsidian.md', [
+      '---', 'excalidraw-plugin: parsed', '---', 'Read before the drawing.',
+      '%%', '# Excalidraw Data', '## Text Elements', 'Generated text ^sample',
+      '## Drawing', '```compressed-json', compressedDrawing.slice(0, 60), '', compressedDrawing.slice(60), '```', '%%',
+      'Read after the drawing.'
+    ].join('\r\n'))
+  ]});
+  assert.equal(standalone.title, 'Standalone');
+  assert.equal(standalone.body[0].board.elements[0].text, label.text);
+  assert.deepEqual(wrapped.body.find(block => block.type === 'drawing'), standalone.body[0]);
+  assert.match(wrapped.plain, /Read before the drawing\.\nТест сцены 🎨\nRead after the drawing\./);
+  assert.doesNotMatch(wrapped.plain, /Generated text|N4Ig/);
+});
+
+test('resolves bundled drawing images and retains the original when an object is unavailable', () => {
+  const image = {type:'image', id:'photo', fileId:'fixture', x:0, y:0, width:60, height:80};
+  const text = [
+    '# Excalidraw Data', '## Embedded Files', 'fixture: [[Attachments/photo.png]]',
+    '## Drawing', '```json', JSON.stringify(drawing([label, image, {type:'embeddable'}])), '```', '%%'
+  ].join('\n');
+  const src = 'data:image/png;base64,AA==';
+  const [note] = parseImportedNotes({files:[file('Drawings/Example.excalidraw.md', text)], images:[{path:'Attachments/photo.png', src}]});
+  assert.deepEqual(note.body[0].board.elements.map(element => element.type), ['text', 'image']);
+  assert.equal(note.body[0].board.elements[1].src, src);
+  assert.equal(Buffer.from(note.body.at(-1).data, 'base64').toString('utf8'), text);
+});
+
+test('recognizes the source already saved by older Markdown imports without changing other blocks', () => {
+  const original = [
+    {type:'paragraph', runs:[{text:'Existing note content'}]},
+    {type:'code', language:'text', text:compressedDrawing}
+  ];
+  assert.equal(displayLegacyDrawing('Ordinary note', original), original);
+  const displayed = displayLegacyDrawing('Drawing.excalidraw', original);
+  assert.equal(displayed[0], original[0]);
+  assert.equal(displayed[1].board.elements[0].text, label.text);
+  assert.equal(original[1].type, 'code');
+  const unreadable = [{type:'code', language:'text', text:compressedDrawing.slice(0, 50)}];
+  assert.equal(displayLegacyDrawing('Drawing.excalidraw', unreadable), unreadable);
+});
 
 test('converts basic Markdown and keeps front matter tags in the editable note', () => {
   const text = [

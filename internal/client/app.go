@@ -12,6 +12,7 @@ import (
 	"videron/internal/foldersession"
 	"videron/internal/library"
 	"videron/internal/notesession"
+	"videron/internal/pythonrun"
 	"videron/internal/syncworkspace"
 	"videron/internal/voicetranscribe"
 )
@@ -20,6 +21,7 @@ type App struct {
 	hooks                Hooks
 	noteAccess           agentmcp.Access
 	agentRuns            acp.Runs
+	python               pythonrun.Manager
 	mu                   sync.Mutex
 	serverMu             sync.Mutex
 	serverPolicyMu       sync.RWMutex // serializes policy changes with verification and project catalog operations
@@ -33,6 +35,8 @@ type App struct {
 	folderSessions       foldersession.Manager
 	sessionLockPending   atomic.Bool
 	sessionLockListening atomic.Bool
+	touchIDMu            sync.Mutex
+	touchIDGeneration    atomic.Uint64
 	noteExportGeneration atomic.Uint64
 	voice                voicetranscribe.Engine
 	voiceStream          voicetranscribe.StreamEngine
@@ -87,12 +91,14 @@ func (a *App) startup(ctx context.Context) {
 func (a *App) sessionLocked(ctx context.Context) {
 	a.folderSessions.SetRevoking(true)
 	a.sessionLockPending.Store(true)
+	a.touchIDGeneration.Add(1)
 	a.noteExportGeneration.Add(1)
 	a.ResetAgentConnections()
 	a.serverTickets.Reset()
 	if a.sessionLockListening.Load() {
 		go a.emit(ctx, "videron:session-lock")
 	}
+	a.python.Reset()
 	a.nativeMicrophone.Cancel()
 	a.voice.Cancel()
 	a.voiceStream.Reset()
@@ -112,6 +118,7 @@ func (a *App) ConsumeSessionLock() bool {
 func (a *App) shutdown(context.Context) {
 	// Revoke immediately even if a storage operation holds the library mutex.
 	a.ResetAgentConnections()
+	a.python.Reset()
 	a.nativeMicrophone.Cancel()
 	a.voice.Cancel()
 	a.voiceStream.Reset()
@@ -132,7 +139,9 @@ func (a *App) revokeWorkspaceGrants() {
 	// Every grant belongs to the current library session, including during
 	// a reload that fails or discovers an externally replaced catalog.
 	a.ResetAgentConnections()
+	a.touchIDGeneration.Add(1)
 	a.noteExportGeneration.Add(1)
+	a.python.Reset()
 	a.nativeMicrophone.Cancel()
 	a.voice.Cancel()
 	a.voiceStream.Reset()

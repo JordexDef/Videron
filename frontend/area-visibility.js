@@ -9,11 +9,12 @@ function addBranch(ids, byId, id) {
 function occupiedBranches(space, byId) {
   const occupied=new Set();
   for (const note of space.notes) if (note.areaId!=null) addBranch(occupied,byId,note.areaId);
+  for (const item of space.mapInk ?? []) if (item.areaId!=null) addBranch(occupied,byId,item.areaId);
   return occupied;
 }
 
 function waitingForNotes(area) {
-  return !area.grid && area.wasOccupied!==true &&
+  return !area.grid && area.mapStyle!=='folder' && area.wasOccupied!==true &&
     Number.isFinite(area.anchor?.x) && Number.isFinite(area.anchor?.y);
 }
 
@@ -26,7 +27,7 @@ function projectAreas(space, recordUse) {
     if (recordUse && occupied.has(area.id) && waitingForNotes(area)) {
       area.wasOccupied=true;
       changed.push(area);
-    } else if (area.grid || waitingForNotes(area)) {
+    } else if (area.grid || area.mapStyle==='folder' || waitingForNotes(area)) {
       addBranch(visible,byId,area.id);
     }
   }

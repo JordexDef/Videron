@@ -43,6 +43,7 @@ case "$(uname -s)" in
     install -m755 "$working/whisper-cli" "$destination/whisper-cli"
     install -m644 "$source/LICENSE" "$contents/Resources/whisper-LICENSE.txt"
     codesign --force --sign - "$destination/whisper-cli"
+    bash "$(dirname "${BASH_SOURCE[0]}")/build-touch-id-helper.sh" "$binary"
     codesign --force --sign - "$(dirname "$contents")"
     ;;
   Linux)
