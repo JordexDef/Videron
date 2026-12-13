@@ -64,6 +64,12 @@ func TestPasswordThroughCloudflareTCP(t *testing.T) {
 	if err != nil || directProfile.Pin != expected.Pin {
 		t.Fatal("could not verify the native sync listener", err)
 	}
+	ctx = WithDeviceLookup(ctx, func(pin string) (string, error) {
+		if pin != directProfile.Pin {
+			return "", ErrCert
+		}
+		return directProfile.Token, nil
+	})
 	var direct, upgrades, binaryBytes atomic.Int64
 	var invalid atomic.Bool
 	upgrader := websocket.Upgrader{}

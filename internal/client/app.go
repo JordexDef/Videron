@@ -18,30 +18,31 @@ import (
 )
 
 type App struct {
-	hooks                Hooks
-	noteAccess           agentmcp.Access
-	agentRuns            acp.Runs
-	python               pythonrun.Manager
-	mu                   sync.Mutex
-	serverMu             sync.Mutex
-	serverPolicyMu       sync.RWMutex // serializes policy changes with verification and project catalog operations
-	serverWatches        syncworkspace.Watches
-	serverTickets        syncworkspace.Tickets
-	ctx                  context.Context
-	closeGuard           bool
-	library              library.Library
-	noteSession          notesession.NoteKeys
-	editorHistory        notesession.History
-	folderSessions       foldersession.Manager
-	sessionLockPending   atomic.Bool
-	sessionLockListening atomic.Bool
-	touchIDMu            sync.Mutex
-	touchIDGeneration    atomic.Uint64
-	noteExportGeneration atomic.Uint64
-	voice                voicetranscribe.Engine
-	voiceStream          voicetranscribe.StreamEngine
-	nativeMicrophone     desktop.NativeMicrophone
-	stopSessionMonitor   func()
+	hooks                  Hooks
+	noteAccess             agentmcp.Access
+	agentRuns              acp.Runs
+	python                 pythonrun.Manager
+	mu                     sync.Mutex
+	serverMu               sync.Mutex
+	cancelRestore          context.CancelFunc
+	serverPolicyMu         sync.RWMutex // serializes policy changes with verification and project catalog operations
+	serverWatches          syncworkspace.Watches
+	serverTickets          syncworkspace.Tickets
+	ctx                    context.Context
+	closeGuard             bool
+	library                library.Library
+	noteSession            notesession.NoteKeys
+	editorHistory          notesession.History
+	folderSessions         foldersession.Manager
+	sessionLockPending     atomic.Bool
+	sessionLockListening   atomic.Bool
+	deviceUnlockMu         sync.Mutex
+	deviceUnlockGeneration atomic.Uint64
+	noteExportGeneration   atomic.Uint64
+	voice                  voicetranscribe.Engine
+	voiceStream            voicetranscribe.StreamEngine
+	nativeMicrophone       desktop.NativeMicrophone
+	stopSessionMonitor     func()
 }
 
 // Hooks provide the native UI operations used by the desktop client.
@@ -91,7 +92,7 @@ func (a *App) startup(ctx context.Context) {
 func (a *App) sessionLocked(ctx context.Context) {
 	a.folderSessions.SetRevoking(true)
 	a.sessionLockPending.Store(true)
-	a.touchIDGeneration.Add(1)
+	a.deviceUnlockGeneration.Add(1)
 	a.noteExportGeneration.Add(1)
 	a.ResetAgentConnections()
 	a.serverTickets.Reset()
@@ -115,6 +116,13 @@ func (a *App) ConsumeSessionLock() bool {
 	return a.sessionLockPending.Swap(false)
 }
 
+// The WebView can acknowledge the event before native revocation finishes,
+// or be suspended until after it finishes. Block fresh unlocks in both cases.
+// Existing editors keep their keys long enough to finish the encrypted save.
+func (a *App) sessionLockInProgress() bool {
+	return a.sessionLockPending.Load() || a.folderSessions.Revoking()
+}
+
 func (a *App) shutdown(context.Context) {
 	// Revoke immediately even if a storage operation holds the library mutex.
 	a.ResetAgentConnections()
@@ -136,10 +144,14 @@ func (a *App) shutdown(context.Context) {
 }
 
 func (a *App) revokeWorkspaceGrants() {
+	if a.cancelRestore != nil {
+		a.cancelRestore()
+		a.cancelRestore = nil
+	}
 	// Every grant belongs to the current library session, including during
 	// a reload that fails or discovers an externally replaced catalog.
 	a.ResetAgentConnections()
-	a.touchIDGeneration.Add(1)
+	a.deviceUnlockGeneration.Add(1)
 	a.noteExportGeneration.Add(1)
 	a.python.Reset()
 	a.nativeMicrophone.Cancel()

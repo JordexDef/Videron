@@ -60,13 +60,43 @@ func (a *App) IsProjectProtected() bool {
 func (a *App) UnlockProject(password string) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.library.UnlockProject(workspaceStore, password, a.revokeWorkspaceGrants)
+	if a.sessionLockInProgress() {
+		return "", errLocked
+	}
+	return a.finishProjectUnlock(a.library.UnlockProject(workspaceStore, password, a.revokeWorkspaceGrants))
+}
+
+// Called with a.mu held. The OS can still signal a lock during decryption.
+func (a *App) finishProjectUnlock(payload string, err error) (string, error) {
+	if err == nil && a.sessionLockInProgress() {
+		_ = a.library.LockProject(a.revokeWorkspaceGrants)
+		return "", errLocked
+	}
+	return payload, err
 }
 
 func (a *App) CatalogRevision() (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.library.CatalogRevision()
+}
+
+// Empty folder selects the personal library. Only a digest crosses the
+// bridge when a previously attempted plaintext edit must not be replayed.
+func (a *App) AcceptedPatchRevision(folder, from, digest string) (string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.library.Loaded() {
+		return "", errLocked
+	}
+	if folder == "" {
+		return a.library.AcceptedPatchRevision(from, digest), nil
+	}
+	s, err := a.currentSpaceSession(folder)
+	if err != nil {
+		return "", err
+	}
+	return s.AcceptedPatchRevision(from, digest), nil
 }
 
 func (a *App) SaveCatalogPatch(expectedRev, delta string) (string, error) {
@@ -113,8 +143,9 @@ func (a *App) ChangeProjectPassword(payload, currentPassword, newPassword string
 	defer a.mu.Unlock()
 	err := a.library.ChangeProjectPassword(workspaceStore, payload, currentPassword, newPassword)
 	if err == nil {
-		a.touchIDGeneration.Add(1)
-		_ = forgetTouchID("project", "", "")
+		a.deviceUnlockGeneration.Add(1)
+		_ = biometricUnlockStore.forget("project", "", "")
+		_ = savedKeyUnlockStore.forget("project", "", "")
 	}
 	return err
 }
@@ -124,8 +155,9 @@ func (a *App) RemoveProjectPassword(payload, password string) error {
 	defer a.mu.Unlock()
 	err := a.library.RemoveProjectPassword(workspaceStore, payload, password)
 	if err == nil {
-		a.touchIDGeneration.Add(1)
-		_ = forgetTouchID("project", "", "")
+		a.deviceUnlockGeneration.Add(1)
+		_ = biometricUnlockStore.forget("project", "", "")
+		_ = savedKeyUnlockStore.forget("project", "", "")
 	}
 	return err
 }

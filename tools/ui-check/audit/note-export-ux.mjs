@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const noteExportUXCases={
@@ -31,7 +32,7 @@ export const noteExportUXCases={
       protectedSpace=ru;
       await page.reload();
       await page.setViewportSize({width:1000,height:760});
-      await page.emulateMedia({colorScheme:theme});await page.locator('#language-select').selectOption(language);
+      await page.emulateMedia({colorScheme:theme});await selectLanguage(page,language);
       await page.setViewportSize({width,height:760});
       const showSidebar=async()=>{
         if(!await page.locator('#workspace-switch').isVisible())await page.locator('#sidebar-toggle').click();

@@ -32,6 +32,7 @@ type service struct {
 	store      *store
 	projects   *projectCatalog
 	token      string
+	devices    *deviceRegistry
 	enrollment *enrollment
 	landing    landingMode
 }
@@ -80,7 +81,7 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	setResponseHeaders(w)
 	if r.URL.Path == "/v1/auth/start" || r.URL.Path == "/v1/auth/finish" {
-		h.enrollment.serve(w, r)
+		h.enrollment.serve(w, r, h.devices)
 		return
 	}
 	route, projectID := syncRoute(r.URL.EscapedPath())
@@ -88,12 +89,21 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if !h.authorized(r.Header.Values("Authorization")) {
+	r, authorized := h.authorize(r)
+	if !authorized {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="Videron"`)
 		http.Error(w, "authentication required", http.StatusUnauthorized)
 		return
 	}
-	if route == "" || ((route == "projects" || route == "project") && h.projects == nil) {
+	if route == "devices" {
+		if h.devices == nil {
+			http.NotFound(w, r)
+			return
+		}
+		h.devices.serve(w, r, projectID)
+		return
+	}
+	if route == "" || ((route == "projects" || route == "project" || route == "backups") && h.projects == nil) {
 		http.NotFound(w, r)
 		return
 	}
@@ -139,7 +149,7 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		defer p.active.Done()
 		s = p.data
-		if route == "main" || route == "file" {
+		if route == "main" || route == "file" || route == "protect" || route == "backups" {
 			// Cancel a stalled transfer so its open file doesn't hold up physical
 			// deletion (particularly on Windows). Wait for the hook before reuse
 			// of the HTTP connection or response writer.
@@ -160,7 +170,19 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 			}()
 		}
-	} else if projectID != "" {
+		if route == "protect" {
+			h.projects.serveProtection(w, r, p, projectID)
+			return
+		}
+		if route == "backups" {
+			h.projects.serveBackups(w, r, p, projectID)
+			return
+		}
+		if route != "events" {
+			p.transfers.RLock()
+			defer p.transfers.RUnlock()
+		}
+	} else if projectID != "" || route == "protect" {
 		http.NotFound(w, r)
 		return
 	}
@@ -233,20 +255,24 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *service) authorized(headers []string) bool {
+func (h *service) authorize(r *http.Request) (*http.Request, bool) {
+	headers := r.Header.Values("Authorization")
 	if len(headers) != 1 {
-		return false
+		return r, false
 	}
 	bearer, ok := strings.CutPrefix(headers[0], "Bearer ")
 	if !ok || bearer == "" {
-		return false
+		return r, false
+	}
+	if h.devices != nil {
+		return h.devices.authorize(r, bearer)
 	}
 	token := []byte(bearer)
 	match := subtle.ConstantTimeCompare(token, []byte(h.token))
 	if h.enrollment != nil {
 		match |= subtle.ConstantTimeCompare(token, []byte(h.enrollment.token))
 	}
-	return match == 1
+	return r, match == 1
 }
 
 // A named URL also scopes requests sent during a downgrade: a legacy server
@@ -258,6 +284,12 @@ func syncRoute(path string) (route, projectID string) {
 	}
 	if route == "projects" {
 		return route, ""
+	}
+	if route == "devices" {
+		return route, ""
+	}
+	if id, found := strings.CutPrefix(route, "devices/"); found && hexID.MatchString(id) {
+		return "devices", id
 	}
 	if scoped, found := strings.CutPrefix(route, "projects/"); found {
 		projectID, route, ok = strings.Cut(scoped, "/")
@@ -275,7 +307,7 @@ func syncRoute(path string) (route, projectID string) {
 		}
 	}
 	switch route {
-	case "index", "events", "main", "file":
+	case "index", "events", "main", "file", "protect", "backups":
 		return route, projectID
 	}
 	return "", ""
@@ -440,6 +472,17 @@ func (s *store) put(w http.ResponseWriter, r *http.Request, t target) {
 		return
 	}
 	defer s.root.Remove(name)
+	salt, valid := s.checkProtection(name, hash, t.main)
+	if !valid {
+		http.Error(w, "invalid encrypted upload", http.StatusConflict)
+		return
+	}
+	finish, allowed := beginDeviceCommit(r)
+	if !allowed {
+		http.Error(w, "authentication required", http.StatusUnauthorized)
+		return
+	}
+	defer finish()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if status = s.checkPut(r, t); status != 0 {
@@ -469,7 +512,7 @@ func (s *store) put(w http.ResponseWriter, r *http.Request, t target) {
 		return
 	}
 	if t.main {
-		s.main, s.lineage = hash, t.lineage
+		s.main, s.lineage, s.protectionSalt = hash, t.lineage, salt
 	} else {
 		s.addIndexFile(t.path, hash)
 	}

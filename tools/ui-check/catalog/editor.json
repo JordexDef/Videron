@@ -80,7 +80,7 @@
     {"id":"editor.grid-sort","label":"Sort records by one column","entry":"Click the Sort by column header.","source":"frontend/delimited-grid.js"},
     {"id":"editor.grid-key","label":"Select columns for duplicate comparison","entry":"Open Remove duplicates, choose Selected columns and mark the column headings.","source":"frontend/delimited-grid.js"},
     {"id":"editor.grid-unique","label":"Keep the first record per comparison key","entry":"Open Remove duplicates above the table, choose the scope and apply.","source":"frontend/delimited-grid.js"},
-    {"id":"editor.grid-jump","label":"Jump from a displayed cell to its source","entry":"Select the cell and press Enter or double-click it.","source":"frontend/delimited-grid.js"},
+    {"id":"editor.grid-jump","label":"Jump from a displayed cell to its source","entry":"Select the cell and click Open in text.","source":"frontend/delimited-grid.js"},
     {"id":"editor.grid-edge","label":"Move to the edge of the grid","entry":"Press Ctrl+Arrow in the focused table.","source":"frontend/delimited-grid.js"},
     {"id":"editor.grid-copy","label":"Copy the complete selected field","entry":"Press Ctrl+C in a selected CSV or TSV cell.","source":"frontend/delimited-grid.js"}
   ],

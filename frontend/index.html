@@ -20,9 +20,12 @@
   <title data-en="Videron — Note workspace">Videron — пространство заметок</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="folder-path.css">
   <link rel="stylesheet" href="areas.css">
   <link rel="stylesheet" href="area-drag.css">
   <link rel="stylesheet" href="map-folders.css">
+  <link rel="stylesheet" href="note-preview.css">
+  <link rel="stylesheet" href="quick-look.css">
   <link rel="stylesheet" href="editor.css">
   <link rel="stylesheet" href="quick-note-capture.css">
   <link rel="stylesheet" href="quick-note-editor.css">
@@ -66,8 +69,6 @@
         <button id="workspace-create" type="button" aria-label="Создать пространство" data-en-aria="Create space" title="Создать пространство" data-en-title="Create space"><i data-i="plus"></i></button>
       </div>
       <nav>
-        <div class="nav-label" data-en="Library">Библиотека</div>
-        <button class="nav-item active" data-page="map"><i data-i="map"></i><span data-en="Note map">Карта заметок</span></button>
         <button class="nav-item" data-page="list"><i data-i="list"></i><span data-en="All notes">Все заметки</span><small id="all-count">0</small></button>
         <button class="nav-item" data-page="pinned"><i data-i="pin"></i><span data-en="Pinned notes">Закреплённые</span><small id="pin-count">0</small></button>
         <button class="nav-item" data-page="tasks"><i data-i="checklist"></i><span data-en="Open tasks">Открытые задачи</span></button>
@@ -77,9 +78,7 @@
       <div class="sidebar-foot">
         <button class="nav-item" id="agent-session" hidden><i data-i="agent"></i><span></span></button>
         <button class="nav-item" id="settings"><i data-i="sliders"></i><span data-en="Settings">Настройки</span></button>
-        <button class="nav-item" id="extensions"><i data-i="extensions"></i><span data-en="Extensions">Расширения</span></button>
-        <button class="nav-item" id="help" aria-keyshortcuts="F1" title="Управление (F1 / ?)" data-en-title="Controls (F1 / ?)"><i data-i="help"></i><span data-en="Controls">Управление</span><kbd>F1</kbd></button>
-        <label class="language-row"><i data-i="globe"></i><span data-en="Language">Язык</span><select id="language-select" aria-label="Язык интерфейса" data-en-aria="Interface language"><option value="ru" lang="ru">Русский</option><option value="en" lang="en">English</option></select></label>
+        <button class="nav-item" id="help" aria-label="Управление" data-en-aria="Controls" aria-keyshortcuts="F1" title="Управление (F1 / ?)" data-en-title="Controls (F1 / ?)"><i data-i="help"></i></button>
         <div class="storage workspace-status">
           <button id="workspace-status-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="workspace-status-details">
             <i id="workspace-status-icon" aria-hidden="true"></i>
@@ -135,13 +134,11 @@
       </section>
       <section class="page">
         <div class="surface-actions">
-          <div class="create-control" role="group" aria-label="Создание" data-en-aria="Create">
-            <button id="new-note" type="button" class="button primary" aria-label="Новая заметка" data-en-aria="New note" aria-keyshortcuts="Control+N" title="Создать текстовую заметку (Ctrl+N)" data-en-title="Create a text note (Ctrl+N)"><i data-i="newTextNote"></i><span data-en="New note">Новая заметка</span></button>
-            <button id="new-canvas" type="button" class="button secondary" aria-label="Новый холст" data-en-aria="New canvas" aria-keyshortcuts="Control+Shift+N" title="Создать заметку-холст (Ctrl+Shift+N)" data-en-title="Create a canvas note (Ctrl+Shift+N)"><i data-i="newCanvas"></i><span data-en="New canvas">Новый холст</span></button>
-            <button id="map-add" type="button" class="button secondary" aria-haspopup="menu" aria-expanded="false" aria-label="Добавить" data-en-aria="Add"><span data-en="Add">Добавить</span><i data-i="chevronDown"></i></button>
+          <div class="create-control create-split" role="group" aria-label="Создание" data-en-aria="Create">
+            <button id="new-note" type="button" class="button primary" aria-label="Новая заметка" data-en-aria="New note" aria-keyshortcuts="Control+N" title="Создать текстовую заметку (Ctrl+N)" data-en-title="Create a text note (Ctrl+N)"><i data-i="plus"></i><span data-en="Create">Создать</span></button>
+            <button id="map-add" type="button" class="button primary" title="Другие типы заметок и папки" data-en-title="Other note types and folders" aria-haspopup="menu" aria-expanded="false" aria-label="Добавить" data-en-aria="Add"><i data-i="chevronDown"></i></button>
           </div>
           <div class="create-control map-options">
-            <button id="routes" class="button secondary" type="button" aria-expanded="false" aria-label="Маршруты" data-en-aria="Routes" title="Маршруты" data-en-title="Routes"><i data-i="route"></i><span data-en="Routes">Маршруты</span></button>
             <button id="view" class="button secondary" aria-haspopup="menu"></button>
           </div>
         </div>

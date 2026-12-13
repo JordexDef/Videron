@@ -1,3 +1,4 @@
+import { selectLanguage } from './interface-settings.mjs';
 // Isolated Windows profile. Only the folder picker is substituted with test directories.
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
@@ -43,7 +44,7 @@ async function verifyEncryptedTree(folder){
 try {
   const exe=await buildDesktop(dir)
   instance=await launchDesktop(exe,dir,errors);page=instance.page
-  await page.locator('#language-select').selectOption('en')
+  await selectLanguage(page,'en')
   const dialog=page.locator('dialog.vault-dialog')
   await btn(page,'New note').click()
   await page.locator('.ve-title').fill(title)
@@ -118,6 +119,35 @@ try {
   await enterPassword(unlock,folderPass)
   await page.getByRole('treeitem',{name:'Folder record',exact:true}).click()
   assert.equal(await page.locator('.ve-content .ve-text').first().innerText(),marker+' updated')
+  await btn(page,'Back to map').click()
+  await page.locator('#workspace-switch').click()
+  await page.getByRole('menuitemradio',{name:'Source space',exact:true}).click()
+  await page.waitForFunction(()=>document.querySelector('#space-name')?.textContent==='Source space')
+  await openProtection()
+  await btn(page,'Encrypt space…').click()
+  await enterPassword(page.locator('.vault-dialog'),folderPass)
+  await page.locator('.vault-dialog').waitFor({state:'detached'})
+  await page.locator('#space-protection-label').waitFor()
+  await verifyEncryptedTree(original)
+  await page.locator('#workspace-switch').click()
+  await page.getByRole('menuitemradio',{name:'Personal',exact:true}).click()
+  await page.waitForFunction(()=>document.querySelector('#space-name')?.textContent==='Personal')
+  await openProtection()
+  await btn(page,'Encrypt space…').click()
+  await enterPassword(page.locator('.vault-dialog'),folderPass)
+  await page.locator('.vault-dialog').waitFor({state:'detached'})
+  await instance.stop();instance=null
+  const locations=path.join(dir,'roaming','Videron','spaces')
+  const managed=(await readdir(locations)).filter(name=>name.startsWith('local-'))
+  assert.equal(managed.length,1)
+  await verifyEncryptedTree(path.join(locations,managed[0]))
+  instance=await launchDesktop(exe,dir,errors);page=instance.page
+  await enterPassword(page.locator('.vault-startup'),libraryPass)
+  await enterPassword(page.getByRole('dialog',{name:'Unlock space',exact:true}),folderPass)
+  await page.getByRole('treeitem',{name:'Encrypted note',exact:true}).click()
+  await enterPassword(page.locator('.vault-dialog'),notePass)
+  assert.equal(await page.locator('.ve-content .ve-text').first().innerText(),lastEdit)
+  console.log('PASS: existing folder and Personal space encrypted in place, independent note password survived restart')
   assert.deepEqual(errors,[])
   result.status='pass'
   console.log('PASS: original retained, new folder and history encrypted from creation, content recovered after desktop restart')

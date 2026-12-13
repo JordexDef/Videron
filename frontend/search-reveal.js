@@ -13,14 +13,15 @@ function emptyCaret(node) {
   return new DOMRect(box.left + parseFloat(style.paddingLeft), box.top + parseFloat(style.paddingTop), 2, parseFloat(style.lineHeight))
 }
 
-function panTo(node, caret, match, visibleTop) {
+function panTo(node, caret, match, visibleTop, margin=0) {
   const view = viewport(node)
   if(visibleTop!==undefined)view.top=Math.max(view.top,visibleTop)
   // Fit the complete hit on each axis when possible. For a very large hit
   // show its beginning, where typing and keyboard navigation will resume.
   const vertical = match.height && match.height <= view.bottom - view.top ? match : caret
   const horizontal = match.width && match.width <= view.right - view.left ? match : caret
-  if (vertical.top < view.top || vertical.bottom > view.bottom)
+  const inset=Math.min(margin,Math.max(0,(view.bottom-view.top-vertical.height)/2))
+  if (vertical.top < view.top+inset || vertical.bottom > view.bottom-inset)
     node.scrollTop += (vertical.top + vertical.bottom - view.top - view.bottom) / (2 * view.scaleY)
   if (horizontal.left < view.left || horizontal.right > view.right)
     node.scrollLeft += (horizontal.left + horizontal.right - view.left - view.right) / (2 * view.scaleX)
@@ -106,7 +107,7 @@ export function createSearchReveal({root, title, scroll, blockAt, focusBlock, on
     const contentScroll=target.kind==='body'?scroll:null
     if (scrollTo) {
       if (first.clip) { panTo(first.clip, bounds(), first.range.getBoundingClientRect()); syncInner() }
-      if (contentScroll) panTo(contentScroll, bounds(), first.range.getBoundingClientRect(),contentTop?.())
+      if (contentScroll) panTo(contentScroll, bounds(), first.range.getBoundingClientRect(),contentTop?.(),persistent?0:36)
       if (onSearchPoint) onSearchPoint(bounds())
     }
 

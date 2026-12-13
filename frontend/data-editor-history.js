@@ -4,6 +4,10 @@ import {lineEndingSupport, lineEndingState, lineEndings, restoreLineEndings} fro
 import {textDocument} from './data-document.js'
 
 const setTitle = StateEffect.define()
+const setDetails = StateEffect.define()
+export const changeDataDetails = (before,after) => setDetails.of({before,after})
+export const dataDetailsChange = tr => tr.effects.find(e=>e.is(setDetails))?.value
+const reverseDetails = change => change && {before:change.after,after:change.before}
 const titleField = StateField.define({
   create:()=>'',
   update(title,tr){ for (const effect of tr.effects) if (effect.is(setTitle)) title=effect.value; return title }
@@ -11,6 +15,10 @@ const titleField = StateField.define({
 export const dataTitle = state => state.field(titleField,false) ?? ''
 export const changeDataTitle = title => setTitle.of(title)
 export const dataTitleSupport = title => [titleField.init(()=>title),
+  invertedEffects.of(tr=>{
+    const change=dataDetailsChange(tr)
+    return change ? [setDetails.of(reverseDetails(change))] : []
+  }),
   invertedEffects.of(tr=>tr.effects.some(e=>e.is(setTitle)) ? [setTitle.of(dataTitle(tr.startState))] : [])]
 
 function endingChange(before,after) {
@@ -20,10 +28,11 @@ function endingChange(before,after) {
 function titleChange(before,after) {
   return dataTitle(before) === dataTitle(after) ? undefined : dataTitle(after)
 }
-function stepEffects(endings,title) {
+function stepEffects(endings,title,details) {
   const effects=[]
   if (endings) effects.push(restoreLineEndings(endings))
   if (title !== undefined) effects.push(setTitle.of(title))
+  if (details) effects.push(setDetails.of(details))
   return effects
 }
 
@@ -34,7 +43,7 @@ function captureBranch(state,command) {
   const steps = []
   const target = {state, dispatch(tr) {
     steps.push({changes:tr.changes.toJSON(), selection:tr.state.selection.toJSON(),
-      endings:endingChange(target.state,tr.state),title:titleChange(target.state,tr.state)})
+      endings:endingChange(target.state,tr.state),title:titleChange(target.state,tr.state),details:dataDetailsChange(tr)})
     target.state = tr.state
   }}
   while (command(target)) { /* advance the detached cursor */ }
@@ -85,7 +94,8 @@ function decodeBranch(steps,remote,peerTitle) {
       if (overlaps) break
       remote = remote.mapDesc(changes.desc,true)
     }
-    result.push({changes,selection:EditorSelection.fromJSON(step.selection),effects:stepEffects(step.endings,step.title)})
+    result.push({changes,selection:EditorSelection.fromJSON(step.selection),effects:stepEffects(step.endings,step.title,step.details),
+      details:step.details})
   }
   return result
 }
@@ -111,7 +121,7 @@ export function restoreDataHistory(saved,source,title='') {
   for (const step of past) {
     const next = state.update({...step,annotations:noHistory}).state
     forward.push({changes:step.changes.invert(state.doc),selection:state.selection,
-      effects:stepEffects(endingChange(next,state),titleChange(next,state))})
+      effects:stepEffects(endingChange(next,state),titleChange(next,state),reverseDetails(step.details))})
     state = next
   }
   // Rebuild native history boundaries with ordinary transactions, including

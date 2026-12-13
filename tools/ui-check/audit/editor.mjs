@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import { moveCases } from './editor-move-ux.mjs';
@@ -270,7 +271,7 @@ export const cases = {
     for (const [locale, caption] of [['en', 'Folder and links'], ['ru', 'Папка и связи']]) {
       if (locale === 'ru') {
         await back(page);
-        await page.locator('#language-select').selectOption(locale);
+        await selectLanguage(page,locale);
         await ctx.openNote('draft');
       }
       const toggle = page.getByRole('button', { name: caption, exact: true });
@@ -881,7 +882,8 @@ export const cases = {
     await ctx.openNote('draft');
     await grid(page);
     assert.equal(await page.getByRole('checkbox', { name: 'First row contains headers' }).isChecked(), false);
-    await page.getByRole('gridcell', { name: 'alpha', exact: true }).dblclick();
+    await page.getByRole('gridcell', { name: 'alpha', exact: true }).click();
+    await page.locator('.vd-grid-edit').click();
     await page.locator('.cm-content').waitFor();
     assert.match(await page.locator('.cm-content').innerText(), /^alpha/);
   },

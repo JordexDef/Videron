@@ -72,16 +72,21 @@ function rows(saved,target,live,mergeItem) {
   }
   return next
 }
-function richStep(saved,target,live) {
-  const title=field(saved.title,target.title,live.title)
-  const body=rows(saved.body,target.body,live.body,textBlock)
+export function relationStep(saved,target,live) {
   const links=field(saved.relations.links,target.relations.links,live.relations.links)
   const pin=field(saved.relations.pinned,target.relations.pinned,live.relations.pinned)
   const placement=s=>[s.relations.areaId,s.relations.slot]
   const moved=!equal(placement(saved),placement(target))
-  if([title,body,links,pin].includes(conflict) || moved && (!equal(placement(saved),placement(live)) || !equal(saved.point,live.point) || saved.relations.pinned!==live.relations.pinned))return conflict
+  if([links,pin].includes(conflict) || moved && (!equal(placement(saved),placement(live)) || !equal(saved.point,live.point) || saved.relations.pinned!==live.relations.pinned))return null
   const [areaId,slot]=placement(moved?target:live)
-  const next={...target,title,body,relations:{areaId,slot,links,pinned:pin},point:moved?target.point:live.point}
+  return {relations:{areaId,slot,links,pinned:pin},point:moved?target.point:live.point}
+}
+function richStep(saved,target,live) {
+  const title=field(saved.title,target.title,live.title)
+  const body=rows(saved.body,target.body,live.body,textBlock)
+  const details=relationStep(saved,target,live)
+  if([title,body].includes(conflict) || !details)return conflict
+  const next={...target,title,body,...details}
   if(target.mark && !equal(target.body,body)){
     // A saved selection must not extend over paragraphs inserted by a peer.
     // Follow the original block when unambiguous, else restore a caret only.
@@ -111,6 +116,8 @@ export function canRestoreRelations(id,from,to,notes,areas) {
   return validSlot(area.grid,to.slot) && !notes.some(n=>n.id!==id && n.areaId===to.areaId && n.slot===to.slot)
 }
 function canvasStep(saved,target,live) {
+  const details=live.relations && saved.relations && target.relations ? relationStep(saved,target,live) : {}
+  if(!details)return conflict
   const title=field(saved.title,target.title,live.title)
   let elements
   // Element IDs survive Z-order changes, draws, and deletions on another PC.
@@ -132,7 +139,7 @@ function canvasStep(saved,target,live) {
   if([title,elements,background].includes(conflict))return conflict
   const ids=new Set(elements.map(obj=>obj.id))
   if(ids.size!==elements.length)return conflict
-  return {...target,title,elements,background,selection:target.selection.filter(id=>ids.has(id))}
+  return {...target,title,elements,background,...details,selection:target.selection.filter(id=>ids.has(id))}
 }
 
 // Capture structurally shared blocks once, even when the session store seals

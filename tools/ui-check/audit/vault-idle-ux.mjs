@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict'
 
 export const vaultIdleCases={
@@ -48,7 +49,7 @@ export const vaultIdleCases={
     }
     for (const [mode,language] of [['light','en'],['dark','ru']]){
       await page.emulateMedia({colorScheme:mode})
-      await page.locator('#language-select').selectOption(language)
+      await selectLanguage(page,language)
       await settings.click()
       assert.equal(await select.inputValue(),'0')
       await select.selectOption('custom')

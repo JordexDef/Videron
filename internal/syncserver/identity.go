@@ -16,6 +16,7 @@ import (
 	"io"
 	"math/big"
 	"os"
+	"runtime"
 	"time"
 
 	"videron/internal/syncauth"
@@ -28,7 +29,10 @@ type identity struct {
 	Key      []byte              `json:"key"`
 	Token    string              `json:"token"`
 	Password *passwordCredential `json:"password,omitempty"`
+	Devices  *deviceState        `json:"devices,omitempty"`
 }
+
+const maxIdentityBytes = 64 << 10
 
 type passwordCredential struct {
 	Registration syncauth.Registration `json:"registration"`
@@ -67,11 +71,24 @@ func loadIdentity(root *os.Root) (*identity, error) {
 		return nil, err
 	}
 	defer f.Close()
-	blob, err := io.ReadAll(io.LimitReader(f, 64<<10))
+	// A restore or a manual copy can lose the original 0600 permissions.
+	// Check the opened file before reading any private material, including
+	// for the read-only CLI commands. Windows uses ACLs, not Unix mode bits.
+	info, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
+		return nil, errors.New("identity.json must be private to the service account. Set its permissions to 0600")
+	}
+	blob, err := io.ReadAll(io.LimitReader(f, maxIdentityBytes+1))
 	defer clear(blob)
+	if err != nil {
+		return nil, err
+	}
+	if len(blob) > maxIdentityBytes {
+		return nil, errors.New("identity.json exceeds the size limit")
+	}
 	var id identity
 	if err = json.Unmarshal(blob, &id); err != nil {
 		return nil, err
@@ -101,15 +118,23 @@ func newIdentity() (*identity, error) {
 		return nil, err
 	}
 	id.Token = newBearer()
+	id.Devices = &deviceState{}
 	return id, nil
 }
 
 func (id *identity) save(root *os.Root) error {
+	return id.saveAndPublish(root, nil)
+}
+
+func (id *identity) saveAndPublish(root *os.Root, publish func()) error {
 	payload, err := json.Marshal(id)
 	if err != nil {
 		return err
 	}
 	defer clear(payload)
+	if len(payload) > maxIdentityBytes {
+		return errors.New("identity.json exceeds the size limit")
+	}
 	name, _, err := stageFile(root, bytes.NewReader(payload))
 	if err != nil {
 		return err
@@ -117,6 +142,11 @@ func (id *identity) save(root *os.Root) error {
 	defer root.Remove(name)
 	if err := root.Rename(name, "identity.json"); err != nil {
 		return err
+	}
+	// Once renamed, keep live access checks consistent with the new file even
+	// if the final directory sync cannot confirm durability.
+	if publish != nil {
+		publish()
 	}
 	return syncDirectory(root, ".")
 }

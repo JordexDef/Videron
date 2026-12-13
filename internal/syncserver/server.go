@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"golang.org/x/term"
+	"videron/internal/projectbackup"
 	"videron/internal/syncauth"
 )
 
@@ -88,6 +89,9 @@ func RunWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	landing := flags.String("landing", cmp.Or(os.Getenv("VIDERON_LANDING"), string(landingInteractive)), "public landing page: interactive or off (env VIDERON_LANDING)")
 	public := flags.String("public", "", "advertised host:port or HTTPS URL")
 	data := flags.String("data", "", "private server data directory")
+	backups := flags.String("backup-root", os.Getenv("VIDERON_BACKUP_ROOT"), "private directory of managed Videron snapshots (env VIDERON_BACKUP_ROOT)")
+	archive := flags.String("restore-backup", "", "offline only: decrypt a project.vdb using the space password from stdin")
+	out := flags.String("out", "", "new project directory for -restore-backup")
 	pair := flags.Bool("pair", false, "print the pairing link for an existing server and exit")
 	setPassword := flags.Bool("set-password", false, "set or rotate the enrollment password from stdin, then exit")
 	status := flags.Bool("password-status", false, "print configured or unset and exit")
@@ -99,6 +103,21 @@ func RunWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	}
 	if flags.NArg() != 0 {
 		return errors.New("unexpected argument (run videron-sync -help)")
+	}
+	if *archive != "" || *out != "" {
+		if *archive == "" || *out == "" || *pair || *setPassword || *status || *data != "" {
+			return errors.New("use -restore-backup FILE -out NEW_DIRECTORY without server options")
+		}
+		password, err := readSpacePassword(stdin, stderr)
+		if err != nil {
+			return err
+		}
+		defer clear(password)
+		if err = projectbackup.Restore(*archive, *out, string(password)); err != nil {
+			return fmt.Errorf("cannot restore project backup: %w", err)
+		}
+		fmt.Fprintln(stdout, "Restored a plaintext project into a new directory. Keep it private.")
+		return nil
 	}
 	mode := landingMode(*landing)
 	if mode != landingInteractive && mode != landingOff {
@@ -204,18 +223,24 @@ func RunWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	if err != nil {
 		return err
 	}
-	projects, err := openProjectCatalog(root)
+	devices, err := openDeviceRegistry(root, id)
+	if err != nil {
+		return err
+	}
+	projects, err := openProjectCatalogWithBackups(root, *backups)
 	if err != nil {
 		return err
 	}
 	defer projects.close()
+	stopBackups := projects.scheduleBackups(stderr)
+	defer stopBackups()
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		return err
 	}
 	defer ln.Close()
 	fmt.Fprintf(stderr, "Videron Sync listening on %s\n", ln.Addr())
-	server := http.Server{Handler: &service{projects: projects, token: id.Token, enrollment: enroll, landing: mode}, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}}, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 15 * time.Minute, WriteTimeout: 15 * time.Minute, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 32 << 10}
+	server := nativeServer(&service{projects: projects, devices: devices, enrollment: enroll, landing: mode}, cert)
 	if *webListen == "" {
 		return server.ServeTLS(ln, "", "")
 	}
@@ -225,7 +250,23 @@ func RunWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	}
 	defer web.Close()
 	fmt.Fprintf(stderr, "Videron Sync web listener on %s\n", web.Addr())
-	return serveTunnelAndNative(&server, ln, web, mode)
+	return serveTunnelAndNative(server, ln, web, mode)
+}
+
+// Both direct clients and the inner connection of a tunnel terminate here.
+func nativeServer(handler *service, cert tls.Certificate) *http.Server {
+	return &http.Server{
+		Handler: handler,
+		TLSConfig: &tls.Config{
+			MinVersion:   tls.VersionTLS13,
+			Certificates: []tls.Certificate{cert},
+		},
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       15 * time.Minute,
+		WriteTimeout:      15 * time.Minute,
+		IdleTimeout:       90 * time.Second,
+		MaxHeaderBytes:    32 << 10,
+	}
 }
 
 func setIdentityPassword(root *os.Root, id *identity, stdin io.Reader, stderr io.Writer) error {
@@ -242,9 +283,29 @@ func setIdentityPassword(root *os.Root, id *identity, stdin io.Reader, stderr io
 	// An explicit rotation revokes all previously issued credentials.
 	if id.Password != nil {
 		id.Token = newBearer()
+		id.Devices = &deviceState{}
 	}
 	id.Password = &passwordCredential{*registration, newBearer()}
 	return id.save(root)
+}
+
+func readSpacePassword(stdin io.Reader, stderr io.Writer) ([]byte, error) {
+	if file, ok := stdin.(*os.File); ok && term.IsTerminal(int(file.Fd())) {
+		fmt.Fprint(stderr, "Space password: ")
+		password, err := term.ReadPassword(int(file.Fd()))
+		fmt.Fprintln(stderr)
+		return password, err
+	}
+	const limit = 1 << 20
+	raw, err := io.ReadAll(io.LimitReader(stdin, limit+1))
+	if err != nil || len(raw) > limit {
+		clear(raw)
+		return nil, errors.New("cannot read space password")
+	}
+	if len(raw) > 0 && raw[len(raw)-1] == '\n' {
+		raw = bytes.TrimSuffix(raw[:len(raw)-1], []byte("\r"))
+	}
+	return raw, nil
 }
 
 func readPassword(stdin io.Reader, stderr io.Writer) ([]byte, error) {

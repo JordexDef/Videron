@@ -18,7 +18,9 @@ type archivedValue struct {
 const separateStringBytes = 32 * 1024
 const maxArchivedValueBytes = 1 << 30
 
-func (s *Session) storeValue(input []byte) (string, error) {
+type recordWriter func(kind string, data []byte) (string, error)
+
+func (put recordWriter) storeValue(input []byte) (string, error) {
 	// Sort object keys and normalize escaping so JS and the native JSON encoder
 	// produce the same ID even after writing and reopening a plaintext space.
 	decoder := json.NewDecoder(bytes.NewReader(input))
@@ -49,7 +51,7 @@ func (s *Session) storeValue(input []byte) (string, error) {
 			if i-start < separateStringBytes {
 				continue
 			}
-			id, e := s.putRecord("objects", raw[start:i+1])
+			id, e := put("objects", raw[start:i+1])
 			if e != nil {
 				return "", e
 			}
@@ -71,11 +73,15 @@ func (s *Session) storeValue(input []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return s.putRecord("objects", data)
+	return put("objects", data)
 }
 
 func (s *Session) readValue(id string) (json.RawMessage, error) {
-	raw, err := s.readRecord("objects", id)
+	return recordReader(s.readRecord).readValue(id)
+}
+
+func (read recordReader) readValue(id string) (json.RawMessage, error) {
+	raw, err := read("objects", id)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +103,7 @@ func (s *Session) readValue(id string) (json.RawMessage, error) {
 		}
 		result.WriteString(text)
 		if i < len(item.Refs) {
-			part, err := s.readRecord("objects", item.Refs[i])
+			part, err := read("objects", item.Refs[i])
 			if err != nil {
 				return nil, err
 			}

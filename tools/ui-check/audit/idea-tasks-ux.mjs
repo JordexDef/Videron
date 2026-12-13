@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const ideaTaskCases = {
@@ -22,7 +23,7 @@ export const ideaTaskCases = {
           agentTask:{rootId:'idea',key:'blocked',status:'blocked',weight:1,result:ru?'Ждём ответ редактора.':'Waiting for editorial review.'}},
         {...base,id:'protected',title:'',plain:'',links:['idea'],sealed:'ciphertext'}
       ]});
-      await page.locator('#language-select').selectOption(lang);
+      await selectLanguage(page,lang);
       await openNote('idea');
       await page.setViewportSize({width,height:700});
       const panel = page.getByRole('region',{name:ru?'Задачи идеи':'Idea tasks',exact:true});
@@ -80,7 +81,7 @@ export const ideaTaskCases = {
       };
       await seed({areas:[],notes:[{...base,id:'idea',title:'Long plan',body},...children,
         quick,withChild(quick),canvas,withChild(canvas)]});
-      await page.locator('#language-select').selectOption(lang);
+      await selectLanguage(page,lang);
       await openNote('idea');
       const precedes = (panel,selector)=>panel.evaluate((node,selector)=>{
         const editor = node.closest('.vd-editor');

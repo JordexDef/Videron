@@ -19,7 +19,7 @@ export async function folderFileBatch({page,primary}) {
   ]
   await page.locator('#map-add').click(); await item('Folder…').click()
   await page.getByRole('textbox',{name:'Name',exact:true}).fill('Mixed files')
-  await btn(page,'Create folder').click()
+  await btn(page.getByRole('dialog'),'Create folder').click()
   const folder=page.getByRole('region',{name:'Mixed files',exact:true})
   await btn(folder,'Add to folder').click()
   const chooser=page.waitForEvent('filechooser')

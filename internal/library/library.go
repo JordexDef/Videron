@@ -77,6 +77,10 @@ func (l *Library) CatalogRevision() (string, error) {
 	return l.catalog.Revision(), nil
 }
 
+func (l *Library) AcceptedPatchRevision(from, digest string) string {
+	return l.catalog.AcceptedPatchRevision(from, digest)
+}
+
 func (l *Library) SaveCatalogPatch(store *workspacestore.Store, expectedRev, delta string) (string, error) {
 	if !l.loaded {
 		return "", vault.ErrLocked

@@ -207,7 +207,7 @@ export function gridMarqueeBounds(group, zoom) {
   return bounds;
 }
 
-export function drawSlotGrid(ctx, group, view, {selected=false, active=false, slots=[], blocked=false, swapping=false, hoverSlot=null, hoverStage=null, hoverHandle=null, reorder=null} = {}) {
+export function drawSlotGrid(ctx, group, view, {selected=false, linked=false, active=false, slots=[], blocked=false, swapping=false, hoverSlot=null, hoverStage=null, hoverHandle=null, reorder=null} = {}) {
   const {grid,name} = group, {ox,oy,zoom,width,height} = view;
   const palette=mapPalette(), tint=mapInk(group,palette);
   const firstX = ox + grid.x * zoom, firstY = oy + grid.y * zoom;
@@ -226,11 +226,11 @@ export function drawSlotGrid(ctx, group, view, {selected=false, active=false, sl
   const stepX = Math.ceil(visibleLeft/strideX)*strideX, stepY = Math.ceil(visibleTop/strideY)*strideY;
   const muted = 'rgba('+tint+','+(active ? '.76' : '.47')+')';
   ctx.save();
-  if (selected) {
+  if (selected || linked) {
     ctx.beginPath();
     ctx.rect(firstX-halfX,top,grid.cols*pitchX,lastY+halfY-top);
     ctx.fillStyle='rgba('+tint+',.045)';ctx.fill();
-    ctx.strokeStyle=palette.ink;ctx.lineWidth=1.5;ctx.stroke();
+    ctx.strokeStyle=selected ? palette.ink : 'rgba('+tint+',.65)';ctx.lineWidth=1.5;ctx.stroke();
   }
   let stageHeader;
   if (showStages) {

@@ -1367,6 +1367,28 @@ export function makeTableUI({
     updateView,
     focusCell,
     editLastCell,
+    captureView() {
+      const v = active && views.get(active.id);
+      if (!v) return null;
+      const {id,first,last,axis,indices,pivot,edge} = active;
+      return {id,first,last,axis,indices:indices && [...indices],pivot,edge,
+        top:v.scroller.scrollTop,left:v.scroller.scrollLeft};
+    },
+    restoreView(saved) {
+      const v = saved && views.get(saved.id);
+      if (!v || !isInteractive(v)) return;
+      const {first,last,axis,indices,pivot,edge} = saved;
+      const valid = cell => {
+        const pos = parseAddress(cell);
+        return pos && pos.row < v.item.rows && pos.col < v.item.cols;
+      };
+      if (!valid(first) || !valid(last)) return;
+      v.scroller.scrollTop = saved.top;
+      v.scroller.scrollLeft = saved.left;
+      refresh(v);
+      if (!axis) selectRange(v,first,last);
+      else if (indices.every(i=>i<v.item[axis])) setAxes(v,axis,new Set(indices),pivot,edge);
+    },
     findSelection() {
       const view = active && views.get(active.id);
       if (!view?.root.contains(document.activeElement)) return null;

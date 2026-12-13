@@ -1,4 +1,5 @@
 import {offsetAt, rangeInText, textLength} from './note-text-dom.js'
+import {offerTabCopy} from './tab-transfer.js'
 
 function rowInGap(content,y) {
   const blocks = content.children
@@ -68,7 +69,7 @@ function selectedGlyphAt(point,range,x,y) {
   return false
 }
 
-export function installTextMove({content,scroll,getSelectionRange,move,placeCaret}) {
+export function installTextMove({content,scroll,getSelectionRange,move,placeCaret,copy}) {
   const doc = content.ownerDocument, win = doc.defaultView
   const lifetime = new AbortController()
   const capture = {capture:true,signal:lifetime.signal}
@@ -133,6 +134,10 @@ export function installTextMove({content,scroll,getSelectionRange,move,placeCare
     if (!drag || event.pointerId!==drag.id) return
     drag.x=event.clientX; drag.y=event.clientY
     if (!drag.moving && Math.hypot(drag.x-drag.startX,drag.y-drag.startY)<4) return
+    if(!drag.moving && copy){
+      const range=drag.source
+      offerTabCopy(content,event,()=>copy(range))
+    }
     drag.moving=true
     event.preventDefault()
     event.stopImmediatePropagation()

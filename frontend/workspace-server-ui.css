@@ -36,3 +36,32 @@
 .server-delete-confirm {background:var(--danger-bg,#4c3334);border:1px solid var(--danger-line,#815657);color:var(--fg-error,#ffdedd)}
 .server-delete-confirm:hover {background:var(--danger-hover,#5f3d3e)}
 .space-server-dialog .field input[aria-invalid="true"] {border-color:var(--danger-line,#bf8a81)}
+
+.server-devices .space-passphrase {display:grid;grid-template-columns:1fr;gap:12px}
+.server-devices .space-passphrase .button {justify-self:start}
+.device-list {list-style:none;padding:0;margin:12px 0;max-height:46vh;overflow:auto}
+.device-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--border)}
+.device-info {display:grid;gap:4px;overflow-wrap:anywhere;font-size:13px}
+.device-info strong {font-weight:550}
+.device-current {font-size:12px;color:var(--fg-success);font-weight:500}
+.device-confirm {grid-column:1/-1}
+.device-confirm .button+.button {margin-left:8px}
+.device-confirm .device-revoke {color:var(--danger);border-color:var(--danger-line,var(--border))}
+.vault-space-scope {overflow-wrap:anywhere}
+
+.space-dialog.server-backups {width:min(490px,100%)}
+.backup-space {font-size:13px;font-weight:550;overflow-wrap:anywhere;margin:0 0 14px}
+.backup-toolbar,.backup-count,.backup-row {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.backup-toolbar,.backup-row {justify-content:space-between}
+.backup-count {color:var(--muted);font-size:13px}
+.backup-count select {min-width:66px;height:32px;padding:0 6px;border:1px solid var(--border);border-radius:5px;color:var(--text);background:var(--panel);cursor:pointer}
+.backup-count select:hover {border-color:var(--focus-border)}
+.backup-list {max-height:42vh;overflow:auto;overscroll-behavior:contain}
+.backup-heading {font-size:14px;font-weight:550;margin:16px 0 6px}
+.backup-row {border-top:1px solid var(--border);padding:11px 2px}
+.backup-row>div {display:grid;gap:4px;line-height:1.4;overflow-wrap:anywhere}
+.backup-row strong {font-weight:550;font-size:13px;font-variant-numeric:tabular-nums}
+.backup-row span {font-size:12px;color:var(--muted)}
+.server-backups .space-hint {margin:8px 0 12px}
+.server-backups .backup-notice {color:var(--fg-success)}
+.server-backups .backup-notice:empty {display:none}

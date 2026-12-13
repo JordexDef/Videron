@@ -1,4 +1,5 @@
 import { tr } from './i18n.js';
+import {fieldView,restoreFieldView} from './editor-view.js';
 import {arrangeCanvasTools} from './canvas-tool-menu.js';
 import { boardPaper, boardInk, lightPaper } from './board-theme.js';
 import { historyDirection, primaryCommand, shortcutLabel } from './shortcuts.js';
@@ -1155,7 +1156,8 @@ export function mountBoard(container, options = {}) {
     updateUI();
   }
   function state() {
-    return { elements, background:background||null, title:options.noteTitle?.value, selection: [...selection] };
+    return { elements, background:background||null, title:options.noteTitle?.value, selection: [...selection],
+      ...options.noteDetails?.snapshot() };
   }
   function remember(s) {
     if (options.onUndo) {
@@ -1231,7 +1233,14 @@ export function mountBoard(container, options = {}) {
       to = redo ? past : future,
       s = from.pop();
     if (!s) return;
-    to.push(state());
+    if (s.relations && !options.noteDetails.canRestore(s.relations)) {
+      from.length = 0;
+      updateUI();
+      return;
+    }
+    const before = state();
+    to.push(before);
+    if (s.relations) options.noteDetails.replay({before,after:s});
     if (options.noteTitle && s.title!==undefined) options.noteTitle.value = s.title;
     elements = s.elements;
     background = s.background;
@@ -2890,9 +2899,18 @@ export function mountBoard(container, options = {}) {
     { passive: false }
   );
 
+  function receiveDrop({text,media}, x, y, commitDrop) {
+    if (dead || inline || !stage.contains(document.elementFromPoint(x,y)) ||
+        (!text && media?.type !== 'image')) return;
+    if (!commitDrop) return {left:x,top:y,height:22};
+    const p = worldPoint(stagePoint(x, y));
+    if (text) addText(p,text);
+    else importImages([{src:media.src, name:media.alt || ''}], p);
+    return true;
+  }
   function importImages(files, p = worldPoint({ x: stage.clientWidth / 2, y: stage.clientHeight / 2 })) {
     const accepted = Array.from(files).filter((f) =>
-      /^image\/(?:png|jpeg|gif|webp|bmp|avif)$/i.test(f.type)
+      typeof f.src === 'string' || /^image\/(?:png|jpeg|gif|webp|bmp|avif)$/i.test(f.type)
     );
     if (!accepted.length) {
       message(
@@ -2907,7 +2925,7 @@ export function mountBoard(container, options = {}) {
       const images = [];
       for (const f of accepted) {
         try {
-          const src = await new Promise((resolve, reject) => {
+          const src = f.src ?? await new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => resolve(reader.result);
             reader.onerror = () => reject(reader.error);
@@ -3293,6 +3311,37 @@ export function mountBoard(container, options = {}) {
   const paintFind = canvasFindPainter(views,tableUI,rect => bringRichPointIntoView(rect,Math.min(100,stage.clientHeight/3)),showPreviewMatch);
   return {
     getDocument,
+    captureView() {
+      // Remember the world point under the centre, even when the window is
+      // resized while this tab is away. Keep IDs rather than drawing objects.
+      const ids = [...selection];
+      const view = ids.length === 1 && views.get(ids[0]);
+      const centre = worldPoint({x:stage.clientWidth/2,y:stage.clientHeight/2});
+      const rich = view?.rich && view.content.contains(document.activeElement)
+        ? view.rich.captureView?.() : null;
+      const field = view?.content instanceof HTMLTextAreaElement ? fieldView(view.content) : null;
+      return {kind:'board',centre,z,manualCamera,ids,rich,field,table:tableUI.captureView()};
+    },
+    restoreView(saved) {
+      if (dead || saved?.kind !== 'board') return;
+      if (saved.manualCamera) {
+        z = saved.z;
+        tx = stage.clientWidth/2 - saved.centre.x*z;
+        ty = stage.clientHeight/2 - saved.centre.y*z;
+        hasView = manualCamera = true;
+        camera();
+      }
+      if (!saved.ids.every(id=>views.has(id))) return;
+      selection = new Set(saved.ids);
+      updateUI();
+      stage.focus({preventScroll:true});
+      if (selection.size !== 1) return;
+      const view = views.get(saved.ids[0]);
+      if (view.last?.locked) return;
+      if (saved.table && selection.has(saved.table.id)) tableUI.restoreView(saved.table);
+      else if (saved.rich) view.rich?.restoreView(saved.rich);
+      else if (view.content instanceof HTMLTextAreaElement) restoreFieldView(view.content,saved.field);
+    },
     findRecords: () => canvasFindRecords(elements),
     findSelection: () => tableUI.findSelection() ?? canvasFindSelection(elements,selection,views),
     paintFind,
@@ -3303,6 +3352,11 @@ export function mountBoard(container, options = {}) {
         ? {before:options.noteTitle.value, after:newTitle} : null;
       commit(next,null,background,undefined,titleChange);
       if (resized.length) updateTextHeights(resized);
+    },
+    rememberDetails() {
+      remember(state());
+      lastTyping = null;
+      updateUI();
     },
     noteTitleEdited(previous) {
       if(previous===options.noteTitle?.value)return;
@@ -3358,7 +3412,7 @@ export function mountBoard(container, options = {}) {
       } else if (view.rich) view.rich.focus();
       return true;
     },
-    refreshWorkbook,
+    refreshWorkbook,receiveDrop,
     pickExternalCell: (event, table, allowed = true) => tableUI.pickExternalCell(event, table?.name, allowed),
     addTable,
     replaceDocument,

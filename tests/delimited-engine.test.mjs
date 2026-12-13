@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createDelimitedIndex} from '../frontend/delimited-engine.js';
+import {createDelimitedIndex,cellEdit,cellValue} from '../frontend/delimited-engine.js';
 
 const sort = (column, direction='asc', header=false) => ({kind:'sort',column,direction,header,language:'en'});
 const unique = (columns, header=false) => ({kind:'unique',columns,header});
@@ -27,6 +27,45 @@ test('empty documents, blank records, trailing fields and malformed quotes remai
     assert.throws(()=>createDelimitedIndex(source,','),error=>error.code==='MALFORMED' && error.row===row && error.offset===offset);
   }
 });
+
+test('cell patches materialize only missing delimiters and keep offsets valid for later edits, sort and dedupe',()=>{
+  for(const sep of [',','\t']){
+    const header=['Name','City','Age'].join(sep)
+    let text='\uFEFF'+header+'\r\nАнна\nИван'+sep+'Томск'+sep+'28\rЖеня'+sep
+    const index=createDelimitedIndex(text,sep)
+    function edit(row,col,value){
+      const field=index.read(row,1,col,1,3,true)[0][0]
+      const patch=cellEdit(text,field,sep,value)
+      assert.ok(patch)
+      index.patch(row,patch)
+      text=text.slice(0,patch.from)+patch.insert+text.slice(patch.to)
+      const reference=createDelimitedIndex(text,sep)
+      assert.deepEqual(index.read(0,4,0,3,200,true),reference.read(0,4,0,3,200,true))
+    }
+    assert.equal(cellEdit(text,index.read(1,1,2,1,0,true)[0][0],sep,''),null)
+    edit(1,2,'35')
+    assert.equal(index.read(1,1)[0].join(sep),'Анна'+sep+sep+'35')
+    edit(1,1,'X'+sep+'"Y"\nZ')
+    const field=index.read(1,1,1,1,2,true)[0][0]
+    assert.equal(cellValue(text,field),'X'+sep+'"Y"\r\nZ')
+    assert.equal(cellEdit(text,field,sep,'X'+sep+'"Y"\nZ'),null)
+    edit(3,2,'35')
+    assert.equal(index.transform(unique([2],true)).removed,1)
+    assert.deepEqual(index.transform(sort(2,'asc',true)),createDelimitedIndex(text,sep).transform(sort(2,'asc',true)))
+  }
+})
+
+test('clearing the final field keeps a record, and changing a truncated preview reads the complete field',()=>{
+  const text='Name\n'+('a'.repeat(10000))
+  const index=createDelimitedIndex(text,',')
+  const field=index.read(1,1,0,1,2049,true)[0][0]
+  assert.equal(field.value.length,2049)
+  assert.equal(cellValue(text,field).length,10000)
+  const patch=cellEdit(text,field,',','')
+  index.patch(1,patch)
+  assert.equal(patch.insert,'""')
+  assert.deepEqual(index.read(0,2),[['Name'],['']])
+})
 
 test('sort keeps header, original quoting, ties and trailing newline while using numeric column values',()=>{
   const source='\uFEFFlabel\tvalue\r\n"second"\t02\rfirst\t-1.5\nthird\t2\r\nsmall\t0.01\n';

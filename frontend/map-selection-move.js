@@ -26,6 +26,25 @@ export function moveMapSelection(space,{areaIds,noteIds,inkIds,dx,dy}) {
     });
   }
   const notes=changes(space.notes,noteIds,true), ink=changes(space.mapInk ?? [],inkIds);
+  return applyPositions(space,entries,notes,ink);
+}
+
+export function moveFolderContents(space,folderId,{entries=[],before,after}){
+  const positions=new Map(after.map(({id},i)=>[id,i]));
+  const notes=[];
+  for(const {id,areaId,slot} of space.notes){
+    const index=positions.get(id);
+    if(index===undefined)continue;
+    const from=before[index],to=after[index];
+    if(from?.id!==id)return null;
+    notes.push({id,areaId,slot,before:{x:from.x,y:from.y},after:{x:to.x,y:to.y}});
+  }
+  if(notes.length!==positions.size || !entries.length && !notes.length)return null;
+  const action=applyPositions(space,entries,notes,[]);
+  return action && {...action,layout:true,folderId};
+}
+
+function applyPositions(space,entries,notes,ink){
   if([...notes,...ink].some(({after})=>!Number.isFinite(after.x) || !Number.isFinite(after.y)))return null;
   const expected=new Map(notes.map(({id,areaId,after})=>[id,{areaId,...after}]));
   const action={kind:'map-selection-move',entries,notes,ink,expected};
@@ -37,7 +56,7 @@ function apply(space,action,version) {
   const areas=new Map(action.entries.map(e=>[e.id,e]));
   for(const area of space.areas){
     const entry=areas.get(area.id);
-    if(entry)area[entry.key]=entry[version];
+    if(entry)area[entry.key]={...entry[version]};
   }
   const notes=new Map(action.notes.map(e=>[e.id,e[version]]));
   for(const note of space.notes)if(notes.has(note.id))Object.assign(note,notes.get(note.id));
@@ -49,15 +68,18 @@ function apply(space,action,version) {
 
 export function undoMapSelectionMove(space,action) {
   const areas=new Map(space.areas.map(area=>[area.id,area]));
+  if(action.layout && (!areas.has(action.folderId) || areas.get(action.folderId).grid))return false;
   if(action.entries.some(({id,key,parentId,after})=>{
     const area=areas.get(id);
-    return !area || (area.parentId ?? null)!==parentId || !sameWorkspaceValue(area[key],after);
+    return !area || (action.layout && (area.grid || area.pinned)) ||
+      (area.parentId ?? null)!==parentId || !sameWorkspaceValue(area[key],after);
   }))return false;
   function matches(records,changes,expected){
     const byId=new Map(records.map(item=>[item.id,item]));
     return changes.every(({id,areaId,slot,after})=>{
       const item=byId.get(id);
       const position=expected?.get(id) ?? after;
+      if(action.layout && (item?.pinned || item?.mapGroupId))return false;
       return item && item.areaId===areaId && item.slot===slot && item.x===position.x && item.y===position.y;
     });
   }

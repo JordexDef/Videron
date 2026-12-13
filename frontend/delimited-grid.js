@@ -1,6 +1,7 @@
 import { tr, getLanguage } from './i18n.js'
 import { primaryCommand, shortcutAria } from './shortcuts.js'
 import { openDelimitedSession } from './delimited-worker.js'
+import { cellEdit, cellValue } from './delimited-engine.js'
 
 const rowHeight = 28, headerHeight = 34, columnWidth = 164, gutter = 62
 // Keep the physical scroll offset within single-pixel precision in WebViews.
@@ -25,7 +26,8 @@ function button(className, label) {
 
 // The scroll surface stays within browser layout limits. All cell and header DOM
 // lives in a viewport-sized sticky layer, so even the last row uses small CSS coordinates.
-export function mountDelimitedGrid(host, {source,format,header=true,restore,onChange,onHeaderChange,onSourceRange}) {
+export function mountDelimitedGrid(host, {source,format,header=true,restore,onChange,onCellChange,onHeaderChange,onSourceRange}) {
+  const separator=format==='tsv'?'\t':','
   const numeric = new Intl.NumberFormat(getLanguage())
   const root = node('div','vd-grid-root'), toolbar = node('div','vd-grid-toolbar')
   const first = node('input','vd-grid-first-row'); first.type = 'checkbox'; first.checked = header
@@ -53,7 +55,7 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
   const scroll = node('div','vd-grid-scroll'), space = node('div','vd-grid-space'), plane = node('div','vd-grid-plane')
   scroll.tabIndex = 0; scroll.setAttribute('role','grid'); scroll.setAttribute('aria-label',tr('Таблица данных','Data table'))
   scroll.setAttribute('aria-keyshortcuts',shortcutAria('Ctrl+C Ctrl+ArrowUp Ctrl+ArrowDown Ctrl+ArrowLeft Ctrl+ArrowRight'))
-  scroll.setAttribute('aria-readonly','true')
+  scroll.setAttribute('aria-readonly',String(!onCellChange))
   const head = node('div','vd-grid-header'), corner = node('div','vd-grid-corner','#'), headClip = node('div','vd-grid-head-clip')
   head.setAttribute('role','row'); head.setAttribute('aria-rowindex','1')
   corner.setAttribute('role','columnheader')
@@ -65,12 +67,12 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
   const foot = node('div','vd-grid-footer'), count = node('span','vd-grid-count'), status = node('span','vd-grid-status')
   status.setAttribute('role','status')
   const cancel = button('vd-grid-cancel',tr('Отмена','Cancel'))
-  const edit = button('vd-grid-edit',tr('Открыть в тексте','Open in text'))
+  const sourceLabel=tr('Открыть в тексте','Open in text')
+  const edit = button('vd-grid-edit',sourceLabel)
   const enterData = button('vd-grid-enter-data',tr('Ввести данные','Enter data'))
   enterData.hidden = true
   enterData.onclick = () => onSourceRange?.(0,0)
   cancel.title=cancel.textContent+' (Esc)';cancel.setAttribute('aria-keyshortcuts','Escape')
-  edit.title=edit.textContent+' (Enter / F2)';edit.setAttribute('aria-keyshortcuts','Enter F2')
   foot.append(count,status,cancel,edit)
   root.append(toolbar,comparison,scroll,enterData,foot); host.replaceChildren(root)
   root.style.setProperty('--vd-grid-row',rowHeight+'px'); root.style.setProperty('--vd-grid-head',headerHeight+'px')
@@ -78,6 +80,7 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
 
   const checked = new Set(), keyNames = new Map(restore?.keyNames), id = 'vd-grid-'+crypto.randomUUID()
   let session, meta, windowData, request, sort, task, frame, errorOffset
+  let editing
   let active = null, headFirst = -1, headNames = [], finished = false, state = 'opening'
   function setState(value,message='') {
     state = value; root.dataset.state = state; status.textContent = message
@@ -159,8 +162,17 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
     body.style.transform='translate('+x+'px,'+y+'px)'
     numbers.style.transform='translateY('+y+'px)'
     headings.style.transform='translateX('+x+'px)'
+    if(editing){
+      const {row,col,input}=editing
+      const left=Math.round(col*columnWidth-g.x),top=Math.round(row*rowHeight-g.y)
+      const width=g.width-gutter,height=g.height-headerHeight
+      if(left>=width || top>=height || left+columnWidth<=0 || top+rowHeight<=0){finishCell();return}
+      input.style.left=clamp(left,0,Math.max(0,width-columnWidth))+'px'
+      input.style.top=clamp(top,0,Math.max(0,height-input.offsetHeight))+'px'
+    }
   }
   function paintActive() {
+    edit.textContent=onCellChange && activeField()?.missing ? tr('Изменить ячейку','Edit cell') : sourceLabel
     const old=body.querySelector('.vd-grid-active'); if(old){old.classList.remove('vd-grid-active');old.removeAttribute('aria-selected')}
     scroll.removeAttribute('aria-activedescendant')
     if(active){
@@ -195,6 +207,11 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
       target?.focus({preventScroll:true})
     }
   }
+  function paintValue(cell,raw){
+    const preview=raw.slice(0,2048)
+    cell.textContent=preview.replace(/\r\n?|\n/g,' ↵ ')+(raw.length>2048?'…':'')
+    cell.title=preview
+  }
   function paintWindow(view) {
     const next=document.createDocumentFragment(), indices=document.createDocumentFragment()
     view.values.forEach((record,i)=>{
@@ -202,10 +219,9 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
       row.dataset.record=rowIndex+headerOffset();row.setAttribute('role','row');row.setAttribute('aria-rowindex',String(rowIndex+2))
       indices.append(node('div','vd-grid-number',numeric.format(rowIndex+1)))
       for(let j=0;j<view.cols;j++){
-        const col=view.col+j, raw=record[j]||'', preview=raw.slice(0,2048)
-        const cell=node('div','vd-grid-cell',preview.replace(/\r\n?|\n/g,' ↵ ')+(raw.length>2048?'…':''))
+        const col=view.col+j, cell=node('div','vd-grid-cell')
+        paintValue(cell,record[j].value)
         cell.id=id+'-'+rowIndex+'-'+col;cell.dataset.column=col;cell.setAttribute('role','gridcell');cell.setAttribute('aria-colindex',String(col+2))
-        if(preview)cell.title=preview
         row.append(cell)
       }
       next.append(row)
@@ -231,7 +247,7 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
     const labels=firstRow && nc ? (headFirst===col && headNames.length===nc ? Promise.resolve([headNames]) : current.read(0,1,col,nc,256)) : Promise.resolve([])
     token.promise=(async()=>{
       try {
-        const [values,names]=await Promise.all([nr&&nc?current.read(row+firstRow,nr,col,nc,2049):[],labels])
+        const [values,names]=await Promise.all([nr&&nc?current.read(row+firstRow,nr,col,nc,2049,true):[],labels])
         if(finished || request!==token)return
         windowData={col,row,cols:nc,values,labels:Array.from({length:nc},(_,i)=>String(names[0]?.[i]||'').slice(0,256))}
         paintWindow(windowData)
@@ -257,7 +273,8 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
     if(!committing)session?.close()
     source=raw;meta=null;errorOffset=null;clearWindow()
     setState('opening',tr('Открытие таблицы…','Opening table…'))
-    const current=committing?session:openDelimitedSession(raw,format==='tsv'?'\t':',');session=current
+    edit.textContent=sourceLabel
+    const current=committing?session:openDelimitedSession(raw,separator);session=current
     try {
       // Re-index the already accepted text in the same worker. Sending it
       // back from the editor would copy the entire file a second time.
@@ -382,10 +399,85 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
     }
     paintActive()
   }
+  function activeField(){
+    return active && windowData?.values[active.row-windowData.row]?.[active.col-windowData.col]
+  }
+  function finishCell(save=true) {
+    if(!editing)return
+    const {row,col,input,field}=editing
+    editing=null
+    const focused=document.activeElement===input
+    input.remove()
+    if(focused)scroll.focus({preventScroll:true})
+    if(!save)return
+    const patch=cellEdit(source,field,separator,input.value)
+    if(!patch)return
+    source=onCellChange(patch)
+    const current=session
+    void current.patch(row+headerOffset(),patch).catch(()=>{
+      if(!finished && session===current)void load(source,'')
+    })
+    // Keep rapid Tab and Enter edits synchronous even before the worker answers.
+    // Only the visible range cache needs updating on the UI thread.
+    const delta=patch.insert.length-(patch.to-patch.from), added=field.missing
+    request=null
+    if(windowData) windowData.values.forEach((record,i)=>{
+      const r=windowData.row+i
+      if(r<row)return
+      record.forEach((cell,j)=>{
+        const c=windowData.col+j
+        if(r===row && c<col){
+          if(cell.missing){cell.from+=cell.missing;cell.to=cell.from;cell.missing=0}
+          return
+        }
+        if(r===row && c===col){
+          cell.from+=cell.missing;cell.to+=delta;cell.missing=0
+          cell.value=cellValue(source,cell).slice(0,2049)
+          const el=document.getElementById(id+'-'+row+'-'+col)
+          if(el)paintValue(el,cell.value)
+        }else{
+          cell.from+=delta;cell.to+=delta
+          if(r===row && cell.missing)cell.missing-=added
+        }
+      })
+    })
+    sort=null;status.textContent=''
+    refreshControls();paintActive();schedule()
+  }
+  function beginCell(initial) {
+    if(!onCellChange){void openSource();return}
+    const field=activeField()
+    if(!field || editing || state!=='ready')return
+    const {row,col}=active
+    const input=node('textarea','vd-grid-input')
+    editing={row,col,field,input}
+    input.rows=1;input.wrap='off';input.spellcheck=false
+    input.setAttribute('aria-label',(headNames[col-headFirst] || columnLetter(col))+' · '+numeric.format(row+1))
+    input.value=initial ?? cellValue(source,field)
+    input.oninput=()=>{
+      input.style.height=rowHeight+'px'
+      input.style.height=clamp(input.scrollHeight+4,rowHeight,5*rowHeight)+'px'
+      move(geometry())
+    }
+    input.onblur=()=>finishCell()
+    input.onkeydown=event=>{
+      if(event.isComposing || event.keyCode===229 || !['Escape','Enter','Tab'].includes(event.key))return
+      if(event.key==='Enter' && event.shiftKey)return
+      event.preventDefault();event.stopPropagation()
+      finishCell(event.key!=='Escape')
+      scroll.focus({preventScroll:true})
+      setActive(row+Number(event.key==='Enter'),col+(event.key==='Tab'?(event.shiftKey?-1:1):0),true)
+    }
+    setActive(row,col,true)
+    bodyClip.append(input);input.oninput();input.focus({preventScroll:true})
+    if(initial===undefined)input.select()
+    else input.setSelectionRange(input.value.length,input.value.length)
+  }
   async function openSource() {
     if(!onSourceRange)return
     if(state==='error' && errorOffset!=null){onSourceRange(errorOffset,errorOffset);return}
     if(state!=='ready' || !active)return
+    if(onCellChange && activeField()?.missing){beginCell();return}
     const current=session, selection=active
     try{
       const range=await current.cellRange(selection.row+headerOffset(),selection.col)
@@ -395,7 +487,7 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
   body.addEventListener('click',event=>{
     const cell=event.target.closest('[data-column]');if(!cell)return
     scroll.focus({preventScroll:true});setActive(+cell.parentNode.dataset.record-headerOffset(),+cell.dataset.column)
-    if(event.detail===2)void openSource()
+    if(event.detail===2)beginCell()
   })
   edit.onclick=openSource
   async function copyCell() {
@@ -417,8 +509,16 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
     }
   }
   scroll.addEventListener('focus',()=>{if(!active)setActive(0,0)})
+  scroll.addEventListener('paste',event=>{
+    if(event.target!==scroll || !onCellChange || !activeField() || state!=='ready' || !event.clipboardData?.types.includes('text/plain'))return
+    event.preventDefault();beginCell(event.clipboardData.getData('text/plain'))
+  })
   scroll.addEventListener('keydown',event=>{
-    if(event.target!==scroll || state!=='ready' || event.altKey || event.shiftKey || event.isComposing || event.keyCode===229)return
+    if(event.target!==scroll || state!=='ready' || event.altKey || event.isComposing || event.keyCode===229)return
+    if(onCellChange && activeField() && !event.ctrlKey && !event.metaKey && event.key.length===1){
+      event.preventDefault();event.stopPropagation();beginCell(event.key);return
+    }
+    if(event.shiftKey)return
     const row=active?.row??0,col=active?.col??0, command=primaryCommand(event)
     if(!command && (event.ctrlKey || event.metaKey))return
     const step=Math.max(1,Math.floor((scroll.clientHeight-headerHeight)/rowHeight)-1)
@@ -436,7 +536,7 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
       case 'PageUp':if(command)return;setActive(row-step,col,true);break
       case 'Home':setActive(command?0:row,0,true);break
       case 'End':setActive(command?dataRows()-1:row,meta.columnCount-1,true);break
-      case 'Enter':case 'F2':if(command || !active)return;void openSource();break
+      case 'Enter':case 'F2':if(command || !active)return;beginCell();break
       default:return
     }
     event.preventDefault();event.stopPropagation()
@@ -444,7 +544,14 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
   scroll.addEventListener('scroll',schedule,{passive:true})
   const resize=new ResizeObserver(()=>{if(meta){layOut();schedule()}});resize.observe(scroll)
   const ready=load(source,'',restore)
-  return {ready,cancelOperation,focus(){scroll.focus({preventScroll:true})},
+  return {ready,cancelOperation,finishCell,focus(){scroll.focus({preventScroll:true})},
+    captureView(){
+      // During indexing the scroll range is not ready yet. Preserve the
+      // previous position on rapid tab switches, never the column headings.
+      const old=!meta && state==='opening' && restore
+      return {scrollTop:old ? old.scrollTop : scroll.scrollTop,scrollLeft:old ? old.scrollLeft : scroll.scrollLeft,
+        active:old ? old.active : active && {...active},sort:old ? old.sort : sort && {...sort}}
+    },
     snapshot(){
       if(!meta && restore && state==='opening')return restore
       return {scrollTop:scroll.scrollTop,scrollLeft:scroll.scrollLeft,columns:[...checked],keyNames:[...keyNames],comparisonScope:scope.value,

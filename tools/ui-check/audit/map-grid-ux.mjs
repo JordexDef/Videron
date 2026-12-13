@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const gridUXCases = {
@@ -10,7 +11,7 @@ export const gridUXCases = {
       await page.setViewportSize({width:1024,height:700});
       await page.emulateMedia({colorScheme:theme});
       await seed({areas:[track],notes:[note('map','Landing page',0),note('report','Report',1)]});
-      await page.locator('#language-select').selectOption(locale);
+      await selectLanguage(page,locale);
       await page.waitForFunction(t=>document.documentElement.dataset.theme===t,theme);
       const canvas=await page.locator('#graph').boundingBox();
       await page.mouse.click(canvas.x+canvas.width/2-100,canvas.y+canvas.height/2,{button:'right'});

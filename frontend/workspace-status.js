@@ -23,6 +23,7 @@ function connectionLabel(state) {
 // A successful sign-in or a currently open connection is not a write receipt.
 function deliveryStatus(model) {
   if (!model.address) return null
+  if (model.needsProtection) return {state:'queued',mark:'lock',text:tr('Синхронизация ждёт пароля пространства','Sync is waiting for the space password')}
   if (model.storageState === 'failed' || model.storageState === 'unavailable') {
     return {state:'failed', mark:'x', text:tr('Не сохранено', 'Save failed')}
   }
@@ -160,7 +161,14 @@ export function mountWorkspaceStatus({onManage, onReview, onRetry, onRetrySave, 
       fact(tr('Последняя синхронизация', 'Last sync'), lastSyncLabel(lastSync))
     }
     fact(tr('Пространство', 'Space'), spaceName)
-    if(spaceName)fact(tr('Защита пространства','Space protection'),encrypted?tr('Зашифровано · открыто','Encrypted · unlocked'):tr('Без пароля пространства','No space password'))
+    if (address && folder && !current.serverProjectDeleted) {
+      fact(tr('Данные на сервере','Server data'),current.needsProtection
+        ? tr('На сервере зашифровано. Локальная копия пока без общего пароля.','Encrypted on the server. This copy still needs a space password.')
+        : encrypted
+        ? tr('Заметки и история зашифрованы','Notes and history are encrypted')
+        : tr('Без общего шифрования. Сервер может читать обычные заметки и их историю.',
+          'No space encryption. The server can read unprotected notes and their history.'))
+    } else if(spaceName)fact(tr('Защита пространства','Space protection'),encrypted?tr('Зашифровано · открыто','Encrypted · unlocked'):tr('Без пароля пространства','No space password'))
     if (folder) fact(encrypted ? tr('Папка с шифрованием', 'Encrypted folder') : tr('Папка', 'Folder'), folder)
     else fact(tr('Хранилище', 'Storage'), tr('Локальная библиотека', 'Local library'))
     facts.replaceChildren(...rows)
@@ -192,7 +200,8 @@ export function mountWorkspaceStatus({onManage, onReview, onRetry, onRetrySave, 
     retrySave.hidden = storageState !== 'failed'
     retry.hidden = !['offline','error','paused','online','syncing'].includes(state)
     retry.disabled = state === 'syncing'
-    retry.textContent = state === 'paused' ? tr('Подключиться', 'Connect') :
+    retry.textContent = current.needsProtection ? tr('Ввести пароль пространства…','Enter space password…') :
+      state === 'paused' ? tr('Подключиться', 'Connect') :
       state === 'online' ? tr('Синхронизировать сейчас', 'Sync now') :
       state === 'syncing' ? connectionLabel(state) : tr('Повторить подключение', 'Retry connection')
     manage.hidden = !current.canManage
@@ -274,6 +283,10 @@ export function mountWorkspaceStatus({onManage, onReview, onRetry, onRetrySave, 
     if (busy) mark = 'busy'
     if (state === 'offline') mark = 'globe'
     if (state === 'error') mark = 'x'
+    if (model.needsProtection) {
+      label = tr('Нужен пароль пространства', 'Space password required')
+      mark = 'lock'
+    }
     if (model.conflictPending) {
       label = tr('Версии расходятся', 'Versions differ')
       mark = 'link'

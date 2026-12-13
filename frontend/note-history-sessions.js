@@ -74,9 +74,22 @@ export class NoteHistorySessions {
     if(stale.size)await this.forget(space,[...stale])
   }
 
-  async parkForLock() {
+  // The desktop rekeys parked snapshots at the same time as the folder.
+  // Invalidate pre-migration handles so they cannot write plaintext again.
+  folderProtected(space,folder) {
+    const notes=this.#spaces.get(space)
+    if(!notes)return
+    for(const [id,{ref}] of notes){
+      if(ref.folder===folder && (ref.protection==='plain' || ref.protection==='project')){
+        notes.set(id,{ref:{...ref,protection:'folder'}})
+      }
+    }
+  }
+
+  async parkForLock(space) {
     if(!this.bridge?.StoreEditorHistory)return
-    for(const notes of this.#spaces.values())for(const entry of notes.values()){
+    const targets=space?[this.#spaces.get(space)??new Map()]:this.#spaces.values()
+    for(const notes of targets)for(const entry of notes.values()){
       if(entry.snapshot===undefined)continue
       await this.bridge.StoreEditorHistory(entry.ref,JSON.stringify(entry.snapshot))
       delete entry.snapshot

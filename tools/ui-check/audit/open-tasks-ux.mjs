@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 
@@ -25,7 +26,7 @@ export const openTaskCases = {
         note('child','Review the route',[],{agentTask:{rootId:'idea',key:'route',weight:2,status:'working',result:''}}),
         note('locked','',[],{plain:'',sealed:'opaque'})
       ]});
-      await page.locator('#language-select').selectOption(language);
+      await selectLanguage(page,language);
       await page.setViewportSize({width,height:690});
       if (!await show.isVisible()) await page.locator('#sidebar-toggle').click();
       await show.click();

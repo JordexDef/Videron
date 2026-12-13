@@ -465,6 +465,57 @@ test('after a write failure, retries save the envelope and keep the last changes
   assert.equal((await f.open()).note.plain,'private after write error')
 })
 
+test('a failed history transition during password removal cannot publish plaintext via autosave', async () => {
+  const f=fixture(), revoked=[]
+  let start, fail
+  const started=new Promise(resolve=>{start=resolve})
+  const waiting=new Promise((_,reject)=>{fail=reject})
+  f.bridge.ForgetTouchID=async (...identity)=>revoked.push(['touch',...identity])
+  f.bridge.ForgetSavedUnlock=async (...identity)=>revoked.push(['saved',...identity])
+  const session=await f.open({spaceId:'personal',onPrivacyChange(){
+    if (!isProtectedNote(f.record)) { start(); return waiting }
+  }})
+  await session.manageProtection()
+  revoked.length=0
+  const removing=session.manageProtection()
+  await started
+  const queued=session.flush().then(()=>JSON.stringify(f.record))
+  await Promise.resolve()
+  fail(new Error('VD_HISTORY'))
+  await assert.rejects(removing,/VD_HISTORY/)
+  await assert.rejects(queued,/VD_HISTORY/)
+  assert.ok(session.protected)
+  assert.ok(f.key)
+  assert.deepEqual(revoked,[])
+  assert.doesNotMatch(JSON.stringify(f.record),/private/)
+  session.changed({title:'private retry'})
+  assert.ok(await session.beforeClose())
+  assert.ok(f.snapshots.every(snapshot=>!snapshot.includes('private')))
+  assert.equal((await f.open()).note.title,'private retry')
+})
+
+test('password removal requires verification and revokes both device keys only on success',async()=>{
+  const f=fixture(), revoked=[]
+  let currentPassword='invalid'
+  f.bridge.ForgetTouchID=async (...identity)=>revoked.push(['touch',...identity])
+  f.bridge.ForgetSavedUnlock=async (...identity)=>revoked.push(['saved',...identity])
+  const session=await f.open({spaceId:'personal',prompt:async({onSubmit})=>{
+    await onSubmit({password:'test password',currentPassword})
+    return true
+  }})
+  await session.manageProtection()
+  revoked.length=0
+  await assert.rejects(session.manageProtection(),/VD_PASSWORD/)
+  assert.ok(session.protected)
+  assert.deepEqual(revoked,[])
+  currentPassword='test password'
+  await session.manageProtection()
+  assert.equal(session.protected,false)
+  assert.equal(f.key,false)
+  assert.deepEqual(revoked,[['touch','note','personal','a'],['saved','note','personal','a']])
+  assert.equal(f.record.title,'private title')
+})
+
 test('failed plaintext write keeps protection and retries closing with the last edits', async () => {
   const f=fixture(), errors=[]
   const session=await f.open({onError:error=>errors.push(error.message)})

@@ -103,6 +103,16 @@ func (p *Profile) download(c *http.Client, route, path, expected string, publish
 // Exchange transfers missing immutable records between a working copy and a server snapshot.
 // A nil reader is used only when downloading into a newly created staging directory.
 func (p *Profile) Exchange(c *http.Client, dir string, m Manifest, read ReadRecord, publish PublishFile) error {
+	return p.exchange(c, dir, m, read, publish, false)
+}
+
+// PullForProtection collects the complete source snapshot without uploading
+// unsent plaintext. Check even records we already have before replacing history.
+func (p *Profile) PullForProtection(c *http.Client, dir string, m Manifest, read ReadRecord, publish PublishFile) error {
+	return p.exchange(c, dir, m, read, publish, true)
+}
+
+func (p *Profile) exchange(c *http.Client, dir string, m Manifest, read ReadRecord, publish PublishFile, pullOnly bool) error {
 	if m.Lineage != p.Lineage {
 		return ErrSpace
 	}
@@ -135,7 +145,9 @@ func (p *Profile) Exchange(c *http.Client, dir string, m Manifest, read ReadReco
 				continue
 			}
 			local[path] = true
-			if _, present := m.Files[path]; present {
+			expected, present := m.Files[path]
+			// Pull mode verifies shared records. Normal sync uploads local-only records.
+			if (pullOnly && !present) || (!pullOnly && present) {
 				continue
 			}
 			if read == nil {
@@ -144,6 +156,14 @@ func (p *Profile) Exchange(c *http.Client, dir string, m Manifest, read ReadReco
 			raw, err := read(dir, p.Lineage, b.kind, strings.TrimSuffix(entry.Name(), ".json"))
 			if err != nil {
 				return err
+			}
+			if pullOnly {
+				digest := sha256.Sum256(raw)
+				clear(raw)
+				if hex.EncodeToString(digest[:]) != expected {
+					return vault.ErrCorrupt
+				}
+				continue
 			}
 			err = p.upload(c, "/v1/file?path="+url.QueryEscape(path), raw)
 			clear(raw)
@@ -160,7 +180,7 @@ func (p *Profile) Exchange(c *http.Client, dir string, m Manifest, read ReadReco
 		sort.Strings(missing)
 		for _, path := range missing {
 			err := p.download(c, "/v1/file?path="+url.QueryEscape(path), filepath.Join(b.parent, filepath.Base(path)), m.Files[path], publish)
-			if err != nil && !errors.Is(err, os.ErrExist) {
+			if err != nil && (pullOnly || !errors.Is(err, os.ErrExist)) {
 				return err
 			}
 		}
@@ -176,6 +196,27 @@ func (p *Profile) UploadMain(c *http.Client, raw []byte) error {
 // DownloadMain verifies the document digest before publishing it to path.
 func (p *Profile) DownloadMain(c *http.Client, path, expected string, publish PublishFile) error {
 	return p.download(c, "/v1/main", path, expected, publish)
+}
+
+// ProtectionBootstrap reads the previous bootstrap in memory only. An
+// interrupted enrollment may have published it without all of its history.
+func (p *Profile) ProtectionBootstrap(c *http.Client, expected string) ([]byte, error) {
+	resp, err := p.request(c, http.MethodGet, "/v1/main", nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(downloadReader{resp.Body}, maxSyncBlob+1))
+	if err != nil {
+		clear(data)
+		return nil, err
+	}
+	sum := sha256.Sum256(data)
+	if int64(len(data)) > maxSyncBlob || hex.EncodeToString(sum[:]) != expected {
+		clear(data)
+		return nil, vault.ErrCorrupt
+	}
+	return data, nil
 }
 
 // Enroll reconciles the working copy with the selected remote project. If this is

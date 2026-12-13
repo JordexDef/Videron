@@ -1,7 +1,9 @@
-import {areaDisplayName} from './areas.js';
+import {areaDisplayName,areaTreeRows} from './areas.js';
 import {icon} from './art.js';
 import {tr} from './i18n.js';
 import {mountFolderSurface} from './folder-surface.js';
+import {getFolderPreferences, setFolderPreferences} from './folder-preferences.js';
+import {isDrawingPath} from './excalidraw-source.js';
 
 function node(tag,cls,text) {
   const result=document.createElement(tag);result.className=cls;
@@ -15,9 +17,11 @@ function action(label,glyph,click,cls='icon-button') {
   result.append(mark);result.onclick=click;return result;
 }
 
-export function mountMapFolders(stage,{openNote,add,actions,files,noteLabel,noteIcon,remove,onSpatialDrop,prepareFolder,tabs,onFolderChange,folderMetric}) {
+export function mountMapFolders(stage,{openNote,previewNote,add,actions,files,noteLabel,noteIcon,remove,onSpatialDrop,previewGrid,onSelectionAction,onNoteMenu,tabs,onFolderChange,folderMetric,spaceId,arrangeFolder}) {
   const layer=node('div','map-folder-layer'), panel=node('section','map-folder-panel');
   const header=node('header','map-folder-head'),title=node('h2',''),body=node('div','map-folder-items');
+  const grip=node('span','map-folder-grip'),count=node('span','map-folder-count');
+  grip.setAttribute('aria-hidden','true');count.hidden=true;
   const up=action('','back',()=>openInside(current.parentId)),closeBtn=action('','x',()=>close(true));
   const dockBtn=action('','arrowUpRight',()=>tabs.pin(current.id));
   const undockBtn=action('','panelOpen',()=>tabs.unpin(current.id));
@@ -31,12 +35,52 @@ export function mountMapFolders(stage,{openNote,add,actions,files,noteLabel,note
     if(visible && target?.space===space && current?.id===target.folder && items.length)files(target.folder,items)};
   const addLabel=node('span','');newItem.append(addLabel);newItem.setAttribute('aria-haspopup','menu');
   more.setAttribute('aria-haspopup','menu');panel.setAttribute('role','region');panel.hidden=true;panel.tabIndex=-1;
-  header.append(up,title,newItem,more,dockBtn,undockBtn,closeBtn);panel.append(header,body,picker);stage.append(layer,panel);
+  const views=node('div','folder-views'),modes=node('div','folder-modes');
+  modes.setAttribute('role','group');
+  const viewButtons=['tiles','map'].map(mode=>{
+    const b=action('',mode,()=>changePreferences({mode}),'folder-mode');
+    b.dataset.folderView=mode;b.append(node('span',''));
+    return b;
+  });
+  const sort=node('select','folder-sort');
+  sort.append(new Option('','name'),new Option('','date'));
+  sort.onchange=()=>changePreferences({sort:sort.value});
+  const arrange=action('','slots',()=>arrangeFolder(current),'folder-arrange');
+  arrange.append(node('span',''));
+  modes.append(...viewButtons);views.append(modes,sort,arrange);
+  header.append(grip,up,title,count,views,newItem,more,dockBtn,undockBtn,closeBtn);panel.append(header,body,picker);stage.append(layer,panel);
   let current=null,space=null,projection=null,visible=false,docked=false;
+  let preferences=null;
   let headerDrag=null;
   const windowPositions=new WeakMap();
   const buttons=new Map();
-  const surface=mountFolderSurface(body,{button:action,onDrop:onSpatialDrop,openNote,openFolder:openInside});
+  const surface=mountFolderSurface(body,{button:action,onDrop:onSpatialDrop,previewGrid,onSelectionAction,onNoteMenu,openNote,previewNote,openFolder:openInside,changePreferences});
+  function changePreferences(change){
+    if(!current || current.grid || !preferences)return;
+    surface.cancelGesture();
+    preferences={...preferences,...change};
+    setFolderPreferences(spaceId(),current.id,preferences);
+    renderPanel();
+  }
+  function updateViews(){
+    views.hidden=!!current.grid;
+    if(current.grid)return;
+    modes.setAttribute('aria-label',tr('Вид папки','Folder view'));
+    const tiled=preferences.mode==='tiles';
+    const labels=[tr('Плитки','Tiles'),tr('Карта','Map')];
+    viewButtons.forEach((b,i)=>{
+      localized(b,labels[i]);b.lastElementChild.textContent=labels[i];
+      b.setAttribute('aria-pressed',String(b.dataset.folderView===preferences.mode));
+    });
+    sort.hidden=!tiled;
+    localized(sort,tr('Сортировка','Sort by'));
+    sort.options[0].textContent=tr('По имени','By name');
+    sort.options[1].textContent=tr('По изменению','Last modified');
+    sort.value=preferences.sort;
+    arrange.hidden=tiled;
+    arrange.lastElementChild.textContent=tr('Упорядочить','Arrange');
+    localized(arrange,arrange.lastElementChild.textContent);
+  }
   function openInside(id) {
     if(docked)tabs.pin(id);
     else open(id);
@@ -54,7 +98,7 @@ export function mountMapFolders(stage,{openNote,add,actions,files,noteLabel,note
     if(!current)return;
     finishHeaderDrag();
     const marker=projection?.owners.get(current?.id);
-    current=null;pickerTarget=null;docked=false;updatePresentation();
+    current=null;preferences=null;pickerTarget=null;docked=false;updatePresentation();
     panel.removeAttribute('data-folder-target');surface.close();title.textContent='';
     panel.classList.remove('file-over');
     onFolderChange?.();
@@ -64,7 +108,7 @@ export function mountMapFolders(stage,{openNote,add,actions,files,noteLabel,note
     const area=space?.areas.find(a=>a.id===id);
     if (!area || !projection?.owners.has(id)) return;
     if(current?.id!==id)finishHeaderDrag();
-    if(current?.id!==id)prepareFolder?.(area);
+    if(current?.id!==id)preferences=null;
     current=area;docked=!!tabs?.pinned(id);panel.dataset.folderTarget=id;
     updatePresentation();placeWindow();
     renderPanel();
@@ -72,23 +116,48 @@ export function mountMapFolders(stage,{openNote,add,actions,files,noteLabel,note
     if(focus && visible) panel.focus({preventScroll:true});
   }
   function localized(button,label) {button.title=label;button.setAttribute('aria-label',label)}
+  function showMatches(){
+    surface.highlight(matches,matchedAreas);
+    count.hidden=!matches;
+    count.textContent=matches?tr('{here} из {total} здесь','{here} of {total} here',
+      {here:matchedAreas.get(current.id)??0,total:matches.size}):'';
+  }
   function renderPanel() {
     const label=areaDisplayName(current);
+    // Dropping a framed group into an open folder should reveal its drawing,
+    // unless the user has explicitly chosen tiles for this folder.
+    const saved=getFolderPreferences(spaceId(),current.id);
+    if(saved)preferences=saved;
+    else if(preferences?.mode!=='map'){
+      let spatial=current.grid || space.mapInk?.some(item=>item.areaId===current.id);
+      let count=0, canvases=0;
+      for(const note of space.notes){
+        if(note.areaId!==current.id)continue;
+        if(note.mapGroupId){spatial=true;break}
+        count++;
+        if(!Object.hasOwn(note,'sealed') && (note.type==='canvas' || isDrawingPath(note.title) ||
+           note.body?.some(block=>block?.type==='drawing' && block.presentation!=='table')))canvases++;
+      }
+      const size=preferences?.size ?? (canvases>count/2 ? 2 : 1);
+      preferences={mode:spatial?'map':'tiles',sort:'name',size};
+    }
+    updateViews();
     const children=space.areas.filter(area=>area.parentId===current.id && visibleAreas.has(area.id))
       .map(item=>({item,label:areaDisplayName(item),icon:item.grid?'slots':'folder'}));
-    surface.show(space,current,children,noteLabel,noteIcon);
-    surface.highlight(matches,matchedAreas);
+    surface.show(space,current,children,noteLabel,noteIcon,preferences);
+    showMatches();
     title.textContent=label;panel.setAttribute('aria-label',label);
     localized(up,tr('В родительскую папку','Go to parent folder'));up.hidden=!projection.owners.has(current.parentId);
     localized(closeBtn,tr('Закрыть папку','Close folder'));localized(more,tr('Действия с папкой','Folder actions'));
     localized(dockBtn,tr('Открыть во вкладке','Open in a tab'));
     localized(undockBtn,tr('Открыть поверх карты','Open over the map'));
-    localized(newItem,tr('Добавить в папку','Add to folder'));addLabel.textContent=tr('Добавить','Add');
+    localized(newItem,tr('Добавить в папку','Add to folder'));addLabel.textContent=tr('В папку','Add here');
 
   }
-  let visibleAreas=new Set(),matches=null,matchedAreas=new Set(),cameraKey='',movingAreas=null,showLinks=true;
+  let visibleAreas=new Set(),matches=null,matchedAreas=new Map(),cameraKey='',movingAreas=null,showLinks=true;
   let selectedAreas=null,selectedCount=0;
   function update(next,areas,projected) {
+    if(space!==next)preferences=null;
     space=next;projection=projected;visibleAreas=new Set(areas.map(a=>a.id));cameraKey='';
     const keep=new Set();
     for (const a of projected.markers) {
@@ -144,12 +213,17 @@ export function mountMapFolders(stage,{openNote,add,actions,files,noteLabel,note
     }
   }
   function highlight(found) {
-    matches=found;matchedAreas=new Set();
+    matches=found;matchedAreas=new Map();
     const anchors=[];
     if(found?.size && buttons.size) {
-      const byId=new Map(space.areas.map(a=>[a.id,a]));
       for (const n of space.notes) if(found.has(n.id) && projection.owners.has(n.areaId)) {
-        for(let a=byId.get(n.areaId);a && !matchedAreas.has(a.id);a=byId.get(a.parentId))matchedAreas.add(a.id);
+        matchedAreas.set(n.areaId,(matchedAreas.get(n.areaId)??0)+1);
+      }
+      // Roll up once per branch, including nested folders and grids.
+      for(const {area,depth} of areaTreeRows(space.areas).reverse()){
+        if(!depth || !matchedAreas.has(area.id))continue;
+        const parent=area.parentId;
+        matchedAreas.set(parent,(matchedAreas.get(parent)??0)+matchedAreas.get(area.id));
       }
     }
     for(const [id,b] of buttons){
@@ -157,7 +231,7 @@ export function mountMapFolders(stage,{openNote,add,actions,files,noteLabel,note
       const anchor=projection.owners.get(id)?.anchor;
       if(anchor && matchedAreas.has(id))anchors.push(anchor);
     }
-    if(current)surface.highlight(found,matchedAreas);
+    if(current)showMatches();
     return anchors;
   }
   function setVisible(show) {
@@ -201,11 +275,16 @@ export function mountMapFolders(stage,{openNote,add,actions,files,noteLabel,note
   header.addEventListener('pointerdown',event=>{
     if(docked || !tabs || headerDrag || !event.isPrimary || event.button!==0 ||
        event.target.closest('button,input,select,a'))return;
+    // WebKit can start dragging the selected title on a second grab. That
+    // steals both the pointer stream and Escape from the folder window.
+    event.preventDefault();
+    panel.focus({preventScroll:true});
     const rect=panel.getBoundingClientRect(),bounds=stage.getBoundingClientRect();
     headerDrag={pointer:event.pointerId,x:event.clientX,y:event.clientY,
       left:rect.left-bounds.left,top:rect.top-bounds.top,limits:movementLimits()};
     header.setPointerCapture(event.pointerId);
   });
+  header.addEventListener('dragstart',event=>event.preventDefault());
   header.addEventListener('pointermove',event=>{
     const drag=headerDrag;
     if(drag?.pointer!==event.pointerId)return;
@@ -244,7 +323,9 @@ export function mountMapFolders(stage,{openNote,add,actions,files,noteLabel,note
     host.addEventListener('dragover',fileDrop);host.addEventListener('drop',fileDrop);
     host.addEventListener('dragleave',e=>{const t=e.target.closest('[data-folder-target]');if(!t?.contains(e.relatedTarget))t?.classList.remove('file-over')});
   }
-  return {layer,panel,open,close,update,sync,highlight,setVisible,groupTarget,pointAt:surface.pointAt,center:surface.center,fit:surface.fit,
+  return {layer,panel,open,close,update,sync,highlight,revealNote:surface.revealNote,setVisible,groupTarget,pointAt:surface.pointAt,center:surface.center,fit:surface.fit,
+    card:surface.card,marker:id=>buttons.get(id),get busy(){return !!headerDrag || surface.busy},
+    showMap:()=>{if(preferences?.mode!=='map')changePreferences({mode:'map'})},
     freePoint:(id=current?.id)=>surface.freePoint(id,space),get id(){return current?.id},get docked(){return docked},
     get markers(){return projection?.markers || []},
     owner:id=>projection?.owners.get(id)};

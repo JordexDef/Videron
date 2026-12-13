@@ -8,7 +8,7 @@ Videron gives every note a place on a map. Your first workspace opens on an empt
 
 A local Windows build produces `build/bin/Videron.exe`. To switch versions, close Videron and run the new executable. Windows needs the Microsoft Edge WebView2 Runtime. The editor, canvas, fonts, search and built-in extension are bundled with the app. You can work on notes offline. [Build the desktop app](../README.md#build-the-desktop-app)
 
-Use **Language** at the bottom of the sidebar to select English, Russian or an installed language pack. The setting takes effect immediately and is saved on this device. On first launch, look for **Язык** and select **English**.
+Use **Settings → Language** to select English, Russian or an installed language pack. The setting takes effect immediately and is saved on this device. On first launch, open **Настройки → Язык** and select **English**.
 
 On first launch, **Settings → Theme → Use system setting** follows the appearance of Windows or macOS. The map, editors and open dialogs update when the system switches themes. Choose **Light** or **Dark** to keep a fixed theme. Videron remembers this choice on this device across workspaces.
 
@@ -18,19 +18,29 @@ The sidebar shows notes inside their folders and grids. Click the arrow beside a
 
 ### Folders on the map
 
-Choose **Add → Folder…** and give the folder a name. Click its icon to open a small map over the main map. Drag notes and scripts to arrange them. Drag the background to pan, or scroll to zoom inside the folder. Drag the window by its title to reposition it. Drop the title on the tab strip to open the folder as a tab.
+Choose **Create ▾ → Folder…**, enter a name and click the folder icon to open it over the main map. Drag the window by its title to move it, or drop the title on the tab strip to open the folder as a tab.
 
-To move a frame already grouped with notes, drag its edge onto the folder icon or drop it at a spot on the open canvas. The frame and its contents keep their relative positions. Drag the group onto a subfolder or back onto the main map to move it again. **Ctrl+Z** (**⌘Z** on macOS) undoes the entire move. Deleting a folder moves its contents up one level.
+- **Tiles** shows subfolders first. Each badge counts the notes and folders directly inside that subfolder. Choose **By name** or **Last modified**. Use **−** and **+** to switch between three sizes. Large tiles show previews. Folders where most notes are drawings start at this size.
+- **Quick Look** lets you browse without opening the editor. Hover over a note in the folder, on the map or in the list and tap **Space**. Use **←** and **→** to browse, **Enter** to open and **Esc** to close. Notes protected by a separate password and notes with credential blocks show a lock in place of their contents.
+- **Map** opens by default for folders with drawings on the folder background or grouped notes. Drag items to place them, drag the background to pan and scroll to zoom. **Arrange** lines up the notes and subfolder icons in this folder only. Pinned items, groups, drawings, grids and the layouts inside subfolders stay in place. Press **Ctrl+Z** (**⌘Z** on macOS) once to undo the arrangement.
 
-Inside a folder, **Add** creates notes and subfolders, and **Add files…** copies files from your computer. You can also drop files directly onto the canvas. Python scripts, text, tables and images open in the corresponding editors. Other files appear as attachments with a **Save file…** button. Each file can be up to 16 MiB, with up to 32 MiB per batch.
+Hovering over an item highlights its location in the sidebar and vice versa. Select a folder name in the path above the map to return to that folder.
+
+In **Tiles**, **Ctrl+click** (**⌘+click** on macOS) the first tile, then **Shift+click** the last to select a range in the current sort order. Right-click a selected note and choose **Move to folder…** to move the selection. **To the main map** moves notes out of their folder.
+
+Switching views or sorting tiles preserves your map layout. Videron remembers the view, sort order and icon size for each folder on this device.
+
+To move a frame already grouped with notes, drag its edge onto the folder icon or drop it at a spot on the open canvas. The frame and its contents keep their relative positions. Drag the group onto a subfolder or back onto the main map to move it again. **Ctrl+Z** (**⌘Z** on macOS) undoes the entire move. Deleting a folder moves its contents up one level. If older notes share the same position, open the folder menu and choose **Separate overlapping notes**. Pinned notes and groups stay in place.
+
+Inside a folder, **Add here** creates notes and subfolders, and **Add files…** copies files from your computer. You can also drop files directly onto the canvas. Python scripts, text, tables and images open in the corresponding editors. Other files appear as attachments with a **Save file…** button. Each file can be up to 16 MiB, with up to 32 MiB per batch.
 
 ### Import notes
 
-Choose **Add → Import from Obsidian or files…** on the map, or use the same command in the space menu. Choose **Notes folder…** and select your whole Obsidian vault to copy its notes, subfolders and referenced local images. **ZIP or file…** accepts a zipped vault, a Notion **Markdown & CSV** export or individual Markdown, Excalidraw, CSV and TSV files. Supported Excalidraw shapes open as editable drawings, including drawings in previously imported Obsidian notes.
+Choose **Create ▾ → Import from Obsidian or files…** on the map, or use the same command in the space menu. Choose **Notes folder…** and select your whole Obsidian vault to copy its notes, subfolders and referenced local images. **ZIP or file…** accepts a zipped vault, a Notion **Markdown & CSV** export or individual Markdown, Excalidraw, CSV and TSV files. Supported Excalidraw shapes open as editable drawings, including drawings in previously imported Obsidian notes.
 
-Review the counts of notes, folders and images, then choose **Add to map**. The map moves to the copies. Click **Import · source name** in the confirmation to see what arrived. Later, open that folder or any of its subfolders in the sidebar and choose **Show on map**. Links between notes become map connections, and CSV and TSV files open as data notes. **Ctrl+Z** (**⌘Z** on macOS) immediately after the import undoes the batch.
+Review the counts of notes, folders and images, then choose **Add to map**. The map moves to the copies. Click **Import · source name** in the confirmation to see what arrived. Later, click that folder or a subfolder in the sidebar to reopen it. Links between notes become map connections, and CSV and TSV files open as data notes. **Ctrl+Z** (**⌘Z** on macOS) immediately after the import undoes the batch.
 
-To tidy an existing import, right-click its folder in the sidebar and choose **Arrange on map**. Videron arranges the notes by subfolder and keeps pinned, grouped and grid notes in place. Press **Ctrl+Z** (**⌘Z** on macOS) once to restore the previous positions.
+If an older import looks scattered, switch to **Tiles** to browse it. To change the map layout, right-click the folder in the sidebar and choose **Arrange on map**. Repeat inside any subfolder you want to tidy.
 
 To take notes out of a folder, drag them onto the main map. You can also right-click the selection and choose **To the main map**. **Ctrl+Z** restores the original folder and positions.
 
@@ -46,9 +56,9 @@ Markdown and ZIP exports are unencrypted. An encrypted workspace requires explic
 
 ### Quick notes
 
-Choose **Add → Quick note** on the map. To add another entry, hover over the bubble or select it. Click **+ Entry** to type, or the microphone beside it to dictate. Click **Save** or press **Ctrl+Enter** (**⌘Enter** on Mac). The entry appears at the top. Zoom in and hover over the bubble to read the latest entry without opening the note.
+Choose **Create ▾ → Quick note** on the map. To add another entry, hover over the bubble or select it. Click **+ Entry** to type, or the microphone beside it to dictate. Click **Save** or press **Ctrl+Enter** (**⌘Enter** on Mac). The entry appears at the top. Zoom in and hover over the bubble to read the latest entry without opening the note.
 
-If you leave a typed draft with **Esc** or click elsewhere, click **+ Entry** to resume it. Use the trash button to discard it. Drafts stay in memory until you lock or quit Videron. Leaving an encrypted space clears its drafts. In a note with its own password, save the entry before leaving.
+If you leave a typed draft with **Esc** or click elsewhere, click **+ Entry** to resume it. Use the trash button to discard it. Drafts stay in memory until you lock or quit Videron. Leaving an encrypted space clears its drafts. In a note with its own password, **Esc** offers **Continue editing** or **Discard**. Save the entry before leaving the note or locking the app.
 
 Offline dictation is available on Windows x64, macOS (Intel and Apple silicon), and Linux (x64 and ARM64). Choose a microphone and language under **Settings → Voice input**. **Real time**, the initial mode, previews words as you speak Russian or English. The preview can revise a word as you continue speaking. Click **Stop dictation** to review and edit the text, or **Save** to finish recognition and add the entry in one step.
 
@@ -60,9 +70,9 @@ Open the note to format, move or delete an entry. Choose **Find entry** or press
 
 ## Data notes
 
-Choose **Add → Python script** to keep a runnable script in the workspace. In an existing data note, choose **Python** as its format or insert a `.py` file into an empty note. **Run Python** (**Ctrl+Enter**, or **⌘Enter** on macOS) runs the current text with the Python 3 installed on this computer, using your account and home directory. The terminal displays output as it arrives and accepts replies to `input()`. **Stop** ends the run. Closing the editor also stops it. Opening, importing or syncing a note never starts its script.
+Choose **Create ▾ → Python script** to keep a runnable script in the workspace. In an existing data note, choose **Python** as its format or insert a `.py` file into an empty note. **Run Python** (**Ctrl+Enter**, or **⌘Enter** on macOS) runs the current text with the Python 3 installed on this computer, using your account and home directory. The terminal displays output as it arrives and accepts replies to `input()`. **Stop** ends the run. Closing the editor also stops it. Opening, importing or syncing a note never starts its script.
 
-Choose **Add → Data note** to create a note with a line editor. Type, paste text, or use **Insert file…**. When you insert a file into an empty note, its extension helps the editor select the format. Supported formats include JSON, JSON Lines, CSV, TSV, JavaScript, TypeScript, Python and SQL.
+Choose **Create ▾ → Data note** to create a note with a line editor. Type, paste text, or use **Insert file…**. When you insert a file into an empty note, its extension helps the editor select the format. Supported formats include JSON, JSON Lines, CSV, TSV, JavaScript, TypeScript, Python and SQL.
 
 The **Lines** menu acts on the selected lines or, with no selection, the whole document. Sort in either direction, remove duplicate or empty lines, or trim whitespace. Removing duplicates keeps the first exact match. Sorting recognizes numbers in text, so `item2` comes before `item10`. **Ctrl+Z** undoes the whole operation, **Ctrl+F** opens find and replace, and **Ctrl+G** jumps to a line. On a Mac, use **⌘** for these editor shortcuts.
 
@@ -70,9 +80,9 @@ Use **Table** to open CSV or TSV, including data pasted into a plain text note. 
 
 Click a column heading to sort. Its arrow shows the direction. Click again or press **Enter** on the heading to reverse it. **Remove duplicates…** compares all columns by default. To compare a subset, choose **Selected columns** and mark the headings. For example, selecting city and date keeps the first row for each city–date pair in the current order, including that row’s other fields. Apply the operation to see how many rows were removed.
 
-Turn off the first-row header if your file begins with data. The choice is saved per note. The parser handles quoted fields, embedded delimiters and line breaks. Double-click a cell to jump to it in the source text. Undo sorting or deduplication directly in the table with **Ctrl+Z** or **⌘Z**.
+Turn off the first-row header if your file begins with data. The choice is saved per note. Double-click a cell or press **F2** to edit it. You can also start typing to replace the selected value. **Enter** saves and moves down, **Tab** moves across, **Shift+Enter** inserts a line break and **Esc** cancels the edit. Videron adds any missing separators and escapes quotes automatically.
 
-With a cell selected, **Ctrl+C** copies its full value and **Ctrl+Arrow** moves to the edge of its row or column. **Enter** opens the cell in the source text. **Esc** cancels an ongoing sort or import and keeps the editor open.
+With a cell selected, **Ctrl+C** copies its full value and **Ctrl+Arrow** moves to the edge of its row or column. Choose **Open in text** to see an existing field in the source. Undo edits, sorting or deduplication directly in the table with **Ctrl+Z** or **⌘Z**. **Esc** cancels an ongoing sort or import and keeps the editor open.
 
 ## Use the map
 
@@ -80,14 +90,21 @@ Press **F1** on the map for its controls. With the map focused, **+** and **−*
 
 In an open note, **Ctrl+S** (**⌘S** on Mac) writes your current edits to local storage immediately. You can save a formula while the caret is still in its field. Autosave continues as you type.
 
+### Tabs and navigation
+
+- To copy a selection of text, an image or an attachment from a text note, drag it over another tab for half a second and drop it in the document. You can also drag a file from your computer into a text note. A quick note adds dropped text as its newest entry. A canvas accepts text or images. In a data note, use Text mode for dropped text. Undo the insertion with **Ctrl+Z** (**⌘Z** on macOS). For notes with a separate password, use manual copy and paste.
+- Opening a note adds a tab. Click to switch or drag to reorder. When titles match, tabs show the folder names. Return to an unchanged note in the same session to resume at your previous position.
+- **Back** and **Forward** retrace visits to notes, folders and views, including links you followed. Use the tab strip arrows, **Alt+← / →** (**⌘[ / ⌘]** on macOS) or the side buttons on your mouse.
+- **Esc** leaves the editor and keeps the tab open. Click **×** to close the tab. **Ctrl+Shift+T** (**⌘⇧T** on macOS) restores the last closed tab in its original position.
+- Press **F8** in a note for **Focus mode**. Move the pointer to the top edge of the window to reveal the tabs and tools temporarily. Press **F8** again or **Esc** to exit this mode.
+
 ### Create, read and link notes
 
-- Choose **New note** in the upper left to start a text note, or **New canvas** to arrange objects freely. The shortcuts are **Ctrl+N** and **Ctrl+Shift+N**. The editor's back button names your destination, whether it is the map, a list, an area or your search results.
-- Open a note to add it to the tab strip above the map and editor. Click a tab to switch, drag to reorder or click **×** to close it. The back button leaves the tab available.
+- Choose **Create** (**Ctrl+N**) for text or **Create ▾ → Canvas note** (**Ctrl+Shift+N**) for a canvas. When a folder is open, both the shortcuts and the note types in **Create ▾** add notes there. Close the folder to create on the main map.
 - Double-click a node or its visible title to open it, or drag either to move it. Right-click to pin the note or create a link. Pinned notes stay in position when linked notes pull toward each other.
 - Turn on **View → Free layout** to hide link lines and stop automatic movement. Drag a note or a whole selection to place it, including pinned notes. Drop the selection inside an area to move the notes there, or on a grid to use the highlighted slots. Turning free layout off resumes automatic movement using the existing links.
 - Right-click a note and choose **Appearance**, or select it and click the palette button. Set its shape, color and icon. Reset the color to inherit the area's color. The 288 SVG icons are searchable by English or Russian name. [Lucide](https://lucide.dev/license) · [Phosphor Duotone](https://github.com/phosphor-icons/core)
-- Type the same tag, such as `#observation`, in two notes to link them. Their nodes will move toward each other. For a manual link, select the chain tool and click two nodes. The editor lists linked notes and backlinks.
+- Type the same tag, such as `#observation`, in two notes to link them. For a manual link, click two nodes with the chain tool. In a folder, the sidebar or the list, right-click a note and choose **Link to another note**. Find the other note by its title or folder name. The editor lists links and backlinks.
 - Zoom in to 175% to read a note on the map. Use the card's arrows to browse excerpts, the pin to remember an excerpt, and the title to open the editor. Toggle **Read as you zoom** under **View**.
 - Use the mouse wheel to zoom. **H** switches to panning, **V** switches back to selection and **F** fits the whole map to the window. Right-click an empty spot to create a note there.
 
@@ -106,11 +123,13 @@ Grouping a note from a grid frees its seat. Undoing the grouping restores the se
 ### Routes, charts and search
 
 - In an open note, **Ctrl+F** finds text and **Ctrl+H** opens replacement (**⌘F** and **⌥⌘F** on macOS). Use **Enter** or **Shift+Enter** in the find field to move between matches. The text and canvas editors support case, whole-word and regular-expression matching. In regex mode, use `$1`, `$2` and so on to reuse captured text in the replacement. **Replace all** is a single undo step. **Esc** closes the panel. Credential entries are excluded.
-- Open **Routes**, create a route, and click the notes in presentation order. Reorder the stops and pick an excerpt for each. Save the route and press Play. **←** and **→** move between stops. **Esc** returns to your original map view.
+- Open **View → Routes**, create a route, and click the notes in presentation order. Reorder the stops and pick an excerpt for each. Save the route and press Play. **←** and **→** move between stops. **Esc** returns to your original map view.
 - Choose **Progress from table…** in an area's menu, then pick a cell and a target. A value of 7 with a target of 10 fills 70% of the outline. Choose **Chart from table…** on a note to link it to a series. Hover over the note to see the chart. Both features read from tables in the current space, including calculated values.
 - On the map, **Ctrl+K** opens search in the current workspace. With an empty query you see recently modified notes. Type a word or phrase to see the matching line, note type and area. An exact title comes first. Open **Filters** to search only titles, note contents or tags, or limit results by note type, area and pin status. Case sensitivity and JavaScript regular expressions are also available. **Clear** keeps the query.
 - If a note has several matches, use the number beside its result to browse them. The arrows or **Alt+← / →** change the preview. Click **Open** or press **Enter** in the search field to jump to the displayed match.
-- Choose **Highlight on map** to outline the matching notes in amber. Other notes remain visible and selectable. Open a highlighted bubble to jump to the match, or click the search field to return to the results. **Esc** or the close button beside the count restores the original map position and zoom.
+- Hover over a result and choose **Show in folder** or **Show on map** to highlight just that note without opening the editor.
+- If a plain text search finds nothing, choose **Create “…”** to use the query as a new note title. Check the destination below the title. A folder selected in **Filters** takes precedence over the current folder. Pressing **Enter** in the search field alone never creates a note.
+- Choose **Highlight on map** to outline the matching notes in amber. Other notes remain visible and selectable. The folder header counts results in the folder and its subfolders. Open a highlighted bubble or a note marked with an amber dot in the sidebar to jump to the match, or click the search field to return to the results. **Esc** or the close button beside the count restores the original map position and zoom.
 - **Ctrl+Shift+F** searches the space from the map or any note editor. In a text paragraph, **Ctrl+K** inserts a link. You can also use the magnifier at the top of the editor for workspace search. Click a result or press **Enter** to scroll to a match and briefly highlight it. This works in titles, paragraphs, code blocks, data notes and table cells in notes or on canvases. **Back to results** restores the query, filters and selected row.
 - Search runs locally. Unlock an encrypted library or folder space to search its notes. Notes with their own password stay out of workspace results even while open in an editor. Locking the space closes its search.
 
@@ -119,13 +138,13 @@ Grouping a note from a grid frees its seat. Undoing the grouping restores the se
 In the **Folders and notes** tree, **Ctrl+click** (**⌘+click** on macOS) toggles individual folders or notes. **Shift+click** selects the visible rows between two items. Drag selected notes onto a folder to move them together. **Delete** removes the selected rows. **Ctrl+Z** (**⌘Z** on macOS) undoes the batch.
 
 - Existing freeform areas open as folders. Empty folders stay on the map and in the tree. Select a folder tile with the selection box and press **Delete** to move its contents up a level.
-- Select folder tiles, notes and drawings together with the selection box. Drag from an item to move the whole selection. Open a folder to see its contents at their original positions within it. **Esc** cancels the drag and **Ctrl+Z** restores the selection's positions.
+- Select folder icons, notes and drawings together with the selection box. Drag from an item to move the whole selection. Open the folder's **Map** to see its contents at their original positions. **Esc** cancels the drag and **Ctrl+Z** restores the selection's positions.
 - Drag a folder onto another folder to nest it. Pause over a collapsed folder in the tree to reveal its contents. Drop on **Top level** to move it to the root. Use **…** to create a subfolder, rename the folder or delete it.
 - Press **Delete** and confirm to remove selected notes from the map or list. After a move or deletion, click **Undo** in the notification or press **Ctrl+Z** on the map or in the list. Each open space remembers the 20 most recent moves and deletions in order. Restoring a note brings back its content, appearance and links in both directions.
 
 ### Grids and stage tracks
 
-- For aligned rows, choose **Add → Grid…** on the map. Set the number of columns and rows (1–100 each) and click **Create grid**. You can leave the name blank. To put the grid at a particular spot, right-click there and choose **Create grid here…**. Drag notes onto a slot marker. The highlight previews the slots the group will occupy, taking occupied slots into account. Notes stay in their slots and retain their links. Drag the title to move the whole grid. An unnamed grid shows a small grip at the top when you hover over it or select an empty cell. In the area's list view, **Show on map** takes you to its slots.
+- For aligned rows, choose **Create ▾ → Grid…** on the map. Set the number of columns and rows (1–100 each) and click **Create grid**. You can leave the name blank. To put the grid at a particular spot, right-click there and choose **Create grid here…**. Drag notes onto a slot marker. The highlight previews the slots the group will occupy, taking occupied slots into account. Notes stay in their slots and retain their links. Drag the title to move the whole grid. An unnamed grid shows a small grip at the top when you hover over it or select an empty cell. In the area's list view, **Show on map** takes you to its slots.
 - Double-click an empty slot to create a text note, or an occupied one to open its note. Inside a regular grid, dragging a note onto an occupied slot swaps the two. When space allows, a group retains its layout as it moves. Within the same stage of a track you can also swap two notes. **Ctrl+Z** undoes the whole move.
 - To bring columns closer together, drag the grid's lower-right corner left. Drag up to bring rows closer or diagonally to adjust both. For precise values, hover over the grid and click the settings button at the top. **Grid spacing** accepts separate horizontal and vertical distances from 24 to 320 map units. **Esc** cancels the drag. **Ctrl+Z** restores the spacing and note positions.
 - To free a slot, drag one or more notes beyond the grid or track and drop them in an empty part of the map. Notes leaving a nested grid go to the nearest freeform parent area or, if there is none, to the top level. **Esc** cancels the drag and **Ctrl+Z** restores the original slots. For a single note, you can also choose **Take out of grid**.
@@ -238,11 +257,31 @@ Choose **Decide later** or press **Esc** to leave both versions available. You c
 
 **Check an edit.** After editing a note, look for **Saved to server**. While offline, you can continue editing. Videron sends the pending changes when the connection returns. Click the status at the bottom of the sidebar for the server address and sync details. [Set up and connect to Videron Sync](server-setup.md)
 
-**Reconnect when you open a space.** Reopening a linked space resumes sync after unlocking it if necessary. For manual connections, open **Sync settings…** and clear **Connect when this space opens**. The next time you open that space, use **Sync paused → Connect** to sync for the session. **Disconnect on this computer** removes the saved connection.
+**Reconnect when you open a space.** Reopening a linked space resumes sync after unlocking it if necessary. For manual connections, open **Sync settings…** and clear **Connect when this space opens**. The next time you open that space, use **Sync paused → Connect** to sync for the session. **Disconnect on this computer** removes this working copy’s saved connection. To stop another computer from syncing any project on the server, open [**Server devices…**](server-setup.md#manage-devices) in the same settings.
 
 On Windows, the local library normally lives at `%APPDATA%\Videron\workspace.json`. For spaces stored in separate folders, the library keeps the names, paths and encryption status. To remove a working copy from the list on one computer, choose **Spaces on this computer… → Remove from list**. Its files stay in their folder. The optional **Also delete the working copy from this folder** checkbox removes the notes and history from disk. The project remains on the Videron server.
 
 Videron writes a snapshot to a temporary file, then replaces the previous version after a successful write. Closing the window normally waits for pending changes to save. Libraries with configurable spaces use schema version 3. Videron also reads schemas 1 and 2. Embedded images increase file size and memory use.
+
+### Server backups
+
+Open the connected space and choose **Settings → Space protection → Server backups…**. You can also reach the list from **Sync settings… → Server backups…**. Each row shows the date, time, size, source and encryption status. If prompted to update, install a server build that supports backups.
+
+**Restore without overwriting your work**
+
+1. Choose **Restore…** beside the version you want.
+2. Keep the suggested name with the backup date or enter a new, unused name.
+3. Choose **Create and open**. Videron opens a separate space on this computer with sync off. The original working copy and server project stay unchanged.
+
+The new space includes the revision history up to that backup. An encrypted copy keeps the same space password. An unencrypted copy stays unencrypted.
+
+**Create and keep backups**
+
+Before a major edit, wait for **Saved to server**, then choose **Create backup**. If sync is paused, reconnect first. The server also checks for changes every 15 minutes. After the first backup, it saves a new one automatically only if the project changed and at least 24 hours have passed since the last automatic or manual backup.
+
+**Backups to keep** defaults to **3** per project. Choose **1–30** and click **Save**. Both kinds share the same limit. At capacity, each new backup replaces the oldest, even if you made it manually. If lowering the limit or creating a manual backup would remove copies, Videron asks you to confirm. Removal is permanent.
+
+**Delete from server…** also deletes that project's automatic and manual backups. [Maintenance archives](server-setup.md#managed-backups) are separate and do not count toward the limit. Keep a copy on another disk in case the server drive fails.
 
 ## Encryption
 
@@ -258,19 +297,33 @@ Videron encrypts the title, text, searchable copy, tags, code, drawings, tables 
 
 Set a note's title in the editor. The map, sidebar and tabs show that title while the note is unlocked. A locked note shows a textured placeholder. The title is encrypted with the note. Older versions could store a separate map label in readable form. The next time you unlock and save such a note, Videron moves that label inside the encrypted record and keeps the title you set in the editor.
 
-Videron stores the visible appearance with the map, alongside the node’s position, area membership, pin, manual links, timestamps and open count. Space search and extensions exclude the note's protected contents. Earlier versions saved in an unencrypted folder remain readable in its history, including copies on the sync server, other devices and in backups. To protect the entire history, enable folder encryption when creating the space, before you add notes.
+Videron stores the visible appearance with the map, alongside the node’s position, folder, pin, manual links, timestamps and open count. Space search and extensions exclude the note's protected contents. A note password protects versions saved while it is enabled. Earlier plaintext versions remain readable in the history until you encrypt the space. After that, the space password alone unlocks those earlier versions. Versions saved with a note password still require it as well.
 
-**Protect a space.** Open the space menu and choose **Space protection…**. **Set library password** protects every space stored in the local library, along with its list of linked folders and installed extensions. For just the current space, **Separate space password…** moves it to a folder with its own password. In an existing unencrypted folder, **Create encrypted copy…** writes its current notes and map to another folder with a new history. The original, its older history and any existing copies on the server keep their previous protection.
+**Protect an existing space.** Open **Settings → Space protection → Encrypt space…**. Enter and confirm a space password, then choose **Encrypt**.
+
+- If the space lives in the local library, Videron moves just that space to its own encrypted folder on this computer. **Set library password** protects the library itself, including all spaces still inside it, the list of linked folders and installed extensions.
+- If the space already has a folder, Videron encrypts the map, notes, attachments and full revision history in place. **Create encrypted copy…** starts a separate history in another folder and leaves the original and its server project unchanged.
+- For a linked project, update Videron Sync and the app on each computer first. Stay connected until Videron confirms that it has encrypted the local and server histories. On each other computer, choose **Enter space password…** in **Sync settings…**. Until then its local copy retains its previous protection. Videron encrypts offline edits and compares versions when sync resumes.
+
+Before you confirm, check how many backups Videron Sync found. It also encrypts this project in matching [server backups](#server-backups) and configured [maintenance archives](server-setup.md#managed-backups). Keep the space password for recovery. Exports, third-party backups outside the managed folder and copies on disconnected servers keep their previous protection.
+
+If the connection drops before confirmation, keep the new password, reconnect and check sync. If Videron asks you to finish cleanup, reopen the space.
 
 **Auto-lock.** Under **Settings → Auto-lock**, select an idle interval in minutes or **No idle timer** (the default). Input restarts the idle timer. **Lock now** ends access immediately. Locking Windows also covers protected content and saves pending edits before releasing keys, even with the idle timer off. If both the library and a note have passwords, you enter each one to return to the note.
 
-Use a long, unique passphrase and store it in your password manager. Recovering access requires the password. The desktop app encrypts data with AES-256-GCM and derives the key with Argon2id using 64 MiB of memory, three passes and four threads. Each new password setup receives a random salt and each write uses a fresh random nonce. Earlier backups and separately exported files keep the form in which you saved them. [Argon2id parameters in RFC 9106](https://www.rfc-editor.org/rfc/rfc9106.html#section-4)
+Use a long, unique passphrase and store it in your password manager. Recovering access requires the password. The desktop app encrypts data with AES-256-GCM and derives the key with Argon2id using 64 MiB of memory, three passes and four threads. Each new password setup receives a random salt and each write uses a fresh random nonce. [Argon2id parameters in RFC 9106](https://www.rfc-editor.org/rfc/rfc9106.html#section-4)
 
 ### Touch ID on macOS
 
 On a Mac with Touch ID set up, enter the password for a protected note, space or library and select **Use Touch ID on this Mac**. Next time, choose **Unlock with Touch ID** in that item's unlock dialog. Each item has its own setting. Choose **Turn off Touch ID on this Mac** in the dialog to clear it.
 
 Videron saves an encrypted copy of the derived unlock key, protected by the Secure Enclave and the fingerprints enrolled on that Mac. Set up Touch ID again using your Videron password if you change the enrolled fingerprints or move to another Mac.
+
+### Saved access on macOS
+
+When opening a protected note, space or library with its password, you can select **Remember access on this Mac**. Next time choose **Open with saved key** in the unlock dialog. This setting starts off for each item. Choose **Forget saved key** in the same dialog to remove saved access.
+
+The macOS login keychain encrypts the derived unlock key and controls which app can read it. Videron keeps no copy of the original password for this feature. Someone who can use Videron in your unlocked Mac account can open any item you chose to remember. The key stays on this Mac, and an app update may require you to enable saved access again with your password. [macOS Keychain access controls](https://developer.apple.com/documentation/security/access-control-lists)
 
 ## AI agents and notes
 
@@ -308,7 +361,7 @@ Zoom in on a task to read its status on the map, even if its description is empt
 
 ### Language packs
 
-Choose **Extensions → Install from JSON**, select a language pack, then click **Use language** beside its name. The language also appears in the sidebar selector. To install a revised translation, click **Update…** on the pack. Removing the active pack switches the interface to English.
+Choose **Settings → Extensions → Install from JSON**, select a language pack, then click **Use language** beside its name. The language also appears in **Settings → Language**. To install a revised translation, click **Update…** on the pack. Removing the active pack switches the interface to English.
 
 To create a translation, choose **Save language template…** in Extensions. The template is bundled with Videron and is also available [in the repository](../frontend/languages/template.json). Give it a unique `id`, set `name` to the name readers will recognize in their language, and set `locale` to a language tag such as `fr` or `pt-BR`. Keep the English keys in `messages` and translate the values. Keep named placeholders such as `{total}`, the `$` placeholders in code-editor messages, and any leading or trailing spaces. You can omit a key to use the English label. A small pack can start with just two entries.
 
@@ -330,7 +383,7 @@ Language packs contain text and work offline. They are stored in the local libra
 
 ### Custom views
 
-Open **Extensions → Tag spectrum** and select a tag to see its notes. Click a note in the list to open it.
+Open **Settings → Extensions → Tag spectrum** and select a tag to see its notes. Click a note in the list to open it.
 
 You can import a custom view through the same window. Save this manifest as a `.json` file and choose it in the import dialog to display the number of notes exposed to the extension in the current space.
 
@@ -356,7 +409,7 @@ A note record contains `id`, `title`, `type` (`text`, `canvas` or `data`), `appe
 
 ### Note and workspace commands
 
-For example, you can add a meeting action and its owner to the end of a note. Import the example JSON through **Extensions → Install from JSON**, then right-click a text note on the map, in the list or in the sidebar and choose **Add a meeting follow-up**. When several commands are available, open **Extension commands…** to see them. Review the requested access, enter the next step and click **Add to note**. [Meeting follow-up example](examples/meeting-follow-up.json)
+For example, you can add a meeting action and its owner to the end of a note. Import the example JSON through **Settings → Extensions → Install from JSON**, then right-click a text note on the map, in the list or in the sidebar and choose **Add a meeting follow-up**. When several commands are available, open **Extension commands…** to see them. Review the requested access, enter the next step and click **Add to note**. [Meeting follow-up example](examples/meeting-follow-up.json)
 
 To keep a daily journal, install the daily note example. Right-click an empty spot on the map and choose **Open today's note**. It opens today’s entry or creates one with the `#daily` tag. Workspace commands are also available in Extensions. [Daily note example](examples/daily-note.json)
 
@@ -387,6 +440,8 @@ go run github.com/wailsapp/wails/v2/cmd/wails@v2.17.1 build -s -skipbindings -tr
 For a browser preview, run `python -m http.server 8745 --bind 127.0.0.1 --directory frontend` and open `http://127.0.0.1:8745`. In the preview, data is kept in the browser's local storage. Run `node --test` with Node.js 22 or later for the formula, chart and drawing-format tests.
 
 For browser interaction tests, run `npm ci` and `npm run browsers` once in `tools/ui-check`, then run `npm test` there. The tests open temporary Chromium and WebKit profiles with sample notes.
+
+Run `npm run check:regressions` to check quick notes, folders, navigation and editing in both themes. For individual catalog runs, pass `--theme dark` or `--theme light` to `npm run check:flows` after the `--` separator.
 
 Run `npm run review` in the same directory for the interaction catalog. It exercises workflows in isolated browser profiles and runs the selected Go integration tests against temporary libraries and local servers. Open `output/qa/Videron-QA.html` from the project root to filter actions and workflows, inspect their expected results and see which environments actually ran them. On Windows it also tests an encrypted note in a separate WebView2 desktop instance, using a temporary profile and an in-memory clipboard. Each run saves its own JSON results. To repeat one workflow, use `npm run check:flows -- --area map --case map.list-range --engine webkit`.
 

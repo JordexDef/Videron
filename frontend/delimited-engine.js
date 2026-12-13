@@ -3,7 +3,8 @@
 // This factory is also embedded in a blob worker on desktop WebViews.
 export function createDelimitedIndex(text, separator) {
   if (typeof text !== 'string' || ![',', '\t'].includes(separator)) throw new TypeError('Invalid delimited source');
-  const delimiter = separator.charCodeAt(0), size = text.length;
+  const delimiter = separator.charCodeAt(0);
+  let size = text.length;
   const prefix = text.charCodeAt(0) === 0xfeff ? 1 : 0;
   let offsets = new Uint32Array(Math.min(1024, size + 1));
   let rowCount = 0, columnCount = 0;
@@ -85,7 +86,7 @@ export function createDelimitedIndex(text, separator) {
     scan(row, (index, begin, end) => { if (index === column) { from = begin; to = end; } }, column);
     return {from, to};
   }
-  function read(start, count, firstColumn = 0, width = columnCount, maxCellLength = Infinity) {
+  function read(start, count, firstColumn = 0, width = columnCount, maxCellLength = Infinity, withRanges = false) {
     if (![start,count,firstColumn,width].every(value => Number.isSafeInteger(value) && value >= 0))
       throw new RangeError('Invalid viewport');
     if (maxCellLength !== Infinity && !(Number.isSafeInteger(maxCellLength) && maxCellLength >= 0))
@@ -93,9 +94,15 @@ export function createDelimitedIndex(text, separator) {
     const last = Math.min(columnCount, firstColumn+width)-1, records = [];
     for (let r=start; r<Math.min(rowCount,start+count); r++) {
       const fields = new Array(Math.max(0,last-firstColumn+1)).fill('');
+      let end=offsets[r], lastPresent=-1;
       if (fields.length) scan(r, (column,from,to,quoted,escaped) => {
-        if (column >= firstColumn) fields[column-firstColumn] = decode(from,to,quoted,escaped,maxCellLength);
+        end=to; lastPresent=column;
+        if (column < firstColumn) return;
+        const value=decode(from,to,quoted,escaped,maxCellLength);
+        fields[column-firstColumn] = withRanges ? {value,from,to,missing:0} : value;
       }, last);
+      if (withRanges) for (let col=Math.max(firstColumn,lastPresent+1); col<=last; col++)
+        fields[col-firstColumn]={value:'',from:end,to:end,missing:col-lastPresent};
       records.push(fields);
     }
     return records;
@@ -254,5 +261,31 @@ export function createDelimitedIndex(text, separator) {
     chunks.push(parts.join(''));
     return {text:chunks.join(''),rowCount:total,removed};
   }
-  return {rowCount,columnCount,read,cellRange,transform};
+  // The grid only sends encoded replacements of existing cells. Record and
+  // column counts stay fixed, including when a short record gains delimiters.
+  function patch(row,{from,to,insert}) {
+    if (row<0 || row>=rowCount || from<offsets[row] || to>endOf(row) || from>to) throw new RangeError('Invalid edit');
+    text=text.slice(0,from)+insert+text.slice(to);
+    const delta=text.length-size;
+    size=text.length;
+    if (delta) for(let i=row+1;i<=rowCount;i++) offsets[i]+=delta;
+  }
+  return {rowCount,columnCount,read,cellRange,transform,patch};
+}
+
+export function cellValue(source,{from,to}) {
+  return source[from]==='"' && to>from ? source.slice(from+1,to-1).replaceAll('""','"') : source.slice(from,to);
+}
+
+export function cellEdit(source,field,separator,value) {
+  const {from,to,missing}=field;
+  const original=cellValue(source,field);
+  // Textareas normalize CRLF on input. Opening an existing field and leaving
+  // it alone must not rewrite the file or materialize absent columns.
+  if (value===original.replace(/\r\n?/g,'\n')) return null;
+  if (value.includes('\n')) value=value.replaceAll('\n',original.match(/\r\n?|\n/)?.[0] ?? source.match(/\r\n?|\n/)?.[0] ?? '\n');
+  // Quoting a cleared single-field record keeps the final row from disappearing.
+  const quote=source[from]==='"' || !value || value.includes(separator) || /["\r\n]/.test(value) || value.startsWith('\uFEFF');
+  const encoded=quote ? '"'+value.replaceAll('"','""')+'"' : value;
+  return {from,to,insert:separator.repeat(missing)+encoded};
 }

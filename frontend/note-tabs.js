@@ -2,13 +2,48 @@ import { icon } from './art.js';
 import { iconSvg } from './icons/node-art.js';
 import { tr } from './i18n.js';
 import { animateTitleSpoiler } from './note-title-particles.js';
+import { shortcutLabel,shortcutAria,isMacPlatform } from './shortcuts.js';
 
 const kindIcon = { text: 'newTextNote', canvas: 'newCanvas', data: 'newData', quick: 'newQuick', folder: 'folder' };
 
-export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
+export function mountNoteTabs(root, { onOpen, onClose, onMove, onTravel, onReopen, onFocusMode }) {
   const doc = root.ownerDocument;
   const bar = root.parentElement;
   const picker = bar.querySelector('.note-tab-picker');
+  function control(name,run){
+    const b=doc.createElement('button');
+    b.className='icon-button note-tab-control';
+    b.type='button';
+    b.innerHTML=icon(name);
+    b.onmousedown=e=>{if(!e.button)e.preventDefault()};
+    b.onclick=run;
+    return b;
+  }
+  function label(button,text,hint){
+    button.title=shortcutLabel(text+' ('+hint+')');
+    button.setAttribute('aria-label',text);
+    button.setAttribute('aria-keyshortcuts',shortcutAria(hint));
+  }
+  const prev=control('back',()=>onTravel(-1)), next=control('back',()=>onTravel(1));
+  next.classList.add('tab-next');
+  const reopen=control('restoreTab',onReopen), focusButton=control('fit',onFocusMode);
+  const sidebarToggle=doc.getElementById('sidebar-toggle');
+  focusButton.classList.add('tab-reading-mode');
+  bar.prepend(prev,next);
+  bar.append(reopen,focusButton);
+  function navigation(back,forward,editing,closed){
+    prev.disabled=!back;next.disabled=!forward;
+    reopen.hidden=!closed;
+    if(bar.hidden && closed && sidebarToggle){
+      if(sidebarToggle.nextElementSibling!==reopen)sidebarToggle.after(reopen);
+    }else if(reopen.parentNode!==bar)focusButton.before(reopen);
+    focusButton.hidden=!editing;
+    label(prev,tr('Назад','Back'),isMacPlatform()?'Meta+[':'Alt+ArrowLeft');
+    label(next,tr('Вперёд','Forward'),isMacPlatform()?'Meta+]':'Alt+ArrowRight');
+    label(reopen,tr('Вернуть закрытую вкладку','Reopen closed tab'),'Ctrl+Shift+T');
+    label(focusButton,tr('Режим сосредоточения','Focus mode'),'F8');
+    updateOverflow();
+  }
   const list = picker.querySelector('select');
   const folderTarget = doc.createElement('div');
   folderTarget.className = 'folder-tab-target';
@@ -52,8 +87,13 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
       ignoreClick = false;
     });
     close.addEventListener('click', event => onClose(key, event.detail === 0));
+    close.addEventListener('pointerdown',event=>{
+      if(event.button===0 && doc.activeElement?.closest('.vd-editor'))event.preventDefault();
+    });
     open.addEventListener('pointerdown', event => {
       if (!event.isPrimary || event.button !== 0 || drag) return;
+      // Let the unlock dialog restore focus to the editor on cancellation.
+      if(doc.activeElement?.closest('.vd-editor'))event.preventDefault();
       ignoreClick = false;
       drag = { id: key, pointer: event.pointerId, x: event.clientX, y: event.clientY, active: false };
       open.setPointerCapture(event.pointerId);
@@ -65,7 +105,8 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
 
   function paintTab(view, tab, active) {
     const locked = !!tab.locked;
-    const label = locked ? tr('Зашифрованная заметка', 'Encrypted note') : tab.title || tr('Без названия', 'Untitled');
+    const title = locked ? tr('Зашифрованная заметка', 'Encrypted note') : tab.title || tr('Без названия', 'Untitled');
+    const label = !locked && tab.context ? title+' · '+tab.context : title;
     const closeLabel = tr('Закрыть вкладку', 'Close tab');
     if (view.label !== label || view.locked !== locked) {
       view.label = label;
@@ -79,7 +120,15 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
         mask.setAttribute('aria-hidden', 'true');
         animateTitleSpoiler(mask);
         view.title.replaceChildren(mask);
-      } else view.title.textContent = label;
+      } else {
+        view.title.textContent = title;
+        if(tab.context){
+          const suffix=doc.createElement('span');
+          suffix.className='note-tab-context';
+          suffix.textContent=' · '+tab.context;
+          view.title.append(suffix);
+        }
+      }
     }
     const action = `${closeLabel}: ${label}`;
     view.close.title = closeLabel;
@@ -120,7 +169,7 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
   function updateOverflow() {
     if (bar.hidden) return;
     // Measure against the full strip so that the picker can disappear again.
-    const width = bar.clientWidth;
+    const width = root.clientWidth + (picker.hidden?0:picker.offsetWidth+9);
     const overflow = root.scrollWidth > width;
     const resized = width !== stripWidth || overflow === picker.hidden;
     stripWidth = width;
@@ -171,6 +220,7 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
     list.setAttribute('aria-label', list.title);
     list.selectedIndex = order.indexOf(activeId);
     bar.hidden = records.length === 0;
+    if(bar.hidden && reopen.parentNode!==bar)reopen.hidden=true;
     doc.documentElement.classList.toggle('has-note-tabs', !bar.hidden);
     const focused = oldFocus?.closest('.note-tab')?.dataset.tabKey;
     setRoving(tabs.has(focused) ? focused : activeId ?? (tabs.has(roving) ? roving : order[0]));
@@ -301,5 +351,5 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove }) {
     } else focus(order[Math.max(0, Math.min(order.length - 1, next))]);
   });
 
-  return { update, focus, folderDrop };
+  return { update, focus, folderDrop, navigation };
 }

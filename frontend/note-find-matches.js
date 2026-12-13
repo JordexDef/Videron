@@ -1,9 +1,15 @@
 // Keep the saved selection attached to its original text while the panel is open.
 // Only map a change with a verified edit location: equal neighbouring words make
 // a prefix/suffix diff alone ambiguous. An empty scope requires a new selection.
-export function trackFindSelection(ranges, before, after, edit) {
+export function trackFindSelection(ranges, before, after, edit, stableIds=false) {
   if (!before || !ranges?.length) return ranges;
-  if (before.length!==after.length || before.some((row,i)=>row.id!==after[i].id)) return [];
+  if (before.length!==after.length || before.some((row,i)=>row.id!==after[i].id)) {
+    // Only editors with persistent record IDs can follow a selection across moves.
+    if (!stableIds) return [];
+    const oldText=new Map(before.map(row=>[row.id,row.text]));
+    const newText=new Map(after.map(row=>[row.id,row.text]));
+    return ranges.every(({id})=>newText.has(id) && newText.get(id)===oldText.get(id)) ? ranges : [];
+  }
   let remapped=ranges, byId;
   for (let i=0;i<before.length;i++) {
     const old=before[i], text=after[i].text;

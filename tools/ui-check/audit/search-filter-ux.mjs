@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict'
 
 export const filterUXCases = {
@@ -14,7 +15,7 @@ export const filterUXCases = {
         {...note('data','Codes','','data'),dataText:'valve,value\ncode,357',dataLanguage:'csv'},
         {...note('private','','','quick'),body:[],sealed:'opaque'}
       ]})
-      await page.locator('#language-select').selectOption(language)
+      await selectLanguage(page,language)
       await page.setViewportSize({width,height:720})
       await page.locator('#search').click()
       const panel=page.locator('.vs-panel'),q=panel.locator('.query'),status=panel.locator('.vs-status')

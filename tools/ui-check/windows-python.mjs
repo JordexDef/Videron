@@ -1,3 +1,4 @@
+import { selectLanguage } from './interface-settings.mjs';
 // Exercise the real WebView2 bridge and the system Python 3 interpreter.
 import assert from 'node:assert/strict'
 import {mkdir,mkdtemp,realpath,rm,writeFile} from 'node:fs/promises'
@@ -18,7 +19,7 @@ try {
   const errors = []
   app = await launchDesktop(exe,profile,errors)
   const page = app.page, button = name=>page.getByRole('button',{name,exact:true})
-  await page.locator('#language-select').selectOption('en')
+  await selectLanguage(page,'en')
   await page.locator('#map-add').click()
   await page.getByText('Python script',{exact:true}).click()
   await page.getByRole('textbox',{name:'Note title',exact:true}).fill(title)

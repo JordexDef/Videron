@@ -74,6 +74,27 @@ func TestPairingAndExclusiveOwnership(t *testing.T) {
 	}
 }
 
+func TestOversizedIdentityIsNotSilentlyTruncated(t *testing.T) {
+	root := testRoot(t)
+	id, err := newIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A complete first object followed by padding and a second record must
+	// not look like the valid prefix of a normal credential file.
+	raw = append(raw, bytes.Repeat([]byte(" "), (64<<10)-len(raw))...)
+	if err := root.WriteFile("identity.json", append(raw, []byte("{}")...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadIdentity(root); err == nil {
+		t.Fatal("accepted a truncated identity")
+	}
+}
+
 func TestPublicLanding(t *testing.T) {
 	h := &service{store: openTestStore(t, testRoot(t)), token: strings.Repeat("9", 64)}
 	call := func(method, path, token string) *httptest.ResponseRecorder {

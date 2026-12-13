@@ -1,3 +1,4 @@
+import { selectLanguage } from './interface-settings.mjs';
 // node tools/ui-check/windows-credentials.mjs [report.json] [--system-clipboard] [--explorer]
 // Requires Windows, installed WebView2, Go and the Go module cache used to build Videron.
 import assert from 'node:assert/strict';
@@ -80,7 +81,7 @@ async function launch(useSystemClipboard = false) {
       }
     });
   });
-  await page.locator('#language-select').selectOption('en');
+  await selectLanguage(page,'en');
   return instance;
 }
 

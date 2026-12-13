@@ -1,12 +1,23 @@
 import { icon } from './art.js'
 import { tr } from './i18n.js'
 import { folderLabel } from './folder-links.js'
-import { checkLabel, spaceDialog, spaceEncryptionFields } from './workspace-ui.js'
+import { checkLabel, spaceDialog, spaceEncryptionFields, unencryptedSyncHint } from './workspace-ui.js'
 import { lastServerAddress, rememberServerAddress } from './server-address.js'
 import { mountServerProjectPicker } from './server-project-picker.js'
+import { createPasswordField, concealPasswordField } from './vault-password-field.js'
+import { showServerBackups } from './workspace-backups.js'
 
 let dismissCurrent = null
 export function dismissWorkspaceServer() { dismissCurrent?.() }
+
+export function openServerBackups({dialog,...options}){
+  dismissWorkspaceServer()
+  showServerBackups({...options,dialog:title=>{
+    const view=dialog(title,true,()=>{if(dismissCurrent===view.close)dismissCurrent=null})
+    dismissCurrent=view.close
+    return view
+  }})
+}
 
 function node(tag, kind, text) {
   const el=document.createElement(tag)
@@ -58,7 +69,8 @@ export function openWorkspaceServer(options){
       'Disconnect on this computer removes the saved connection. Your local copy and the server project remain available.'))
     const actions=node('div','dialog-actions')
     const projects=node('div','server-projects')
-    const sync=action(options.paused ? tr('Подключиться','Connect') : tr('Синхронизировать','Sync now'),true,()=>
+    const sync=options.onProtect?action(tr('Ввести пароль пространства…','Enter space password…'),true,()=>{dismiss();options.onProtect()}):
+      action(options.paused ? tr('Подключиться','Connect') : tr('Синхронизировать','Sync now'),true,()=>
       perform(onSync,tr('Синхронизируем проект…','Syncing the project…')))
     setting.input.onchange=()=>run(async()=>{
       const enabled=setting.input.checked
@@ -92,6 +104,8 @@ export function openWorkspaceServer(options){
       requestAnimationFrame(()=>{if(box.isConnected && actions.hidden)picker.focus()})
     },tr('Получаем список проектов…','Loading the project list…')))
     if(native.ConnectedServerTicket && native.ListServerProjects && options.onNewProject)actions.append(manage)
+    if(options.onBackups)actions.append(action(tr('Резервные копии…','Server backups…'),false,()=>{dismiss();options.onBackups()}))
+    if(options.onDevices)actions.append(action(tr('Устройства сервера…','Server devices…'),false,()=>{dismiss();options.onDevices()}))
     actions.append(action(tr('Отключить на этом компьютере','Disconnect on this computer'),false,()=>perform(onDisconnect,tr('Отключаем рабочую копию…','Disconnecting the working copy…'))),sync)
     box.append(address,projectName)
     if(options.onAutoConnectChange)box.append(setting.row)
@@ -177,7 +191,7 @@ export function openWorkspaceServer(options){
   async function destination(){
     return defaultFolderAvailable?locationInput.value==='custom'?customFolder:'':(await native.PickFolder(tr('Выберите папку','Choose a folder'))||null)
   }
-  const encryption=spaceEncryptionFields(projectProtected)
+  const encryption=spaceEncryptionFields(projectProtected,false,{sync:true})
   const actions=node('div','dialog-actions')
   const changeMode=action('',false,()=>{
     clearCredentials();pairing=!pairing;update()
@@ -353,6 +367,7 @@ export function openWorkspaceServer(options){
         tr('Подключите «{name}», чтобы синхронизировать карту и заметки с сервером.',
            'Connect “{name}” to sync its map and notes with the server.',{name:spaceName})
     }
+    if(canConnect && folder && options.folderEncrypted===false)hint.textContent+=' '+unencryptedSyncHint()
     if(!verified){status.replaceChildren();checkedAddress.textContent=''}
     location.hidden=!ready || !!picker || !defaultFolderAvailable
     if(picker){hint.hidden=true;actions.hidden=true;copies.hidden=true}
@@ -372,4 +387,95 @@ export function openWorkspaceServer(options){
     }
   }
   update();focusFirstField()
+}
+
+export function openSyncDevices({dialog,native,folder,address,onError,onRegistered}){
+  dismissWorkspaceServer()
+  const {box,error,run,close}=spaceDialog(dialog,tr('Устройства сервера','Server devices'),onError)
+  box.classList.add('space-server-dialog','server-devices')
+  const description=node('p','space-hint',tr('Доступ ко всем проектам на этом сервере. Отзыв остановит синхронизацию. Локальные копии останутся на устройстве.','Access covers every project on this server. Revoking stops sync and leaves local copies on the device.'))
+  const content=node('div','device-content'),actions=node('div','dialog-actions')
+  const refresh=action(tr('Обновить','Refresh'),false,()=>load())
+  const dismiss=()=>close()
+  dismissCurrent=dismiss
+  const observer=new MutationObserver(()=>{
+    if(box.isConnected)return
+    observer.disconnect()
+    if(dismissCurrent===dismiss)dismissCurrent=null
+  })
+  observer.observe(box.parentElement.parentElement,{childList:true})
+  actions.append(refresh,action(tr('Готово','Done'),false,dismiss))
+  box.append(node('p','server-address',address),description,content,error,actions)
+
+  function signIn(){
+    const form=node('form','space-passphrase')
+    const help=node('p','space-hint',tr('Подтвердите пароль сервера один раз. Videron зарегистрирует этот компьютер и обновит его старые подключения к серверу.','Confirm the server password once to register this computer and upgrade its older connections to this server.'))
+    const {element,input}=createPasswordField(tr('Пароль сервера','Server password'),{className:'field'})
+    const submit=node('button','button primary',tr('Войти','Sign in'))
+    submit.type='submit';form.autocomplete='off'
+    form.append(help,element,submit)
+    form.onsubmit=event=>{
+      event.preventDefault()
+      concealPasswordField(input)
+      const password=input.value
+      input.value=''
+      void run(async()=>{
+        await native.RegisterSyncDevice(folder,password)
+        if(!box.isConnected)return
+        onRegistered()
+        await fetchDevices()
+      },tr('Регистрируем компьютер…','Registering computer…')).then(()=>{if(input.isConnected)input.focus()})
+    }
+    content.replaceChildren(form)
+    requestAnimationFrame(()=>{if(input.isConnected)input.focus()})
+  }
+  function show(devices){
+    const rows=node('ul','device-list')
+    for(const device of devices){
+      const row=node('li','device-row'),info=node('div','device-info')
+      const name=device.legacy?tr('Старые подключения и коды','Older connections and codes'):device.name+' · '+device.id.slice(0,6)
+      info.append(node('strong','',name))
+      if(device.lastSeen){
+        const date=new Date(device.lastSeen).toLocaleString(document.documentElement.lang || undefined,{dateStyle:'short',timeStyle:'short'})
+        info.append(node('span','space-detail',tr('Последний доступ · {date}','Last access · {date}',{date})))
+      }
+      row.append(info)
+      if(device.current)row.append(node('span','device-current',tr('Этот компьютер','This computer')))
+      else {
+        const revoke=action(tr('Отозвать…','Revoke…'),false,()=>{
+          error.textContent=''
+          const prompt=node('div','device-confirm')
+          prompt.append(node('p','space-hint',device.legacy
+            ?tr('Все старые подключения и коды перестанут работать. На других устройствах понадобится снова войти с паролем сервера.','All shared credentials and pairing codes will stop working. Other devices will need to sign in again with the server password.')
+            :tr('Отключить «{name}» от всех проектов? Для повторного входа потребуется пароль сервера.','Disconnect “{name}” from all projects? Signing in again requires the server password.',{name})))
+          const cancel=action(tr('Отмена','Cancel'),false,()=>{prompt.remove();revoke.hidden=false;revoke.focus()})
+          const confirm=action(tr('Отозвать доступ','Revoke access'),false,()=>run(async()=>{
+            await native.RevokeSyncDevice(folder,device.id)
+            if(!box.isConnected)return
+            row.remove()
+            await fetchDevices()
+          },tr('Отзываем доступ…','Revoking access…')))
+          confirm.classList.add('device-revoke')
+          prompt.append(cancel,confirm)
+          revoke.hidden=true;row.append(prompt);cancel.focus()
+        })
+        revoke.setAttribute('aria-label',tr('Отозвать доступ · {name}','Revoke access · {name}',{name}))
+        row.append(revoke)
+      }
+      rows.append(row)
+    }
+    content.replaceChildren(rows)
+  }
+  async function fetchDevices(){
+    try{
+      const devices=await native.ListSyncDevices(folder)
+      if(box.isConnected)show(devices)
+    }catch(e){
+      if(!box.isConnected)return
+      if(['VD_DEVICE_RELOGIN','VD_SERVER_AUTH'].includes(String(e?.message||e).split('|')[0]))signIn()
+      else throw e
+    }
+  }
+  function load(){void run(fetchDevices,tr('Получаем список устройств…','Loading devices…'))}
+  load()
 }

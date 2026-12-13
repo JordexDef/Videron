@@ -13,93 +13,118 @@ import (
 	"videron/internal/workspacestore"
 )
 
-type TouchIDAccess struct {
+type DeviceUnlockAccess struct {
 	Available bool `json:"available"`
 	Enrolled  bool `json:"enrolled"`
 }
 
-type touchIDTarget struct {
+type deviceUnlockTarget struct {
 	dir     string
 	account string
 	folder  string
 }
 
-func touchTarget(scope, spaceID, target string) (touchIDTarget, error) {
+func unlockTarget(scope, spaceID, target string) (deviceUnlockTarget, error) {
 	catalog, err := workspacestore.CatalogPath()
 	if err != nil {
-		return touchIDTarget{}, err
+		return deviceUnlockTarget{}, err
 	}
-	credential := touchIDTarget{dir: filepath.Dir(catalog)}
+	credential := deviceUnlockTarget{dir: filepath.Dir(catalog)}
 	switch scope {
 	case "project":
 		if spaceID != "" || target != "" {
-			return touchIDTarget{}, errInvalid
+			return deviceUnlockTarget{}, errInvalid
 		}
 		credential.account = "project"
 	case "folder":
 		if spaceID != "" || target == "" {
-			return touchIDTarget{}, errInvalid
+			return deviceUnlockTarget{}, errInvalid
 		}
 		folder, err := foldersession.CanonicalFolder(target)
 		if err != nil {
-			return touchIDTarget{}, err
+			return deviceUnlockTarget{}, err
 		}
 		credential.folder = folder
 		credential.account = "folder\x00" + workspacestore.SessionID(folder)
 	case "note":
 		if spaceID == "" || target == "" || len(spaceID) > 1024 || len(target) > 1024 || strings.ContainsRune(spaceID+target, '\x00') {
-			return touchIDTarget{}, errInvalid
+			return deviceUnlockTarget{}, errInvalid
 		}
 		credential.account = "note\x00" + spaceID + "\x00" + target
 	default:
-		return touchIDTarget{}, errInvalid
+		return deviceUnlockTarget{}, errInvalid
 	}
 	return credential, nil
 }
 
-func (a *App) TouchIDStatus(scope, spaceID, target string) TouchIDAccess {
-	if !touchid.Available() {
-		return TouchIDAccess{}
-	}
-	credential, err := touchTarget(scope, spaceID, target)
-	if err != nil {
-		return TouchIDAccess{}
-	}
-	return TouchIDAccess{Available: true, Enrolled: touchid.Exists(credential.dir, credential.account)}
+type deviceUnlockStore struct {
+	available   func() bool
+	exists      func(deviceUnlockTarget) bool
+	store       func(context.Context, deviceUnlockTarget, []byte) error
+	load        func(context.Context, deviceUnlockTarget) ([]byte, error)
+	delete      func(deviceUnlockTarget) error
+	unavailable error
+	failed      error
 }
 
-func forgetTouchID(scope, spaceID, target string) error {
-	credential, err := touchTarget(scope, spaceID, target)
+var biometricUnlockStore = deviceUnlockStore{
+	available: touchid.Available,
+	exists: func(t deviceUnlockTarget) bool {
+		return touchid.Exists(t.dir, t.account)
+	},
+	store: func(ctx context.Context, t deviceUnlockTarget, key []byte) error {
+		return touchid.Store(ctx, t.dir, t.account, key)
+	},
+	load: func(ctx context.Context, t deviceUnlockTarget) ([]byte, error) {
+		return touchid.Load(ctx, t.dir, t.account)
+	},
+	delete: func(t deviceUnlockTarget) error {
+		return touchid.Delete(t.dir, t.account)
+	},
+	unavailable: touchid.ErrUnavailable,
+	failed:      touchid.ErrFailed,
+}
+
+func (s deviceUnlockStore) status(scope, spaceID, target string) DeviceUnlockAccess {
+	credential, err := unlockTarget(scope, spaceID, target)
+	if err != nil {
+		return DeviceUnlockAccess{}
+	}
+	return DeviceUnlockAccess{Available: s.available(), Enrolled: s.exists(credential)}
+}
+
+func (s deviceUnlockStore) forget(scope, spaceID, target string) error {
+	credential, err := unlockTarget(scope, spaceID, target)
 	if err != nil {
 		return err
 	}
-	return touchid.Delete(credential.dir, credential.account)
+	return s.delete(credential)
 }
 
-func (a *App) ForgetTouchID(scope, spaceID, target string) error {
-	if !a.touchIDMu.TryLock() {
-		return touchid.ErrFailed
+func (a *App) forgetDeviceUnlock(store deviceUnlockStore, scope, spaceID, target string) error {
+	if !a.deviceUnlockMu.TryLock() {
+		return store.failed
 	}
-	defer a.touchIDMu.Unlock()
-	return forgetTouchID(scope, spaceID, target)
+	defer a.deviceUnlockMu.Unlock()
+	return store.forget(scope, spaceID, target)
 }
 
 // Enrollment requires the password for the current authenticated session.
 // Only its derived key is sent to the device credential store.
-func (a *App) EnrollTouchID(scope, spaceID, target, password string) error {
-	if !a.touchIDMu.TryLock() {
-		return touchid.ErrFailed
+func (a *App) enrollDeviceUnlock(store deviceUnlockStore, scope, spaceID, target, password string) error {
+	if !a.deviceUnlockMu.TryLock() {
+		return store.failed
 	}
-	defer a.touchIDMu.Unlock()
-	if !touchid.Available() {
-		return touchid.ErrUnavailable
+	defer a.deviceUnlockMu.Unlock()
+	if !store.available() {
+		return store.unavailable
 	}
-	credential, err := touchTarget(scope, spaceID, target)
+	credential, err := unlockTarget(scope, spaceID, target)
 	if err != nil {
 		return err
 	}
 	a.mu.Lock()
-	generation := a.touchIDGeneration.Load()
+	generation := a.deviceUnlockGeneration.Load()
 	material, err := a.enrollmentKey(scope, target, credential.folder, password)
 	a.mu.Unlock()
 	if err != nil {
@@ -108,11 +133,11 @@ func (a *App) EnrollTouchID(scope, spaceID, target, password string) error {
 	defer clear(material)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	if err := touchid.Store(ctx, credential.dir, credential.account, material); err != nil {
+	if err := store.store(ctx, credential, material); err != nil {
 		return err
 	}
-	if a.touchIDGeneration.Load() != generation {
-		_ = touchid.Delete(credential.dir, credential.account)
+	if a.deviceUnlockGeneration.Load() != generation {
+		_ = store.delete(credential)
 		return errLocked
 	}
 	return nil
@@ -142,18 +167,21 @@ func (a *App) enrollmentKey(scope, target, folder, password string) ([]byte, err
 	return key.ExportUnlockKey(), nil
 }
 
-// The native prompt runs outside the client lock. Recheck the session after
-// the hardware returns so a pending prompt cannot undo a newer vault lock.
-func withTouchID[T any](a *App, credential touchIDTarget, unlock func(*vault.Key, func() bool) (T, error)) (T, error) {
+// Device access runs outside the client lock. Recheck the session before
+// using the returned key so a pending request cannot undo a newer vault lock.
+func withDeviceUnlock[T any](a *App, store deviceUnlockStore, credential deviceUnlockTarget, unlock func(*vault.Key, func() bool) (T, error)) (T, error) {
 	var zero T
-	if !a.touchIDMu.TryLock() {
-		return zero, touchid.ErrFailed
+	if !a.deviceUnlockMu.TryLock() {
+		return zero, store.failed
 	}
-	defer a.touchIDMu.Unlock()
-	generation := a.touchIDGeneration.Load()
+	defer a.deviceUnlockMu.Unlock()
+	generation := a.deviceUnlockGeneration.Load()
+	if a.sessionLockInProgress() {
+		return zero, errLocked
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	material, err := touchid.Load(ctx, credential.dir, credential.account)
+	material, err := store.load(ctx, credential)
 	if err != nil {
 		return zero, err
 	}
@@ -161,44 +189,38 @@ func withTouchID[T any](a *App, credential touchIDTarget, unlock func(*vault.Key
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	current := func() bool {
-		return a.touchIDGeneration.Load() == generation && !a.sessionLockPending.Load() && !a.folderSessions.Revoking()
+		return a.deviceUnlockGeneration.Load() == generation && !a.sessionLockInProgress()
 	}
 	if !current() {
 		return zero, errLocked
 	}
 	key, err := vault.ImportUnlockKey(material)
 	if err != nil {
-		return zero, touchid.ErrFailed
+		return zero, store.failed
 	}
 	result, err := unlock(key, current)
 	if errors.Is(err, errPassword) {
-		_ = touchid.Delete(credential.dir, credential.account)
+		_ = store.delete(credential)
 	}
 	return result, err
 }
 
-func (a *App) UnlockProjectWithTouchID() (string, error) {
-	credential, err := touchTarget("project", "", "")
+func (a *App) unlockProjectWithDeviceKey(store deviceUnlockStore) (string, error) {
+	credential, err := unlockTarget("project", "", "")
 	if err != nil {
 		return "", err
 	}
-	return withTouchID(a, credential, func(key *vault.Key, _ func() bool) (string, error) {
-		payload, err := a.library.UnlockProjectWithKey(workspaceStore, key, a.revokeWorkspaceGrants)
-		// A lock during decryption may set its latch even under a.mu.
-		if err == nil && a.sessionLockPending.Load() {
-			_ = a.library.LockProject(a.revokeWorkspaceGrants)
-			return "", errLocked
-		}
-		return payload, err
+	return withDeviceUnlock(a, store, credential, func(key *vault.Key, _ func() bool) (string, error) {
+		return a.finishProjectUnlock(a.library.UnlockProjectWithKey(workspaceStore, key, a.revokeWorkspaceGrants))
 	})
 }
 
-func (a *App) OpenFolderSpaceWithTouchID(folder string) (string, error) {
-	credential, err := touchTarget("folder", "", folder)
+func (a *App) openFolderWithDeviceKey(store deviceUnlockStore, folder string) (string, error) {
+	credential, err := unlockTarget("folder", "", folder)
 	if err != nil {
 		return "", err
 	}
-	return withTouchID(a, credential, func(key *vault.Key, current func() bool) (string, error) {
+	return withDeviceUnlock(a, store, credential, func(key *vault.Key, current func() bool) (string, error) {
 		authorized := func() bool {
 			return current() && a.library.Loaded()
 		}
@@ -211,14 +233,38 @@ func (a *App) OpenFolderSpaceWithTouchID(folder string) (string, error) {
 	})
 }
 
-func (a *App) UnlockNoteForWithTouchID(spaceID, id, sealed string, minutes int) (UnlockedNote, error) {
-	credential, err := touchTarget("note", spaceID, id)
+func (a *App) unlockNoteWithDeviceKey(store deviceUnlockStore, spaceID, id, sealed string, minutes int) (UnlockedNote, error) {
+	credential, err := unlockTarget("note", spaceID, id)
 	if err != nil {
 		return UnlockedNote{}, err
 	}
-	return withTouchID(a, credential, func(key *vault.Key, current func() bool) (UnlockedNote, error) {
+	return withDeviceUnlock(a, store, credential, func(key *vault.Key, current func() bool) (UnlockedNote, error) {
 		return a.noteSession.UnlockForWithKey(spaceID, id, sealed, key, minutes, func() bool {
 			return current() && a.canUnlockNote()
 		})
 	})
+}
+
+func (a *App) TouchIDStatus(scope, spaceID, target string) DeviceUnlockAccess {
+	return biometricUnlockStore.status(scope, spaceID, target)
+}
+
+func (a *App) EnrollTouchID(scope, spaceID, target, password string) error {
+	return a.enrollDeviceUnlock(biometricUnlockStore, scope, spaceID, target, password)
+}
+
+func (a *App) ForgetTouchID(scope, spaceID, target string) error {
+	return a.forgetDeviceUnlock(biometricUnlockStore, scope, spaceID, target)
+}
+
+func (a *App) UnlockProjectWithTouchID() (string, error) {
+	return a.unlockProjectWithDeviceKey(biometricUnlockStore)
+}
+
+func (a *App) OpenFolderSpaceWithTouchID(folder string) (string, error) {
+	return a.openFolderWithDeviceKey(biometricUnlockStore, folder)
+}
+
+func (a *App) UnlockNoteForWithTouchID(spaceID, id, sealed string, minutes int) (UnlockedNote, error) {
+	return a.unlockNoteWithDeviceKey(biometricUnlockStore, spaceID, id, sealed, minutes)
 }

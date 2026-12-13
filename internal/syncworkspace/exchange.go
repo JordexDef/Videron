@@ -96,7 +96,10 @@ func Sync(dir string, use FolderAccess) (string, error) {
 	}
 	var index *syncclient.IndexCache
 	copy := workingCopy{dir: dir, access: use.withSession}
+	var plain bool
 	if err := use(dir, func(s *workspacestore.Session, c *FolderConnection) error {
+		recoverProtection(p, s)
+		plain = s.Key() == nil
 		if s.Lineage() != p.Lineage {
 			return syncclient.ErrSpace
 		}
@@ -113,6 +116,9 @@ func Sync(dir string, use FolderAccess) (string, error) {
 	defer c.CloseIdleConnections()
 	m, err := p.SyncManifest(c, index)
 	if err != nil {
+		if plain && err == syncclient.ErrSpace && m.PreviousLineage == p.Lineage && m.Lineage != p.Lineage {
+			return "", ErrProtectionChanged
+		}
 		return "", DetachDeletedProject(dir, p, err)
 	}
 	// A server write after this manifest must still wake the next subscription.

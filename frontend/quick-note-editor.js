@@ -1,4 +1,5 @@
 import {icon} from './art.js'
+import {fieldView,restoreFieldView} from './editor-view.js'
 import {tr, getLanguage} from './i18n.js'
 import {appendRuns, readRuns, marksForElement, setCaret, safeLink, editorDialog, editorButton, noteRelations,
   noteDetails, notePrivacyButton, noteSearchButton, finishNoteSession, keepTabInEditor} from './editor.js'
@@ -6,11 +7,11 @@ import {createQuickEntry, isQuickEntryTime, quickNotePatch} from './quick-note.j
 import {openQuickNoteCapture} from './quick-note-capture.js'
 import {readClipboardParagraphs} from './clipboard-runs.js'
 import {sliceRuns} from './editor-text-range.js'
-import {canRestoreRelations, packEditorHistory, restoreEditorHistory} from './editor-history.js'
+import {packEditorHistory, restoreEditorHistory} from './editor-history.js'
 import {createTagNavigator} from './note-tags.js'
 import {createSearchReveal} from './search-reveal.js'
 import {mountNoteFind} from './note-find.js'
-import {replaceFindBody, replaceNoteString, richBodyFindRecords} from './note-find-text.js'
+import {replaceFindBody, replaceNoteString, richBlockFindRecord} from './note-find-text.js'
 import {offsetAt, textRangeCursor} from './note-text-dom.js'
 import {blockText} from './search-location.js'
 import {historyDirection, primaryCommand, shortcutAria, shortcutLabel} from './shortcuts.js'
@@ -36,6 +37,20 @@ function quickButton(label, symbol, action) {
 
 function caption(button,compact) {
   button.append(el('span','ve-quick-caption',button.getAttribute('aria-label')),el('span','ve-quick-compact',compact))
+}
+
+function ensureCaretLine(field) {
+  // A trailing newline alone has no caret position in a contenteditable.
+  // A sole BR in its own wrapper paints that line without adding a stored break.
+  let tail=field
+  while (tail.lastChild?.nodeType===Node.ELEMENT_NODE) tail=tail.lastChild
+  // Deleting the last character on a new line can leave a bare placeholder.
+  const bare=tail.tagName==='BR' && tail.parentNode.childNodes.length>1 && field.textContent.endsWith('\n')
+  if (!bare && !tail.lastChild?.textContent.endsWith('\n')) return
+  const spacer=el('span')
+  spacer.append(el('br'))
+  if (bare) tail.replaceWith(spacer)
+  else tail.append(spacer)
 }
 
 export function quickEditorEntries(note) {
@@ -80,7 +95,7 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
   live.setAttribute('role','status')
   const dateFormat = new Intl.DateTimeFormat(getLanguage(),{dateStyle:'medium',timeStyle:'short'})
   let title = note.title, body = quickEditorEntries(note), relations = noteRelations(note)
-  let views = [], mark, drag, captureClose, closing, finished = false
+  let views = [], mark, drag, capture, closing, finished = false
   let lastGroup = '', lastInput = 0
   const mapRecord = notes.find(item=>item.id===note.id) || note
   const state = ()=>({title,body,relations,point:{x:mapRecord.x,y:mapRecord.y}})
@@ -125,15 +140,20 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
   tagNav.trackTitle(titleBox)
 
   let paintedMatches, paintedPage, currentEntry
+  const findIndices=new Map()
+  const findId=id=>'entry:'+id
   const find = mountNoteFind(root,{
-    records:()=>[{id:'title',text:title},...richBodyFindRecords(body)],
+    stableIds:true,
+    records:()=>[{id:'title',text:title},...body.map(entry=>richBlockFindRecord(entry,findId(entry.id))).filter(Boolean)],
     selection(){
       if (document.activeElement===titleBox) return {id:'title',from:titleBox.selectionStart,to:titleBox.selectionEnd,
         text:title.slice(titleBox.selectionStart,titleBox.selectionEnd)}
       const point=selection()
       const index=point && entryIndex(point.id)
       if (index==null || index<0) return null
-      return {id:String(index),from:point.start,to:point.end,text:blockText(body[index]).slice(point.start,point.end)}
+      const {created}=body[index]
+      return {id:findId(point.id),from:point.start,to:point.end,text:blockText(body[index]).slice(point.start,point.end),
+        scopeLabel:isQuickEntryTime(created)?tr('В выделенной записи · {date}','In selected entry · {date}',{date:dateFormat.format(created)}):null}
     },
     paint(matches,current,{reveal=true}={}) {
       const pageSize=2000,page=Math.floor(Math.max(0,current)/pageSize),registry=globalThis.CSS?.highlights
@@ -144,7 +164,7 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
         for (const {id,from,to} of matches.slice(page*pageSize,(page+1)*pageSize)) {
           if (id!==previousId) {
             previousId=id
-            const field=views[Number(id)]?.field
+            const field=views[findIndices.get(id)]?.field
             cursor=field && textRangeCursor(field)
           }
           if (cursor && to>from) highlight.add(cursor(from,to))
@@ -153,7 +173,7 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
         else registry.delete('videron-find-match')
       }
       const hit=matches[current]
-      const row=hit && views[Number(hit.id)]?.row
+      const row=hit && views[findIndices.get(hit.id)]?.row
       if (row!==currentEntry) {
         currentEntry?.classList.remove('is-find-current')
         row?.classList.add('is-find-current')
@@ -167,19 +187,19 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
       remember()
       const titleEdits=edits.filter(edit=>edit.id==='title')
       if (titleEdits.length) titleBox.value=title=replaceNoteString(title,titleEdits).replace(/[\r\n]+/g,' ')
-      body=replaceFindBody(body,edits.filter(edit=>edit.id!=='title'))
+      body=replaceFindBody(body,edits.filter(edit=>findIndices.has(edit.id)).map(edit=>({...edit,id:findIndices.get(edit.id)})))
       render(); emit()
     },
     focus(hit){
       if (!hit) {focus();return}
       if (hit.id==='title') {titleBox.focus();titleBox.setSelectionRange(hit.from,hit.to)}
-      else focusAt(Number(hit.id),hit.from,hit.to)
+      else focusAt(findIndices.get(hit.id),hit.from,hit.to)
     },
   },{inlineAfter:toolbar})
 
   function findTarget(hit) {
     return hit.id==='title'?{kind:'title',start:hit.from,end:hit.to}:
-      {kind:'body',ranges:[{index:Number(hit.id),start:hit.from,end:hit.to}]}
+      {kind:'body',ranges:[{index:findIndices.get(hit.id),start:hit.from,end:hit.to}]}
   }
   function revealMatch(target,options) {
     const row=target?.kind==='body' && views[target.ranges[0]?.index]?.row
@@ -235,6 +255,7 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
   function captureInput(index) {
     const view=views[index]
     if (!view) return
+    ensureCaretLine(view.field)
     const runs=readRuns(view.field)
     if (sameWorkspaceValue(runs,view.renderedRuns ?? body[index].runs)) return
     remember(body[index].id)
@@ -252,7 +273,7 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
     const {field}=views[index]
     remember()
     field.replaceChildren()
-    appendRuns(field,runs)
+    appendRuns(field,runs);ensureCaretLine(field)
     updateEntryRuns(index,readRuns(field))
     tagNav.paint(field)
     focusAt(index,start,end); emit()
@@ -306,22 +327,30 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
       dialog.close();replaceRuns(point,runs)
     }
   }
-  function openCapture(anchor) {
-    captureClose=openQuickNoteCapture({spaceId,noteId:note.id,rememberDraft:!isProtected?.(),
-      title: title.trim() || tr('Быстрая заметка','Quick note'),anchor,
-      focusTarget:anchor,onClose:()=>{captureClose=null},onSave(text){
-        const entry=createQuickEntry(text)
-        if (!entry || finished || closing) return false
-        remember();body=[entry,...body];render();emit();scroll.scrollTop=0
-        requestAnimationFrame(()=>{
-          if (!finished && body[0]?.id===entry.id) focusAt(0,blockText(entry).length)
-        })
-      }})
+  function addEntry(text) {
+    const entry=createQuickEntry(text)
+    if (!entry || finished || closing) return false
+    remember();body=[entry,...body];render();emit();scroll.scrollTop=0
+    requestAnimationFrame(()=>{
+      if (!finished && body[0]?.id===entry.id) focusAt(0,blockText(entry).length)
+    })
+    return true
   }
-  function focusAt(index,start=0,end=start) {
+  function receiveDrop({text},x,y,commit) {
+    if (!text || capture || !scroll.contains(document.elementFromPoint(x,y))) return
+    if (commit) return addEntry(text)
+    const box=list.getBoundingClientRect()
+    return {left:box.left,width:box.width,top:Math.max(scroll.getBoundingClientRect().top,box.top),height:2}
+  }
+  function openCapture(anchor) {
+    capture=openQuickNoteCapture({spaceId,noteId:note.id,rememberDraft:!isProtected?.(),
+      title: title.trim() || tr('Быстрая заметка','Quick note'),anchor,
+      focusTarget:anchor,onClose:()=>{capture=null},onSave:addEntry})
+  }
+  function focusAt(index,start=0,end=start,backward=false) {
     const view=views[index]
     if (!view) return
-    setCaret(view.field,start,end)
+    setCaret(view.field,start,end,backward)
     mark={id:body[index].id,start,end}
     syncTools()
   }
@@ -329,6 +358,19 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
     const index=entryIndex(mark?.id)
     if (views.length) focusAt(index<0?0:index,index<0?0:mark.end)
     else add.focus({preventScroll:true})
+  }
+  function captureView() {
+    const point=selection() || mark
+    const sel=getSelection(), range=sel?.rangeCount && sel.getRangeAt(0)
+    const backward=!!range && !range.collapsed && range.startContainer===sel.focusNode && range.startOffset===sel.focusOffset
+    return {kind:'quick',scrollTop:scroll.scrollTop,title:fieldView(titleBox),
+      entry:point && {id:point.id,start:point.start,end:point.end,backward}}
+  }
+  function restoreView(saved) {
+    if (finished || saved?.kind!=='quick') return
+    if (saved.title) restoreFieldView(titleBox,saved.title)
+    else if (saved.entry) focusAt(entryIndex(saved.entry.id),saved.entry.start,saved.entry.end,saved.entry.backward)
+    scroll.scrollTop=saved.scrollTop
   }
   function remove(id) {
     const index=entryIndex(id)
@@ -377,7 +419,9 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
   function render() {
     const activeId=mark?.id
     tagNav.clearPaint()
+    findIndices.clear()
     const next=body.map((entry,index)=>{
+      findIndices.set(findId(entry.id),index)
       const row=el('article','ve-quick-entry')
       row.dataset.entryId=entry.id
       const header=el('div','ve-quick-entry-head'), actions=el('div','ve-quick-entry-actions')
@@ -392,7 +436,7 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
       field.setAttribute('role','textbox');field.setAttribute('aria-multiline','true')
       field.setAttribute('aria-label',tr('Запись {position}','Entry {position}',{position:index+1}))
       field.dataset.placeholder=tr('Текст записи','Entry text')
-      appendRuns(field,entry.runs);tagNav.paint(field)
+      appendRuns(field,entry.runs);ensureCaretLine(field);tagNav.paint(field)
       field.onfocus=()=>{
         // The DOM can coalesce adjacent runs with identical formatting.
         // Opening search and blurring the field must not save that as an edit.
@@ -470,7 +514,7 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
   function step(redoing) {
     const from=redoing?future:past,to=redoing?past:future, next=from.at(-1)
     if (!next) return
-    if (!canRestoreRelations(note.id,relations,next.relations,notes,areas)) {from.length=0;syncTools();return}
+    if (!details.canRestore(next.relations)) {from.length=0;syncTools();return}
     to.push(checkpoint())
     from.pop()
     const moved=next.relations.areaId!==relations.areaId || next.relations.slot!==relations.slot
@@ -489,16 +533,19 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
     if (title!==titleBox.value) {remember('title');title=titleBox.value;emit()}
     return true
   }
+  function canLeave(){return !capture || capture.canLeave()}
   function close(reason) {
     if (finished) return Promise.resolve(true)
     if (closing) return closing
-    captureClose?.()
+    if (reason!=='lock-note' && !canLeave()) return Promise.resolve(false)
+    capture?.suspend()
     closing=(async()=>{
+      const saved=captureView()
       flush()
       if (!await finishNoteSession(root,beforeClose,()=>historySession?.save(packEditorHistory(state(),past,future)),reason)) return false
       finished=true; find.destroy(); searchReveal.clear(); tagNav.destroy()
       document.removeEventListener('selectionchange',syncTools)
-      root.remove();previousFocus?.focus?.({preventScroll:true});onClose?.(reason)
+      root.remove();previousFocus?.focus?.({preventScroll:true});onClose?.(reason,saved)
       return true
     })().finally(()=>{closing=null})
     return closing
@@ -514,7 +561,14 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
     if (command && !event.shiftKey && list.contains(event.target) && keys[event.code]) {
       event.preventDefault();keys[event.code]();return
     }
-    if (event.key==='Escape') {event.preventDefault();event.stopPropagation();if (!event.repeat) goBack();return}
+    if (event.key==='Escape') {
+      event.preventDefault();event.stopPropagation()
+      if (!event.repeat) {
+        if (capture) capture.escape()
+        else goBack()
+      }
+      return
+    }
     keepTabInEditor(event,root)
   })
   document.addEventListener('selectionchange',syncTools)
@@ -523,5 +577,5 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
     if (target?.kind==='body') details.uncoverNote()
     revealMatch(target)
   }
-  return {element:root,focus,close,prepareClose:close,flush,commitDraft:flush,clearHistory,revealSearchMatch,refreshAgentTasks:tasks.refresh}
+  return {element:root,focus,close,captureView,restoreView,receiveDrop,canLeave,prepareClose:close,flush,commitDraft:flush,clearHistory,revealSearchMatch,refreshAgentTasks:tasks.refresh,refreshDetails:details.refresh}
 }

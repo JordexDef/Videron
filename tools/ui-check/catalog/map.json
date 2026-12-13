@@ -1,13 +1,13 @@
 {
   "actions": [
-    {"id":"map.open-folder","label":"Open a map folder","entry":"Use Add → Folder, then open its marker or sidebar row.","source":"frontend/map-folders.js"},
+    {"id":"map.open-folder","label":"Open a map folder","entry":"Use Create ▾ → Folder, then open its marker or sidebar row.","source":"frontend/map-folders.js"},
     {"id":"map.locate-import","label":"Find an imported folder on the map","entry":"Open the folder from the tree or switch its list to Map.","source":"frontend/app.js"},
     {"id":"map.quick-entry","label":"Capture a quick note entry","entry":"Use Add entry beside a quick note bubble, then Save.","source":"frontend/map-quick-entry.js"},
     {"id":"map.quick-dictation","label":"Dictate a quick note entry","entry":"Use the microphone beside the bubble or Dictate in its draft.","source":"frontend/quick-note-voice.js"},
     {
       "id": "map.viewMap",
       "label": "Open the note map",
-      "entry": "Sidebar → Note map",
+      "entry": "Top bar → Map",
       "source": "frontend/app.js"
     },
     {
@@ -25,7 +25,7 @@
     {
       "id": "map.newText",
       "label": "Create a text note",
-      "entry": "New note or primary+N",
+      "entry": "Create or primary+N",
       "source": "frontend/app.js"
     },
     {
@@ -217,7 +217,7 @@
     {
       "id": "map.gridCreate",
       "label": "Create a grid with an optional name",
-      "entry": "Add → Grid, or use the plus beside Folders and notes → Grid",
+      "entry": "Create ▾ → Grid, or use the plus beside Folders and notes → Grid",
       "source": "frontend/app.js"
     },
     {
@@ -277,7 +277,7 @@
     {
       "id": "map.routeCreate",
       "label": "Start recording a route",
-      "entry": "Routes → New route",
+      "entry": "View → Routes → New route",
       "source": "frontend/map-routes.js"
     },
     {
@@ -301,7 +301,7 @@
     {
       "id": "map.routePlay",
       "label": "Present a saved route",
-      "entry": "Routes → Play route",
+      "entry": "View → Routes → Play route",
       "source": "frontend/map-routes.js"
     },
     {
@@ -550,10 +550,10 @@
       "id": "map.arrange-import",
       "actions": ["map.arrangeImport", "map.undo"],
       "steps": [
-        "Open the sidebar menu of a legacy import containing overlapping bookmarks in several nested folders. Choose Arrange on map.",
+        "Open the sidebar menu of a legacy import containing overlapping notes and folder icons. Choose Arrange on map.",
         "Wait for autosave, press the primary shortcut for Undo once and reload the workspace."
       ],
-      "expected": "The imported bookmarks separate. Pinned and outside notes keep their coordinates. Folder membership, nested folders, note contents and links survive. One Undo restores the exact saved positions of every note after reload.",
+      "expected": "Notes and child folder icons separate in the selected folder. Inner maps, pinned and outside notes keep their coordinates. Membership, note contents and links survive. One undo restores every note and child icon position after reload.",
       "risk": "high"
     },
     {

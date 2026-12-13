@@ -54,6 +54,27 @@ test('a full lock can interrupt opening a note; both ordinary and sealed checkpo
   assert.equal((await restartedView.open(b)).take(),undefined)
 })
 
+test('protecting a folder parks only its stacks and retires stale plaintext handles',async()=>{
+  const bridge=desktop(),sessions=new NoteHistorySessions(bridge)
+  const a={...ref('one','ordinary'),folder:'my-folder'},b=ref('two','unrelated')
+  const handle=await sessions.open(a)
+  await handle.save(['undo'])
+  await (await sessions.open(b)).save(['other'])
+  await sessions.parkForLock('one')
+  assert.equal(bridge.stored.size,1)
+  const protectedRef={...a,protection:'folder'}
+  const snapshot=await bridge.ReadEditorHistory(a)
+  await bridge.ForgetEditorHistories('one',[])
+  await bridge.StoreEditorHistory(protectedRef,snapshot)
+  sessions.folderProtected('one',a.folder)
+  await handle.save(['stale'])
+  await sessions.parkForLock('one')
+  await sessions.reconcile('one',[{id:a.note}],()=>protectedRef)
+  assert.equal(bridge.stored.size,1)
+  assert.deepEqual((await sessions.open(protectedRef)).take(),['undo'])
+  assert.deepEqual((await sessions.open(b)).take(),['other'])
+})
+
 test('edits following a failed close stay in the same undo session, even after an empty checkpoint',async()=>{
   const sessions=new NoteHistorySessions(desktop())
   for(const policy of ['plain','note']){

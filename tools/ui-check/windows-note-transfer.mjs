@@ -1,3 +1,4 @@
+import { selectLanguage } from './interface-settings.mjs';
 // node tools/ui-check/windows-note-transfer.mjs [evidence-directory] [--obsidian]
 // Drives the real Windows pickers in an isolated Videron profile.
 import assert from 'node:assert/strict';
@@ -125,7 +126,7 @@ try {
   const errors = [];
   instance = await launchDesktop(await buildDesktop(dir),dir,errors);
   const {page} = instance;
-  await page.locator('#language-select').selectOption('en');
+  await selectLanguage(page,'en');
   const button = (parent,name) => parent.getByRole('button',{name,exact:true});
   const switcher = page.locator('#workspace-switch');
   async function fromMenu(name) {

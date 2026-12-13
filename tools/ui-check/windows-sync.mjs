@@ -1,9 +1,10 @@
+import { selectLanguage } from './interface-settings.mjs';
 // Two desktop clients, two private profiles and a real loopback Videron Sync server.
 import assert from 'node:assert/strict';
 import {execFileSync,spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {once} from 'node:events';
-import {mkdir,mkdtemp,realpath,rm,writeFile} from 'node:fs/promises';
+import {cp,mkdir,mkdtemp,readdir,readFile,realpath,rename,rm,writeFile} from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,6 +15,8 @@ import {buildDesktop,launchDesktop} from './windows-desktop.mjs';
 if(process.platform!=='win32')throw Error('Windows and WebView2 are required.');
 const repo=fileURLToPath(new URL('../../',import.meta.url));
 const temp=await realpath(os.tmpdir()), dir=await mkdtemp(path.join(temp,'videron-sync-audit-'));
+const backupRoot=path.join(dir,'backups'),managed=process.env.VIDERON_AUDIT_BACKUPS!=='none';
+const serverEnv={...process.env,VIDERON_BACKUP_ROOT:managed?backupRoot:''};
 const started=new Date().toISOString(),report=process.argv[2];
 const result={id:'workspace.live-sync-undo',area:'workspace',engine:'webview2',status:'fail'};
 const conflict={id:'workspace.live-conflict-undo',area:'workspace',engine:'webview2',status:'not-run'};
@@ -21,6 +24,8 @@ const paragraphHistory={id:'workspace.live-peer-paragraph-undo',area:'workspace'
 const offlineMerge={id:'workspace.offline-independent-notes',area:'workspace',engine:'webview2',status:'not-run'};
 const publishSpace={id:'workspace.publish-and-open',area:'workspace',engine:'webview2',status:'not-run'};
 const deletionConflict={id:'workspace.live-edit-vs-delete',area:'workspace',engine:'webview2',status:'not-run'};
+const protection={id:'workspace.live-space-protection',area:'workspace',engine:'webview2',status:'not-run'};
+const backups={id:'workspace.live-backups',area:'workspace',engine:'webview2',status:'not-run'};
 const clients=[],errors=[],password=randomUUID();
 let server,resumeServer;
 const button=(p,name)=>p.getByRole('button',{name,exact:true});
@@ -33,10 +38,11 @@ async function startServer(){
   const port=reservation.address().port;
   await new Promise(resolve=>reservation.close(resolve));
   const exe=path.join(dir,'Sync.exe'),store=path.join(dir,'server'),address='127.0.0.1:'+port;
+  await mkdir(backupRoot);
   execFileSync('go',['build','-o',exe,'./cmd/videron-sync'],{cwd:repo,windowsHide:true});
-  execFileSync(exe,['-set-password','-data',store],{input:password+'\n',stdio:['pipe','ignore','pipe'],windowsHide:true});
+  execFileSync(exe,['-set-password','-data',store],{env:serverEnv,input:password+'\n',stdio:['pipe','ignore','pipe'],windowsHide:true});
   resumeServer=async()=>{
-    server=spawn(exe,['-listen',address,'-data',store],{windowsHide:true,stdio:'ignore'});
+    server=spawn(exe,['-listen',address,'-data',store],{env:serverEnv,windowsHide:true,stdio:'ignore'});
     for(let i=0;i<100;i++){
       assert.equal(server.exitCode,null,'Loopback server exited during startup');
       const socket=net.connect(port,'127.0.0.1');
@@ -63,7 +69,7 @@ async function client(exe,name){
   await writeFile(path.join(config,'workspace.json'),JSON.stringify(catalog));
   const instance=await launchDesktop(exe,root,errors);
   clients.push(instance);
-  await instance.page.locator('#language-select').selectOption('en');
+  await selectLanguage(instance.page,'en');
   await instance.page.getByRole('treeitem',{name:'Private control',exact:true}).waitFor();
   return {...instance,root,folder};
 }
@@ -155,11 +161,16 @@ async function exercise(){
   await field(a.page).press('Control+z');await expectText(a.page,'Starting line');
   await field(a.page).press('Control+Shift+z');await expectText(a.page,'Starting line'+suffix);
   await back(a.page);
+  // Both redos produce identical text. Observe the first one and the undo
+  // on the peer so stale search results cannot satisfy the final assertion.
+  await findOnPeer(b.page,'written on A');
   await toggleProject(a.page,false);await open(a.page,'Private control');
   await field(a.page).press('Control+z');await expectText(a.page,'Only in Personal');await back(a.page);
   await toggleProject(a.page,true);await open(a.page,'Draft');
   await field(a.page).press('Control+z');await expectText(a.page,'Starting line');
-  await back(a.page);await open(a.page,'Draft');
+  await back(a.page);
+  await findOnPeer(b.page,'written on A','No matches');
+  await open(a.page,'Draft');
   await field(a.page).press('Control+Shift+z');await expectText(a.page,'Starting line'+suffix);
   await back(a.page);
   await findOnPeer(b.page,'written on A');
@@ -355,6 +366,202 @@ async function exerciseEditVsDelete({a,b}){
   for(const p of [a,b]){await open(p,title);await expectText(p,revised);await back(p)}
   assert.deepEqual(errors,[]);
 }
+async function exerciseProtection({a,b}){
+  const secret=randomUUID();
+  const settings=async p=>{
+    await p.locator('#settings').click();
+    return p.locator('.vault-dialog');
+  };
+  const enter=async(p,value)=>{
+    const form=p.locator('.vault-dialog .vault-form');
+    await form.waitFor();
+    for(const input of await form.locator('[data-vault-secret]').all())await input.fill(value);
+    await form.locator('button[type=submit]').click();
+  };
+  const capture=async (node,name)=>{
+    if(process.env.VIDERON_SYNC_SCREENSHOTS)await node.screenshot({path:path.join(process.env.VIDERON_SYNC_SCREENSHOTS,name+'.png')});
+  };
+  for(const p of [a,b])await p.locator('#status[data-delivery="confirmed"]').waitFor({timeout:40000});
+  await stopServer();
+  await button(await settings(a),'Encrypt space…').click();
+  await a.locator('#toast').filter({hasText:'Server unavailable'}).waitFor({timeout:40000});
+  assert.equal(await a.locator('.vault-dialog').count(),0);
+  assert.equal(await a.locator('#shell').evaluate(el=>el.inert),false);
+  // An old snapshot must restore exactly, even if the live project changes.
+  const projects=path.join(dir,'server','projects');
+  const ids=(await readdir(projects)).filter(name=>/^[a-f0-9]{64}$/.test(name));
+  assert.equal(ids.length,1);
+  const staged=path.join(dir,'staged-snapshot'),snapshot=path.join(backupRoot,'older'),source=path.join(projects,ids[0]);
+  const backup=path.join(snapshot,'state','projects',ids[0]);
+  await cp(source,path.join(staged,'state','projects',ids[0]),{recursive:true});
+  const readProject=async root=>Promise.all((await readdir(root)).sort().map(async file=>[file,await readFile(path.join(root,file))]));
+  const original=await readProject(source);
+  await resumeServer();
+  if(managed){
+    await button(await settings(b),'Encrypt space…').click();
+    await b.locator('.vault-space-scope').filter({hasText:'no managed backups'}).waitFor();
+    await capture(b.locator('.vault-dialog'),'protect-empty-light');
+    await rename(staged,snapshot);
+    await enter(b,secret);
+    await b.locator('.vault-error').filter({hasText:'backup list'}).waitFor();
+    assert.deepEqual(await readProject(backup),original);
+    await button(b.locator('.vault-dialog'),'Cancel').click();
+  }else await rename(staged,snapshot);
+  await button(await settings(a),'Encrypt space…').click();
+  const scope=a.locator('.vault-dialog .vault-space-scope');
+  await scope.filter({hasText:managed?'in 1 managed backup.':'External copies may remain unencrypted.'}).waitFor();
+  await capture(a.locator('.vault-dialog'),'protect-server-dark');
+  await enter(a,secret);
+  await a.locator('#space-protection-label').waitFor();
+  if(managed){
+    assert.deepEqual(await readdir(backup),['project.vdb']);
+    const restored=path.join(dir,'restored');
+    execFileSync(path.join(dir,'Sync.exe'),['-restore-backup',path.join(backup,'project.vdb'),'-out',restored],
+      {env:{...serverEnv,VIDERON_BACKUP_ROOT:''},input:secret+'\n',stdio:['pipe','ignore','pipe'],windowsHide:true});
+    assert.deepEqual(await readProject(restored),original);
+    protection.note='An existing server snapshot was encrypted, then restored byte for byte with the space password.';
+  }else{
+    assert.deepEqual(await readProject(backup),original);
+    protection.note='The password prompt warned about unencrypted external backups, and an external copy remained unchanged.';
+  }
+  await b.locator('#status').filter({hasText:'Space password required'}).waitFor({timeout:45000});
+  await b.locator('#workspace-status-toggle').click();
+  await b.locator('#workspace-status-retry').click();
+  await capture(b.locator('.vault-dialog'),'adopt-server-light');
+  await enter(b,'incorrect');
+  await b.locator('.vault-error').filter({hasText:/check the password/i}).waitFor();
+  await enter(b,secret);
+  await b.locator('#space-protection-label').waitFor();
+  await open(b,'Inspection');await field(b).fill('Encrypted peer edit');await back(b);
+  await findOnPeer(a,'Encrypted peer edit');
+  const devices=async(p,theme)=>{
+    await button(await settings(p),'Server devices…').click();
+    const list=p.locator('.server-devices');
+    await list.locator('.device-current').waitFor();
+    await capture(list,'devices-'+theme);
+    return list;
+  };
+  const other=await devices(b,'light');
+  const label=await other.locator('.device-row:has(.device-current) strong').innerText();
+  await button(other,'Done').click();
+  const panel=await devices(a,'dark');
+  const row=panel.locator('.device-row').filter({hasText:label});
+  await row.getByRole('button',{name:/Revoke access/}).click();
+  await button(row,'Cancel').click();
+  await row.getByRole('button',{name:/Revoke access/}).click();
+  await button(row,'Revoke access').click();
+  await row.waitFor({state:'detached'});
+  await button(panel,'Done').click();
+  await button(await settings(b),'Server devices…').click();
+  const login=b.locator('.server-devices');
+  await login.getByLabel('Server password',{exact:true}).fill(password);
+  await button(login,'Sign in').click();
+  await login.locator('.device-current').waitFor();
+  await button(login,'Done').click();
+  await open(b,'Inspection');await expectText(b,'Encrypted peer edit');await back(b);
+  assert.deepEqual(errors,[]);
+}
+async function exerciseBackups({a,b}){
+  const live='Field notebook',title='Inspection',revision='New encrypted revision';
+  const capture=async (node,name)=>{
+    if(process.env.VIDERON_SYNC_SCREENSHOTS)await node.screenshot({path:path.join(process.env.VIDERON_SYNC_SCREENSHOTS,name+'.png')});
+  };
+  async function show(page){
+    if(page===a)await page.locator('#settings').click();
+    else{
+      await page.locator('#workspace-status-toggle').click();
+      await page.locator('#workspace-status-manage').click();
+    }
+    await button(page,'Server backups…').click();
+    const panel=page.locator('.server-backups');
+    await panel.locator('.backup-count select').waitFor();
+    return panel;
+  }
+  async function create(panel){
+    await button(panel,'Create backup').click();
+    await panel.locator('.backup-notice').filter({hasText:'Backup created.'}).waitFor();
+    await panel.locator('.backup-row[data-kind=manual]').first().filter({hasText:'Encrypted'}).waitFor();
+  }
+  const panel=await show(a);
+  assert.equal(await panel.locator('select').inputValue(),'3');
+  assert.equal(await panel.locator('[data-kind=maintenance]').count(),Number(managed));
+  await stopServer();
+  await button(panel,'Create backup').click();
+  await panel.locator('.vault-error').filter({hasText:'Server unavailable'}).waitFor({timeout:40000});
+  assert.equal(await panel.locator('[data-kind=manual]').count(),0);
+  await resumeServer();
+  await button(panel,'Refresh').click();
+  await create(panel);
+  const peer=await show(b);
+  assert.equal(await peer.locator('[data-kind=manual]').count(),1);
+  await button(panel,'Done').click();
+  await open(a,title);await field(a).fill(revision);await back(a);
+  await create(await show(a));
+  // The number of backups changed, even though the configured limit stayed at three.
+  await button(peer,'Create backup').click();
+  await peer.locator('.vault-error').filter({hasText:'Refresh the list'}).waitFor();
+  await peer.locator('select').selectOption('4');
+  await button(peer,'Save').click();
+  await peer.locator('.vault-error').filter({hasText:'Refresh the list'}).waitFor();
+  await button(peer,'Done').click();
+  await findOnPeer(b,revision);
+  await show(b);
+  await capture(panel,'backups-dark');await capture(peer,'backups-light');
+  assert.equal(await peer.locator('[data-kind=manual]').count(),2);
+  for(const confirm of [false,true]){
+    await panel.locator('select').selectOption('1');
+    await button(panel,'Save').click();
+    await panel.getByText(/cannot be undone/).waitFor();
+    if(!confirm){
+      await button(panel,'Back').click();
+      assert.equal(await panel.locator('[data-kind=manual]').count(),2);
+      assert.equal(await panel.locator('select').inputValue(),'3');
+    }else{
+      await button(panel,'Reduce limit').click();
+      await panel.locator('.backup-notice').filter({hasText:'Limit saved.'}).waitFor();
+    }
+  }
+  assert.equal(await panel.locator('[data-kind=manual]').count(),1);
+  await button(panel,'Create backup').click();
+  await panel.getByText(/cannot be undone/).waitFor();
+  await button(panel,'Back').click();
+  await peer.locator('select').selectOption('4');
+  await button(peer,'Save').click();
+  await peer.locator('.vault-error').filter({hasText:'Refresh the list'}).waitFor();
+  await button(peer,'Refresh').click();
+  await peer.locator('select:has(option:checked[value="1"])').waitFor();
+  assert.equal(await peer.locator('[data-kind=maintenance]').count(),Number(managed));
+  async function restore(page,kind,name,text){
+    const panel=page.locator('.server-backups');
+    await panel.locator('[data-kind='+kind+'] button').first().click();
+    const input=panel.getByRole('textbox',{name:'New space name'});
+    assert.match(await input.inputValue(),/Field notebook/);
+    await input.fill(live);
+    assert.ok(await button(panel,'Create and open').isDisabled());
+    await input.fill(name);
+    await capture(panel,'restore-'+kind);
+    await button(panel,'Create and open').click();
+    await panel.waitFor({state:'hidden',timeout:45000});
+    await page.waitForFunction(value=>document.querySelector('#space-name')?.textContent===value,name);
+    await page.locator('#space-protection-label').waitFor();
+    await page.locator('#workspace-status-toggle').click();
+    await page.locator('#workspace-status-details').getByText('No server connected',{exact:true}).waitFor();
+    await page.locator('#workspace-status-close').click();
+    await open(page,title);await expectText(page,text);await field(page).fill('Local changes to '+name);await back(page);
+    await page.locator('#workspace-switch').click();
+    await page.getByRole('menuitemradio',{name:live,exact:true}).click();
+    await page.locator('#status[data-delivery="confirmed"]').waitFor({timeout:40000});
+    await open(page,title);await expectText(page,revision);await back(page);
+  }
+  await restore(a,'manual','Restored manual',revision);
+  if(managed)await restore(b,'maintenance','Restored archive','Edited offline on B while A deleted the note');
+  else await button(peer,'Done').click();
+  await open(b,title);await expectText(b,revision);await back(b);
+  assert.deepEqual(errors,[]);
+  backups.note='Both clients shared the three-copy default and revised limit. Offline attempts failed visibly. Pruning required confirmation and stale creates and limits were rejected. '+
+    (managed?'Manual and older maintenance backups opened as separate encrypted local spaces.':'Manual backup opened as a separate encrypted local space.')+
+    ' Editing restored notes left the synchronized project unchanged.';
+}
 let running=result;
 try{
   const peers=await exercise();
@@ -379,7 +586,13 @@ try{
   running=deletionConflict;deletionConflict.status='fail';
   await exerciseEditVsDelete(peers);
   deletionConflict.status='pass';
+  running=protection;protection.status='fail';
+  await exerciseProtection(peers);
+  protection.status='pass';
   deletionConflict.note='One desktop deleted the note offline and the other edited it. The comparison initially had no choice. Selecting deletion showed an explicit Delete note action, and changing the selection restored the edited shared note on both clients.';
+  running=backups;backups.status='fail';
+  await exerciseBackups(peers);
+  backups.status='pass';
 }catch(e){running.reason=String(e.stack||e).replaceAll(dir,'[private test profile]').replaceAll(password,'[test password]');process.exitCode=1}
 finally{
   for(const app of clients.reverse())await app.stop();
@@ -390,6 +603,6 @@ finally{
 }
 if(report){
   await mkdir(path.dirname(path.resolve(report)),{recursive:true});
-  await writeFile(report,JSON.stringify({started,catalog:[],results:[result,conflict,paragraphHistory,offlineMerge,publishSpace,deletionConflict]},null,2)+'\n');
+  await writeFile(report,JSON.stringify({started,catalog:[],results:[result,conflict,paragraphHistory,offlineMerge,publishSpace,deletionConflict,protection,backups]},null,2)+'\n');
 }
-for(const row of [result,conflict,paragraphHistory,offlineMerge,publishSpace,deletionConflict])console.log(row.status,row.id,row.reason??row.note??'');
+for(const row of [result,conflict,paragraphHistory,offlineMerge,publishSpace,deletionConflict,protection,backups])console.log(row.status,row.id,row.reason??row.note??'');

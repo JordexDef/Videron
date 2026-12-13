@@ -23,7 +23,7 @@ func SuggestWorkingCopies(p syncclient.Profile, folders []string, snapshot func(
 		if err != nil {
 			return nil, err
 		}
-		p.Lineage = m.Lineage
+		p.Lineage, p.PreviousLineage = m.Lineage, m.PreviousLineage
 	}
 	if p.Lineage == "" {
 		return []string{}, nil
@@ -44,13 +44,14 @@ func matchingFolders(p syncclient.Profile, folders []string, open map[string]str
 		return matches
 	}
 	seen := make(map[string]bool)
+	matchesLineage := func(id string) bool { return id != "" && (id == p.Lineage || id == p.PreviousLineage) }
 	for _, folder := range folders {
 		dir, err := resolveFolder(folder)
 		if err != nil {
 			continue
 		}
 		id := workspacestore.SessionID(dir)
-		if seen[id] || open[id] != "" && open[id] != p.Lineage {
+		if seen[id] || open[id] != "" && !matchesLineage(open[id]) {
 			continue
 		}
 		seen[id] = true
@@ -63,18 +64,24 @@ func matchingFolders(p syncclient.Profile, folders []string, open map[string]str
 		if err != nil || (profile != nil && !p.SameProject(profile)) {
 			continue
 		}
-		if open[id] == p.Lineage {
+		if matchesLineage(open[id]) {
 			matches = append(matches, dir)
 			continue
 		}
 		if profile != nil {
-			if profile.Lineage == p.Lineage {
+			if matchesLineage(profile.Lineage) {
 				matches = append(matches, dir)
 			}
 			continue
 		}
-		if _, err := syncclient.HistoryDir(dir, p.Lineage, "revisions", false); err == nil {
-			matches = append(matches, dir)
+		for _, lineage := range []string{p.Lineage, p.PreviousLineage} {
+			if lineage == "" {
+				continue
+			}
+			if _, err := syncclient.HistoryDir(dir, lineage, "revisions", false); err == nil {
+				matches = append(matches, dir)
+				break
+			}
 		}
 	}
 	return matches

@@ -10,13 +10,18 @@ import { resolveMapMetrics, openMetricPicker, drawAreaMetric, drawNoteMetric } f
 import { areaDisplayName, areaPath, createArea, moveArea, descendantAreaIds, placeAreaNotes, releaseGridNotes, moveAreaGrid, isMapFolder } from './areas.js';
 import { suggestGrid, slotAt } from './map-slots.js';
 import { DEFAULT_GRID_SPACING, MAX_GRID_SPACING, MIN_GRID_SPACING, fullGridIds, gridRowSpacing, gridSpacing, inSlot, isPinned } from './area-grid.js';
-import { rememberMapAction, lastMapAction, applyImportLayout, trackMapLayoutMotion, resizeGridWithHistory, reorderStageWithHistory, insertStageWithHistory, deleteStageWithHistory, deleteAreaWithHistory, editMapInk, deleteMapInk, groupMapItems, ungroupMapItems, moveMapGroup, transferMapItems, undoMapAction } from './map-history.js';
+import { rememberMapAction, lastMapAction, applyImportLayout, arrangeFolderContents, trackMapLayoutMotion, resizeGridWithHistory, reorderStageWithHistory, insertStageWithHistory, deleteStageWithHistory, deleteAreaWithHistory, editMapInk, deleteMapInk, groupMapItems, ungroupMapItems, moveMapGroup, transferMapItems, undoMapAction } from './map-history.js';
 import { mountMapInk } from './map-ink.js';
 import { areaPicker } from './area-picker.js';
+import { noteLinkPicker } from './note-link-picker.js';
 import { mountAreaDrag } from './area-drag.js';
 import { mountMapFolders } from './map-folders.js';
+import { mountLinkedHover } from './linked-hover.js';
+import { updateFolderPath } from './folder-path.js';
+import { mountQuickLook } from './quick-look.js';
+import { forgetFolderPreferences } from './folder-preferences.js';
 import { areaMoveKeepsGroups, projectMapFolders } from './map-folder-model.js';
-import { prepareFolderLayout } from './folder-layout.js';
+import { planFolderStackLayout } from './folder-layout.js';
 import { migrateContourFolders } from './folder-migration.js';
 import { mountSidebarTree, sidebarRows } from './sidebar-tree.js';
 import { mountSidebarWidth } from './sidebar-width.js';
@@ -27,35 +32,40 @@ import { openAppearance } from './appearance.js';
 import { paintIcons, icon, drawAtlas } from './art.js';
 import { newLibrary, readLibrary, serializeLibrary, blankWorkspace, isFolderSpace, demoWorkspace, translateDemoSamples, createNote, colors, validSpaceName } from './data.js';
 import { CatalogRecords } from './catalog-records.js';
-import { spaceTitle, localFallback, catalogWithStartupFolder, folderEntry, readSpaceFolder, createSpaceFolder, saveSpaceFolder } from './workspace-storage.js';
+import { spaceTitle, localFallback, catalogWithStartupFolder, folderEntry, readSpaceFolder, createSpaceFolder, saveSpaceFolder, recoverProtectedPatch, restoreSpaceCopy } from './workspace-storage.js';
 import { createWorkspaceActivity } from './workspace-activity.js';
+import { serverProtectionDetail, serverProtectionResult } from './space-protection.js';
 import { noteTransferChoice, openCreateSpace, openSpaceManager } from './workspace-ui.js';
 import { compareIncoming, commitIncoming, commitPreparedMerge, preservesOpenNote } from './workspace-reconcile.js';
 import { NoteHistorySessions } from './note-history-sessions.js';
 import { openWorkspaceConflicts, dismissWorkspaceConflicts } from './workspace-conflicts.js';
 import { conflictDeferrals } from './conflict-deferral.js';
-import { openWorkspaceServer, dismissWorkspaceServer } from './workspace-server-ui.js';
+import { openWorkspaceServer, dismissWorkspaceServer, openSyncDevices, openServerBackups } from './workspace-server-ui.js';
 import { rememberServerAddress } from './server-address.js';
 import { createEditorSaveStatus, mountWorkspaceStatus } from './workspace-status.js';
-import { bindStaticTranslations, getLanguage, getLanguages, setLanguage, setLanguagePacks, tr } from './i18n.js';
+import { bindStaticTranslations, getLanguage, setLanguage, setLanguagePacks, tr } from './i18n.js';
 import { isMacPlatform, primaryCommand, shortcutLabel, shortcutAria } from './shortcuts.js';
 import { deleteNotes } from './note-deletion.js';
 import { deleteTreeSelection } from './tree-deletion.js';
 import { moveMapSelection } from './map-selection-move.js';
 import { isProtectedNote, protectedNoteTitle, openNoteSession } from './note-vault.js';
 import { searchNoteTypeLabel } from './search-filters.js';
+import { noteTags } from './note-tags.js';
 import { appearanceOf, iconSvg } from './icons/node-art.js';
 import { mountNoteTabs } from './note-tabs.js';
+import { createTabMemory, distinguishTabs } from './tab-memory.js';
+import { mountReadingMode } from './reading-mode.js';
+import { mountTabTransfer } from './tab-transfer.js';
 import { mountWorkspaceTasks } from './workspace-tasks.js';
 import { configureTitleSpoilers } from './note-title-particles.js';
 import { mapNoteColor } from './map-palette.js';
-import { noteImportAction, planImportedAreaLayout, planNoteImport } from './note-import.js';
+import { noteImportAction, planNoteImport } from './note-import.js';
 import { openWorkspaceNoteExport, dismissWorkspaceNoteExport } from './workspace-note-export.js';
 import { createQuickEntry, quickNotePatch } from './quick-note.js';
 import { openQuickNoteCapture, dismissQuickNoteCapture, forgetQuickNoteDrafts, updateQuickNoteCapturePosition } from './quick-note-capture.js';
 import { mountMapQuickEntry } from './map-quick-entry.js';
 import { openVaultSettings, openVaultPassword, showVaultUnlock, interruptVaultDialogs } from './vault-ui.js';
-import { touchIDUnlock } from './touch-id.js';
+import { deviceUnlocks } from './device-unlock.js';
 import {concealPasswordField} from './vault-password-field.js';
 import { createIdleLock, normalizeIdleMinutes } from './idle-lock.js';
 import { showLockScreen } from './lock-screen.js';
@@ -86,7 +96,7 @@ function button(text,action,style='secondary'){
 }
 const visibleNoteTitle=title=>title?.trim()||tr('Без названия','Untitled');
 let library=newLibrary(), page='map', currentArea=null, selected=null, editor=null, tool='select';
-let graph, areaDrag, mapFolders, native, ready=false, revision=0, saved=0, pending=null, timer, dirtySince=0, toastTimer, popover=null;
+let graph, areaDrag, mapFolders, quickLook, native, ready=false, revision=0, saved=0, pending=null, timer, dirtySince=0, toastTimer, popover=null;
 let reading,routes,mapMetrics,routeCamera,stageControls,ink;
 let folderOwners=new Map(), inkProjection=null;
 let mapSearch=null;
@@ -97,13 +107,15 @@ let rememberedNotes=new Map(), expiringNote=null;
 const rememberedTitles=new Map();
 let rememberedTitleTimer, rememberedTitleDeadline=0;
 const noteTabsBySpace=new Map();
+const tabMemories=new Map();
+let traveling=null,readingMode,tabTransfer;
 let noteTabs, changingTab=false, tabHandoff=null;
 let dismissNoteImport=null;
 let mapQuickEntry, quickCaptureId=null;
 let idle=null, lockScreen=null, locking=null, lockDuringStartup=false;
 const storageKey='videron.library.v1';
 const mapCameraMemory=createMapCameraMemory();
-let folderSession=null,spaceOperation=null,catalogSnapshot=null,startupNotice='',startupTouchIDNotice='';
+let folderSession=null,spaceOperation=null,catalogSnapshot=null,startupNotice='',startupAccessNotice='';
 let deferredStartupFolder='';
 // Only IDs for the idle timer and lock button. Folder keys stay in the native process.
 const suspendedSpaceIds=new Set();
@@ -171,6 +183,88 @@ function tabsForSpace(){
   if(!noteTabsBySpace.has(id))noteTabsBySpace.set(id,[]);
   return noteTabsBySpace.get(id);
 }
+function tabMemory(){
+  if(!tabMemories.has(library.active))tabMemories.set(library.active,createTabMemory());
+  return tabMemories.get(library.active);
+}
+function surfacePoint(){
+  return {page,folder:showingMap()?mapFolders?.id??null:currentArea,
+    camera:showingMap()?graph.captureCamera():null,scroll:$('list-stage').scrollTop};
+}
+function recordSurface(){
+  if(!ready || !library.active || lockScreen || traveling || spaceOperation || editor || openingNote || changingTab)return;
+  tabMemory().record(surfacePoint());
+  refreshTravel();
+}
+function validPoint(point){
+  if(point.note)return !!byId(point.note);
+  return !point.folder || !!areaById(point.folder);
+}
+function closedTab(){
+  return tabMemory().lastClosed(key=>{
+    const id=tabRecordId(key);
+    return !tabsForSpace().includes(key) && (isFolderTab(key)?!!areaById(id):!!byId(id));
+  });
+}
+function refreshTravel(){
+  if(!ready || !library.active || !noteTabs || lockScreen)return;
+  const memory=tabMemory();
+  noteTabs.navigation(!!memory.peek(-1,validPoint),!!memory.peek(1,validPoint),!!editor,!!closedTab());
+}
+function canTravel(){
+  return ready && library.active && !traveling && !openingNote && !openingSearch && !editorMerge &&
+    !changingTab && !lockScreen && !closingApp && !reviewing && !spaceOperation && !quickCaptureId &&
+    !popover && !graph?.drag && !mapFolders?.busy && !ink?.busy &&
+    !document.querySelector('.shade,dialog[open],[role="dialog"]:not(.vd-editor)');
+}
+async function travel(direction){
+  if(!canTravel())return;
+  const memory=tabMemory(),scope=library.active;
+  if(!editor)recordSurface();
+  const point=memory.peek(direction,validPoint);
+  if(!point)return;
+  traveling=point;
+  try{
+    if(point.note){
+      if(editor && noteSession.note.id===point.note){
+        const view=memory.view(point.note,byId(point.note).modified,point);
+        if(view)editor.restoreView?.(view);
+      }else if(editor)await edit(point.note,null,null,{switchFrom:editor});
+      else await edit(point.note);
+      if(!editor || noteSession.note.id!==point.note)return;
+    }else{
+      if(editor && !await editor.prepareClose('tab'))return;
+      if(scope!==library.active || lockScreen || !validPoint(point))return;
+      navigate(point.page,point.page==='map'?null:point.folder);
+      if(point.page==='map'){
+        graph.resize();
+        if(point.folder)showArea(point.folder);
+        if(point.camera)graph.restoreCamera(point.camera);
+      }else $('list-stage').scrollTop=point.scroll;
+    }
+    if(scope===library.active && !lockScreen)memory.commit(point);
+  }catch(error){reportWriteError(error)}
+  finally{
+    traveling=null;
+    releaseTabHandoff();
+    refreshTravel();
+  }
+}
+async function reopenTab(){
+  if(!canTravel())return;
+  const item=closedTab();
+  if(!item)return;
+  const {key,position}=item,ids=tabsForSpace();
+  ids.splice(Math.min(position,ids.length),0,key);
+  await changeNoteTab(key);
+  if(tabsForSpace()!==ids)return;
+  if(activeTabKey()!==key){
+    const index=ids.indexOf(key);
+    if(index>=0)ids.splice(index,1);
+    tabMemory().close(key,position);
+  }else tabMemory().forget(key);
+  renderNoteTabs();
+}
 const noteTabKey=id=>'note:'+id;
 const folderTabKey=id=>'folder:'+id;
 const isFolderTab=key=>key?.startsWith('folder:');
@@ -190,23 +284,51 @@ function renderNoteTabs(){
     if(isFolderTab(key)){
       const folder=areaById(id);
       if(!folder){ids.splice(i,1);continue}
-      records.push({key,id,title:areaDisplayName(folder),type:'folder',color:folder.color});
+      records.push({key,id,title:areaDisplayName(folder),type:'folder',color:folder.color,parent:folder.parentId});
       i++;
       continue;
     }
     const record=byId(id);
     if(!record){ids.splice(i,1);continue}
     const style=appearanceOf(record);
-    records.push({key,id,title:noteTitle(record),icon:style.icon,
+    records.push({key,id,title:noteTitle(record),icon:style.icon,parent:record.areaId,
       color:mapNoteColor(style,areaById(record.areaId)?.color,record.color),
       locked:concealsTitle(record),type:isProtectedNote(record)?null:record.type});
     i++;
   }
+  distinguishTabs(records,tab=>areaPath(workspace().areas,tab.parent).map(areaDisplayName),tr('Основная карта','Main map'));
   noteTabs.update(records,activeTabKey());
+  refreshTravel();
 }
 async function openWorkspaceTab(key){
   if(isFolderTab(key))openMapFolder(tabRecordId(key));
   else await edit(tabRecordId(key));
+}
+function coverTabHandoff(){
+  tabHandoff=element('div','note-transition-sheet');
+  tabHandoff.setAttribute('aria-hidden','true');
+  editor.element.before(tabHandoff);
+}
+function releaseTabHandoff(){
+  if(!editor)readingMode?.exit();
+  if(!tabHandoff)return;
+  tabHandoff.remove();tabHandoff=null;
+  $('shell').inert=!!(editor || editorMerge || spaceOperation || reviewing || activeSearch);
+  syncMapVisibility();
+}
+function rememberTabFocus(root){
+  const field=document.activeElement;
+  if(!root.contains(field))return;
+  const {selectionStart,selectionEnd,selectionDirection}=field;
+  const {anchorNode,anchorOffset,focusNode,focusOffset}=getSelection();
+  return ()=>{
+    if(!field.isConnected || !root.contains(field) || document.querySelector('dialog[open]'))return;
+    field.focus({preventScroll:true});
+    if(selectionStart!=null)field.setSelectionRange(selectionStart,selectionEnd,selectionDirection);
+    else if(root.contains(anchorNode) && root.contains(focusNode)){
+      getSelection().setBaseAndExtent(anchorNode,anchorOffset,focusNode,focusOffset);
+    }
+  };
 }
 async function changeNoteTab(key,close=false,keepTabFocus=false){
   const id=tabRecordId(key),folder=isFolderTab(key);
@@ -219,20 +341,26 @@ async function changeNoteTab(key,close=false,keepTabFocus=false){
     const active=activeTabKey()===key;
     const inFolderList=folder && page==='area' && currentArea===id;
     if(!close && ((active && !inFolderList) || !(folder?areaById(id):byId(id))))return;
+    // Keep the current editor (including the selection and undo stack) alive
+    // until the destination actually unlocks.
+    if(editor && !close && !folder && isProtectedNote(byId(id))){
+      if(editor.canLeave?.()===false)return;
+      const previous=editor,restore=rememberTabFocus(previous.element);
+      try{await edit(id,null,null,{switchFrom:previous})}
+      finally{if(previous===editor && !lockScreen && !closingApp)restore?.()}
+      return;
+    }
     if(editor && (active || !close)){
-      if(!close || ids.length>1){
-        // Keep the editor background in place while the next note loads.
-        // The outgoing editor can tear down without keeping its contents visible.
-        tabHandoff=element('div','note-transition-sheet');
-        tabHandoff.setAttribute('aria-hidden','true');
-        editor.element.before(tabHandoff);
-      }
+      if(!close || ids.length>1)coverTabHandoff();
       if(!await editor.prepareClose('tab'))return;
     }
     if(scope!==library.active || lockScreen || closingApp)return;
     if(close){
       const position=ids.indexOf(key);
-      if(position>=0)ids.splice(position,1);
+      if(position>=0){
+        ids.splice(position,1);
+        tabMemory().close(key,position);
+      }
       if(active && folder){
         if(inFolderList)navigate('map');
         else mapFolders.close();
@@ -252,11 +380,8 @@ async function changeNoteTab(key,close=false,keepTabFocus=false){
   }catch(error){reportWriteError(error)}
   finally{
     changingTab=false;
-    if(tabHandoff){
-      tabHandoff.remove();tabHandoff=null;
-      $('shell').inert=!!(editor || editorMerge || spaceOperation || reviewing || activeSearch);
-      syncMapVisibility();
-    }
+    releaseTabHandoff();
+    if(!editor)recordSurface();
   }
 }
 function moveNoteTab(id,before){
@@ -267,6 +392,7 @@ function moveNoteTab(id,before){
 function pinMapFolderTab(id,before){
   if(!ready || !mapFolders.owner(id) || lockScreen || openingNote || changingTab || spaceOperation || reviewing || closingApp)return;
   const key=folderTabKey(id),ids=tabsForSpace();
+  tabMemory().forget(key);
   if(!ids.includes(key)){
     const position=ids.indexOf(before);
     ids.splice(position<0?ids.length:position,0,key);
@@ -382,6 +508,7 @@ async function manualTaskStatus(rootId,key,status){
   }catch(error){notify(storageErrorMessage(error))}
 }
 function syncMapVisibility(){
+  if(editor || lockScreen || !library.active || document.hidden)quickLook?.close();
   if(ink?.active && (editor || lockScreen || !showingMap()))chooseTool('select');
   const visible=showingMap() && !document.hidden && !editor && !tabHandoff && !lockScreen;
   graph?.setVisible(visible);
@@ -446,7 +573,7 @@ let storageState='local';
 const storageIndicator=mountWorkspaceStatus({
   onReview:reviewPendingChanges,
   onManage:()=>{if(ready&&!lockScreen)void serverSettings()},
-  onRetry:()=>syncNow(folderSession).catch(error=>notify(storageErrorMessage(error))),
+  onRetry:()=>folderSession?.needsProtection?protectSpace():syncNow(folderSession).catch(error=>notify(storageErrorMessage(error))),
   onRetrySave:()=>flush().catch(reportWriteError),
   onRequirePostQuantum:async ({folder,address,enabled})=>{
     const session=folderSession;
@@ -484,7 +611,7 @@ function status(state=storageState){
     address:connection?.address,transport:connection?.transport,lastSync:session?.lastSync||connection?.lastSync,
     keyExchange:connection?.keyExchange,tlsVersion:connection?.tlsVersion,postQuantum:connection?.postQuantum,
     requirePostQuantum:connection?.requirePostQuantum,canSetPolicy:!!native?.SetServerRequirePostQuantum,
-    pqBlocked:String(error?.message||error)==='VD_SERVER_POST_QUANTUM_REQUIRED',
+    pqBlocked:String(error?.message||error)==='VD_SERVER_POST_QUANTUM_REQUIRED',needsProtection:session?.needsProtection,
     error:error?storageErrorMessage(error):'',canManage:ready&&!!native?.ConnectSpaceServer,
     spaceName:spaceTitle(library.active,session?.link??workspace()),serverProjectDeleted:!!session?.serverProjectDeleted
   };
@@ -492,6 +619,7 @@ function status(state=storageState){
   const avatarIcon=protectedSpace?'lock':'layers';
   if(avatar.dataset.i!==avatarIcon){avatar.dataset.i=avatarIcon;avatar.innerHTML=icon(avatarIcon)}
   const protectionLabel=$('space-protection-label'),text=protectedSpace?tr('Зашифровано · открыто','Encrypted · unlocked'):tr('Пространство','Space');
+  protectionLabel.hidden=!protectedSpace;
   if(protectionLabel.textContent!==text)protectionLabel.textContent=text;
   storageIndicator.update(model);
   editor?.saveStatus?.connection(model);
@@ -499,6 +627,14 @@ function status(state=storageState){
 function storageErrorMessage(error){
   const message=String(error?.message||error),[code,...parts]=message.split('|');
   const messages={
+    VD_SPACE_PROTECTED_REMOTE:tr('На другом устройстве зашифровали пространство. Введите его пароль, чтобы продолжить синхронизацию.','This space was encrypted on another device. Enter its password to resume sync.'),
+    VD_SPACE_PROTECTION_PENDING:tr('Не удалось подтвердить смену защиты. Сохраните новый пароль, восстановите соединение и проверьте синхронизацию.','Could not confirm the change. Keep the new password, reconnect and check sync.'),
+    VD_SERVER_PROTECTION_UNSUPPORTED:tr('Для шифрования истории и резервных копий обновите Videron Sync на сервере.','Update Videron Sync on the server to encrypt history and backups.'),
+    VD_SERVER_BACKUPS:tr('Сервер не смог подготовить резервные копии. Проверьте свободное место и доступ к папке копий, затем повторите попытку.','The server could not prepare backups. Check available disk space and access to the backup folder, then try again.'),
+    VD_SERVER_BACKUP_POLICY_CHANGED:tr('Список резервных копий или настройки сервера изменились. Закройте окно и запустите шифрование заново.','The backup list or server settings changed. Close this window and start encryption again.'),
+    VD_DEVICE_UNSUPPORTED:tr('Для управления устройствами обновите Videron Sync на сервере.','Update Videron Sync on the server to manage devices.'),
+    VD_DEVICE_RELOGIN:tr('Войдите с паролем сервера, чтобы управлять устройствами.','Sign in with the server password to manage devices.'),
+    VD_DEVICE_CURRENT:tr('Чтобы отключить этот компьютер, откройте настройки синхронизации.','Open sync settings to disconnect this computer.'),
     VD_SERVER_CODE:tr('Проверьте код подключения, выданный Videron Sync.','Check the pairing code from Videron Sync.'),
     VD_SERVER_ADDRESS:tr('Проверьте адрес сервера и порт.','Check the server address and port.'),
     VD_SERVER_CERT:tr('Не удалось подтвердить подлинность сервера. Проверьте адрес и сертификат.','Could not verify the server’s identity. Check its address and certificate.'),
@@ -579,6 +715,10 @@ async function writeCatalog(catalog,{selectSpace=false}={}){
   const startupFolder=selectSpace?'':deferredStartupFolder;
   if(catalogRecords){
     for(;;){
+      if(pendingCatalogPatch){
+        const head=await recoverProtectedPatch(native,pendingCatalogPatch,catalogRevision,catalog);
+        if(head!==null){catalogRevision=head;pendingCatalogPatch=null}
+      }
       const retry=!!pendingCatalogPatch;
       const stored=catalogWithStartupFolder(catalog,startupFolder);
       const draft=pendingCatalogPatch??catalogRecords.prepare(stored,catalog);
@@ -679,6 +819,10 @@ async function setIdleMinutes(minutes){
 // encrypted write succeeds. The retry uses the same note even after its editor closed.
 function requestLock(expired=null){
   if(!native || (expired && (expired!==noteSession || !expired.expiresAt)))return;
+  readingMode?.exit();
+  tabTransfer?.cancel();
+  if(expired)tabMemory().clearView(expired.note.id);
+  else tabMemories.clear();
   document.querySelector('.ap-dialog[open]')?.close();
   dismissNoteImport?.();
   dismissWorkspaceNoteExport();
@@ -785,13 +929,148 @@ function applyProjectProtection(write,enabled){
   });
   return policyWrite;
 }
+async function protectSpace(){
+  const session=folderSession, id=library.active;
+  const current=()=>ready && !lockScreen && !closingApp && library.active===id && folderSession===session;
+  if(!current() || !id || session?.encrypted || spaceOperation)return;
+  storageIndicator.close();
+  try{
+    const info=session && await native.ServerConnection(session.folder);
+    if(!current())return;
+    const connected=!!info?.address, adopt=connected && !!session.needsProtection;
+    let backupPolicy={mode:'',count:0},serverBackups='';
+    if(connected && !adopt){
+      session.protecting=true;
+      try{
+        backupPolicy=await changeSpace(()=>native.ServerBackupPolicy(session.folder),
+          tr('Проверяем настройки резервных копий на сервере…','Checking server backup settings…'));
+      }finally{session.protecting=false}
+      if(!current())return;
+    }
+    const name=spaceTitle(id,session?.link??workspace());
+    const detail=adopt
+      ?tr('«{name}» уже зашифровано на сервере. Введите пароль пространства. Videron зашифрует эту копию вместе с локальными правками и сверит версии.','“{name}” is already encrypted on the server. Enter the space password to encrypt this copy, including offline edits, and compare versions.',{name})
+      :connected
+        ?serverProtectionDetail(name,info.address,backupPolicy)
+        :session?tr('Карта, заметки и история «{name}» будут зашифрованы в текущей папке. Резервные копии и отключённые серверы не изменятся.','The map, notes and history of “{name}” will be encrypted in this folder. Backups and disconnected servers stay unchanged.',{name})
+        :tr('«{name}» будет храниться в отдельной зашифрованной папке Videron на этом устройстве. Остальные пространства сохранят свои настройки.','“{name}” will be stored in its own encrypted Videron folder on this device. Other spaces keep their settings.',{name});
+    let warning=false;
+    const done=await promptForVault({mode:adopt?'unlock':'set',scope:'space',detail,
+      describeError:error=>{
+        const code=String(error?.message||error).split('|')[0];
+        if(code==='VD_CHANGED')return connected
+          ?tr('Пространство или список резервных копий изменились. Закройте окно, дождитесь синхронизации и запустите шифрование заново.','The space or backup list changed. Close this window, wait for sync and start encryption again.')
+          :tr('Во время шифрования появились изменения. Повторите попытку.','Changes arrived during encryption. Try again.');
+        if(/^VD_(SERVER_|SPACE_|DEVICE_|PROJECT_|SYNC_)/.test(code))return storageErrorMessage(error);
+      },
+      onSubmit:async({password},showProgress)=>{
+        if(!current())throw new Error('VD_CHANGED');
+        if(!session){
+          const folder=await native.NewProtectedFolder();
+          if(!current())throw new Error('VD_CHANGED');
+          await createSpace({name,folder,password},id);
+          await noteHistories.forget(id);
+          return;
+        }
+        session.protecting=true;
+        const steps={
+          prepare:tr('Проверяем рабочую копию…','Checking the working copy…'),
+          download:tr('Сверяем историю с сервером…','Checking history with the server…'),
+          recover:tr('Продолжаем прерванное шифрование…','Resuming encryption…'),
+          encrypt:tr('Шифруем заметки и предыдущие версии…','Encrypting notes and previous versions…'),
+          verify:tr('Проверяем зашифрованные данные…','Verifying encrypted data…'),
+          upload:tr('Передаём зашифрованную историю на сервер…','Sending encrypted history to the server…'),
+          backups:tr('Сервер шифрует и проверяет резервные копии…','The server is encrypting and verifying backups…'),
+          commit:tr('Завершаем замену локальных файлов…','Finishing the local update…')
+        };
+        const stop=window.runtime?.EventsOn?.('videron:space-protection',step=>{
+          if(current() && Object.hasOwn(steps,step))showProgress(steps[step]);
+        });
+        try{
+          await changeSpace(async()=>{
+            if(!current())throw new Error('VD_CHANGED');
+            await noteHistories.parkForLock(id);
+            const result=await native.ProtectFolderSpace(session.folder,password,session.head,connected,adopt,backupPolicy);
+            serverBackups=result.serverBackups;
+            noteHistories.folderProtected(id,session.folder);
+            session.head=result.head;
+            session.encrypted=session.link.encrypted=library.spaces[id].encrypted=true;
+            session.incoming=null;session.syncError='';session.needsProtection=false;
+            clearServerStatus(session);
+            if(connected){session.serverPaused=false;session.connection=undefined;session.uploadState=''}
+            deferredConflicts.forget(id);forgetQuickNoteDrafts(id);endAgentAccess();
+            warning=result.cleanupPending || result.profilePending;
+            try{await writeCatalog(library)}catch{warning=true;dirty({catalogOnly:true})}
+            if(!lockScreen){status();syncBadge();syncIdle()}
+          });
+        }catch(error){
+          if(current() && String(error?.message||error)==='VD_SPACE_PROTECTED_REMOTE'){
+            session.needsProtection=true;session.serverError=error;status();
+          }
+          throw error;
+        }finally{stop?.();session.protecting=false;queueSync(50)}
+      }});
+    if(done && !lockScreen && !closingApp)notify(warning
+      ?tr('Шифрование включено. Откройте пространство заново, чтобы завершить очистку и проверить подключение.','Encryption enabled. Reopen this space to finish cleanup and check the connection.')
+      :connected?serverProtectionResult(serverBackups,backupPolicy.count)
+      :tr('Пространство зашифровано на этом компьютере.','Space encrypted on this computer.'));
+  }catch(error){if(current())notify(storageErrorMessage(error))}
+}
+function serverDevices(){
+  const session=folderSession;
+  if(!session?.connection?.address || lockScreen || closingApp)return;
+  openSyncDevices({dialog,native,folder:session.folder,address:session.connection.address,onError:storageErrorMessage,
+    onRegistered:()=>{
+      if(session!==folderSession || lockScreen || closingApp)return;
+      clearServerStatus(session);status();queueSync(0);
+    }});
+}
+function serverBackups(){
+  const session=folderSession,sourceId=library.active;
+  if(!session?.connection?.address || session.needsProtection || lockScreen || closingApp)return;
+  const {folder,serverEpoch,connection}=session;
+  const current=()=>ready && !lockScreen && !closingApp && library.active===sourceId && session===folderSession &&
+    session.serverEpoch===serverEpoch && !session.needsProtection && !session.protecting && session.connection?.address===connection.address &&
+    session.connection?.projectId===connection.projectId;
+  function requireCurrent(){if(!current())throw Error(session.serverProjectDeleted?'VD_PROJECT_DELETED':'VD_CHANGED')}
+  async function request(task){
+    requireCurrent();
+    const catalog=await task();
+    requireCurrent();
+    return catalog;
+  }
+  openServerBackups({dialog,spaceName:spaceTitle(sourceId,session.link),onError:storageErrorMessage,
+    existing:Object.entries(library.spaces).map(([id,space])=>spaceTitle(id,space)),
+    load:()=>request(()=>native.ServerBackups(folder)),
+    setLimit:(limit,revision)=>request(()=>native.SetServerBackupLimit(folder,limit,revision)),
+    create:session.serverPaused?null:revision=>changeSpace(async()=>{
+      requireCurrent();
+      // Leaving a space tolerates offline edits. A manual backup requires a successful upload.
+      await exchangeServer(true);
+      if(session.serverError)throw session.serverError;
+      if(session.serverPaused || session.uploadState==='pending')throw Error('VD_SYNC_PENDING');
+      return request(()=>native.CreateServerBackup(folder,revision));
+    }),
+    restore:(item,name)=>changeSpace(async()=>{
+      const copy=await restoreSpaceCopy(native,library.spaces,session,item,name,current);
+      const id=crypto.randomUUID();
+      await activateSpace({...library,active:id,spaces:{...library.spaces,[id]:copy.link}},copy);
+      if(!lockScreen && !closingApp)notify(tr('Копия открыта. Синхронизация отключена.','Copy opened with sync off.'));
+    })
+  });
+}
 function settings(focusProtection=false){
   closeMenu();
   openVaultSettings({
     native,agentSession:agents,
+    onLanguage:chooseLanguage,onExtensions:()=>launchExtensions(),
     focusProtection:focusProtection===true,spaceName:library.active?spaceTitle(library.active,folderSession?.link??workspace()):'',
     folderProtection:folderSession?!!folderSession.encrypted:null,
-    onSeparate:library.active && native?.PickFolder && !folderSession?.encrypted?()=>newSpaceForm(true,true):null,
+    onProtectSpace:library.active && (folderSession?!folderSession.encrypted && native?.ProtectFolderSpace:native?.NewProtectedFolder)?protectSpace:null,
+    needsProtection:folderSession?.needsProtection,
+    onBackups:folderSession?.connection?.address && !folderSession.needsProtection && native?.ServerBackups?serverBackups:null,
+    onDevices:folderSession?.connection?.address && native?.ListSyncDevices?serverDevices:null,
+    onSeparate:library.active && native?.PickFolder && !folderSession?.encrypted && (folderSession || !native?.NewProtectedFolder)?()=>newSpaceForm(true,true):null,
     available:!!native,protected:projectProtected,canLock:!!folderSession?.encrypted || suspendedSpaceIds.size>0 || hasRememberedNotes(),
     idleMinutes:normalizeIdleMinutes(library.autoLockMinutes),onIdleMinutesChange:setIdleMinutes,
     onEnable:password=>applyProjectProtection(payload=>native.ProtectProject(payload,password),true),
@@ -813,20 +1092,39 @@ function menu(anchor, items, {scrollChoices=false}={}){
   const box=element('div',scrollChoices?'menu workspace-menu':'menu');box.setAttribute('role','menu');box.anchor=anchor instanceof Element?anchor:null;
   const origin=box.anchor || document.elementFromPoint(anchor.x,anchor.y)?.closest('button,input,[tabindex]') || document.activeElement;
   function dismiss(){closeMenu();if(origin?.isConnected)origin.focus({preventScroll:true})}
-  let group=box;
-  if(scrollChoices){
-    group=element('div','workspace-menu-list');group.setAttribute('role','group');box.append(group);
+  const parents=[];
+  function populate(rows,focusItem){
+    box.replaceChildren();
+    let group=box,resume=null;
+    if(scrollChoices){
+      group=element('div','workspace-menu-list');group.setAttribute('role','group');box.append(group);
+    }
+    const level=parents.length?[{icon:'back',name:tr('Назад','Back'),back:true},null,...rows]:rows;
+    for(const item of level){
+      if(!item){group=box;box.append(element('hr'));continue}
+      const b=element('button'),label=element('span','menu-label',item.name);
+      b.setAttribute('role',typeof item.checked==='boolean'?(scrollChoices?'menuitemradio':'menuitemcheckbox'):'menuitem');
+      if(typeof item.checked==='boolean')b.setAttribute('aria-checked',String(item.checked));
+      if(item.disabled)b.disabled=true;
+      b.append(iconEl(item.icon),label);
+      b.title=item.title||item.name;
+      if(item.checked){const c=iconEl('check');c.className='check';b.append(c)}
+      if(item.back)b.onclick=back;
+      else if(item.children){
+        b.setAttribute('aria-haspopup','menu');
+        const arrow=iconEl('chevron');arrow.className='check';b.append(arrow);
+        b.onclick=()=>{parents.push({rows,item});populate(item.children)};
+      }else b.onclick=()=>{dismiss();item.run()};
+      group.append(b);
+      if(item===focusItem)resume=b;
+    }
+    place();
+    const target=resume || (scrollChoices && box.querySelector('button:enabled[aria-checked=true]')) || box.querySelector('button:enabled');
+    target?.focus({preventScroll:true});if(scrollChoices || parents.length || resume)target?.scrollIntoView({block:'nearest'});
   }
-  for(const item of items){
-    if(!item){group=box;box.append(element('hr'));continue}
-    const b=element('button'),label=element('span','menu-label',item.name);
-    b.setAttribute('role',typeof item.checked==='boolean'?(scrollChoices?'menuitemradio':'menuitemcheckbox'):'menuitem');
-    if(typeof item.checked==='boolean')b.setAttribute('aria-checked',String(item.checked));
-    if(item.disabled)b.disabled=true;
-    b.append(iconEl(item.icon),label);
-    b.title=item.title||item.name;
-    if(item.checked){const c=iconEl('check');c.className='check';b.append(c)}
-    b.onclick=()=>{dismiss();item.run()};group.append(b);
+  function back(){
+    const parent=parents.pop();
+    if(parent)populate(parent.rows,parent.item);
   }
   document.body.append(box);popover=box;
   box.onkeydown=e=>{
@@ -834,6 +1132,8 @@ function menu(anchor, items, {scrollChoices=false}={}){
     if(e.key==='ArrowDown'||e.key==='ArrowUp'){
       e.preventDefault();buttons[(index+(e.key==='ArrowDown'?1:buttons.length-1))%buttons.length]?.focus();
     }else if(e.key==='Home'||e.key==='End'){e.preventDefault();buttons.at(e.key==='Home'?0:-1)?.focus()}
+    else if(e.key==='ArrowRight' && e.target.getAttribute('aria-haspopup')==='menu'){e.preventDefault();e.target.click()}
+    else if((e.key==='ArrowLeft'||e.key==='Escape') && parents.length){e.preventDefault();e.stopPropagation();back()}
     else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismiss()}
     else if(e.key==='Tab')dismiss();
   };
@@ -844,9 +1144,7 @@ function menu(anchor, items, {scrollChoices=false}={}){
   }
   box.anchor?.setAttribute('aria-expanded','true');
   box.dispose=()=>{window.removeEventListener('resize',place);box.anchor?.setAttribute('aria-expanded','false')};
-  window.addEventListener('resize',place);place();
-  const first=(scrollChoices && box.querySelector('button:enabled[aria-checked=true]')) || box.querySelector('button:enabled');
-  first?.focus({preventScroll:true});if(scrollChoices)first?.scrollIntoView({block:'nearest'});
+  window.addEventListener('resize',place);populate(items);
 }
 function clearSpacePassphrases(root){
   for(const input of root.querySelectorAll('.space-passphrase input:is([type="password"],[data-vault-secret])')){
@@ -1081,11 +1379,19 @@ function placeNotes(ids,id,created=false,slot=null,positions=[]){
   const area=areaById(id);
   if(id!==null&&!area)return false;
   const space=workspace();
-  const picked=Array.from(ids), pickedIds=new Set(picked);
-  if(mapFolders.owner(id) || (folderOwners.size && space.notes.some(n=>pickedIds.has(n.id) && mapFolders.owner(n.areaId)))){
+  // The folder picker can create a destination before the next projection.
+  // The transfer must still include grouped ink, even on this first move.
+  const folder=area?.mapStyle==='folder' || mapFolders.owner(id);
+  const pickedIds=new Set(ids);
+  if(folder && !positions.length && slot==null){
+    for(const n of space.notes)if(n.areaId===id)pickedIds.delete(n.id);
+    if(!pickedIds.size && !created)return true;
+  }
+  if(folder || (folderOwners.size && space.notes.some(n=>pickedIds.has(n.id) && mapFolders.owner(n.areaId)))){
+    const picked=Array.from(pickedIds);
     const source=byId(positions[0]?.id ?? picked[0]);
     return moveFolderItems({noteIds:picked,targetId:id,sourcePoint:source,
-      targetPoint:positions[0] || (mapFolders.owner(id)?mapFolders.freePoint(id):null),slot,created});
+      targetPoint:positions[0] || (!created && folder?mapFolders.freePoint(id):null),slot,created});
   }
   const change=placeAreaNotes(space,ids,id,slot,positions);
   if(!change.ok){
@@ -1274,7 +1580,7 @@ function deleteFolder(area){
     collapsedAreas.delete(area.id);dirty();
     if(currentArea===area.id)navigate(parent?'area':'list',parent?.id||null);
     else render();
-    if(showingMap())$('graph').focus({preventScroll:true});
+    if(showingMap())focusMapSurface(parent?.id);
     const message=area.grid?.stages?tr('Дорожка удалена','Stage track deleted'):
       area.grid?tr('Сетка удалена','Grid deleted'):tr('Папка удалена','Folder deleted');
     notify(message+tr('. Все заметки сохранены.','. All notes were kept.'),undoButton());
@@ -1294,7 +1600,8 @@ function areaActions(area,anchor){
     menu(anchor,[{icon:'folder',name:tr('Открыть на карте','Open on map'),run:()=>openMapFolder(area.id,{locate:true})},
       {icon:'newTextNote',name:tr('Открыть во вкладке','Open in a tab'),run:()=>pinMapFolderTab(area.id)},
       {icon:'list',name:tr('Открыть списком','Open as list'),run:()=>navigate('area',area.id)},
-      ...(isMapFolder(area)?[{icon:'slots',name:tr('Упорядочить на карте','Arrange on map'),run:()=>arrangeImportedArea(area)}]:[]),
+      ...(planFolderStackLayout(workspace(),area)?[{icon:'slots',name:tr('Развести совпавшие заметки','Separate overlapping notes'),run:()=>separateStacks(area)}]:[]),
+      {icon:'tiles',name:tr('Упорядочить на карте','Arrange on map'),run:()=>arrangeFolderOnMap(area)},
       {icon:'plus',name:tr('Новая вложенная папка…','New subfolder…'),run:()=>areaDialog(null,{parentId:area.id,startAsFolder:true})},
       {icon:'edit',name:tr('Изменить папку','Edit folder'),run:()=>areaDialog(area)},
       {icon:'folder',name:tr('Переместить папку…','Move folder…'),run:()=>pickParent(area,anchor)},metricAction(area,'area',anchor),null,
@@ -1330,16 +1637,39 @@ function presentImportLayout(positions){
   if(!showingMap())navigate('map');
   graph.applyLayoutPositions(positions);
   if(mapFolders.id)render();
-  $('graph').focus({preventScroll:true});
+  focusMapSurface(mapFolders.id);
 }
-function arrangeImportedArea(area){
+function displayFolderLayout(change){
+  const ids=new Set(change.notes.map(n=>n.id));
+  dirty({areas:change.entries.map(entry=>areaById(entry.id)),notes:workspace().notes.filter(n=>ids.has(n.id))},false);
+  renderMapPlacement(change.notes);
+  if(showingMap() && mapFolders.id===change.folderId){
+    mapFolders.fit();
+    focusMapSurface(change.folderId);
+  }
+}
+function arrangeFolderOnMap(area){
+  if(!ready || !area || area.grid || editor || openingNote || lockScreen || spaceOperation || reviewing || closingApp || areaById(area.id)!==area)return;
+  cancelTransfers();graph.flushPositions();
+  if(!showingMap() || mapFolders.id!==area.id)openMapFolder(area.id,{locate:true});
+  mapFolders.showMap();
+  const change=arrangeFolderContents(workspace(),area.id);
+  if(!change){
+    mapFolders.fit();
+    notify(tr('Переставлять нечего','Nothing to rearrange'));
+    return;
+  }
+  displayFolderLayout(change);
+  notify(tr('Папка упорядочена','Folder arranged'),undoButton());
+}
+function separateStacks(area){
   if(!ready || editor || openingNote || lockScreen || spaceOperation || reviewing || closingApp || areaById(area.id)!==area)return;
   cancelTransfers();graph.flushPositions();
-  const space=workspace(),plan=planImportedAreaLayout(space,area.id);
+  const space=workspace(),plan=planFolderStackLayout(space,area);
   const change=plan && applyImportLayout(space,plan);
   if(!change){notify(tr('Нет заметок, которые нужно переместить','No notes need moving'));return}
   presentImportLayout(change.after);
-  openMapFolder(area.id,{locate:true});mapFolders.fit();
+  openMapFolder(area.id,{locate:true});mapFolders.showMap();mapFolders.fit();
   notify(tr('Заметки упорядочены на карте','Notes arranged on the map'),undoButton());
 }
 function showHelp(){
@@ -1353,6 +1683,10 @@ function showHelp(){
     [tr('Найти в открытой заметке','Find in the current note'),'Ctrl F'],
     [tr('Заменить в открытой заметке','Replace in the current note'),isMacPlatform()?'⌥⌘F':'Ctrl H'],
     [tr('Открыть выбранную заметку','Open the selected note'),tr('Enter или двойной щелчок','Enter or double-click')],
+    [tr('Быстрый просмотр заметки','Quick Look for a note'),tr('Пробел, затем ← и →','Space, then ← and →')],
+    [tr('Назад и вперёд','Back and forward'),isMacPlatform()?'⌘[ / ⌘]':'Alt ← / →'],
+    [tr('Вернуть закрытую вкладку','Reopen closed tab'),'Ctrl Shift T'],
+    [tr('Режим сосредоточения','Focus mode'),'F8'],
     [tr('Действия и внешний вид','Actions and appearance'),tr('Правый щелчок','Right-click')],
     [tr('Выбрать заметки и рисунки на карте','Select notes and drawings on the map'),tr('Рамка или Ctrl / Shift + щелчок','Drag a box or Ctrl / Shift + click')],
     [tr('Сгруппировать','Group'),'Ctrl G'],
@@ -1378,6 +1712,7 @@ function showHelp(){
 }
 function changeSpace(work,message){
   if(spaceOperation || !ready || lockScreen || editor || openingNote)return Promise.reject(new Error('VD_LOCKED'));
+  quickLook?.close();
   dismissQuickNoteCapture();
   ink?.flushText();
   $('shell').inert=true;
@@ -1387,7 +1722,8 @@ function changeSpace(work,message){
   spaceOperation=(async()=>{
     if(folderPoll)await folderPoll.catch(()=>{});
     await flush();
-    await finishServerWrites();
+    if(folderSession?.protecting)await folderSession.serverPoll?.catch(()=>{});
+    else await finishServerWrites();
     if(lockScreen)throw new Error('VD_LOCKED');
     return work();
   })().finally(()=>{
@@ -1411,7 +1747,10 @@ async function showSpace(next,session){
   }
   endAgentAccess();
   saveMapView();
-  if(library.active && !Object.hasOwn(next.spaces,library.active))mapCameraMemory.forget(library.active);
+  if(library.active && !Object.hasOwn(next.spaces,library.active)){
+    mapCameraMemory.forget(library.active);forgetFolderPreferences(library.active);
+    tabMemories.delete(library.active);noteTabsBySpace.delete(library.active);
+  }
   cancelNoteTransition();
   searchLifetime?.abort();
   clearMapSearch();
@@ -1448,11 +1787,11 @@ async function activateSpace(next,session=null){
 }
 function promptForVault(options){
   if(lockScreen || lockDuringStartup || closingApp)return Promise.resolve(false);
-  return openVaultPassword({...options,onEnrollmentError:showTouchIDWarning});
+  return openVaultPassword({...options,onEnrollmentError:showAccessWarning});
 }
-function showTouchIDWarning(message){
+function showAccessWarning(message){
   if(ready)notify(message);
-  else startupTouchIDNotice=message;
+  else startupAccessNotice=message;
 }
 function switchSpace(id){
   if(id===library.active && !deferredStartupFolder)return;
@@ -1528,7 +1867,8 @@ async function deleteSpace(id,deleteFile){
       if(previous && !deleteFile)await native.CloseFolderSpace(previous.folder);
     }else{
       if(isFolderSpace(removed))await native?.CloseFolderSpace(removed.folder);
-      suspendedSpaceIds.delete(id);mapCameraMemory.forget(id);library=next;render();syncIdle();
+      suspendedSpaceIds.delete(id);mapCameraMemory.forget(id);forgetFolderPreferences(id);
+      tabMemories.delete(id);noteTabsBySpace.delete(id);library=next;render();syncIdle();
     }
   });
 }
@@ -1599,7 +1939,7 @@ function clearServerStatus(session){
 function setServerConnection(session,info){
   // Read the preference once on opening this working copy. A manual connection
   // stays active for the rest of this visit, including after network outages.
-  if(!info?.address)session.serverPaused=false;
+  if(!info?.address){session.serverPaused=false;session.needsProtection=false}
   else if(session.serverPaused===undefined)session.serverPaused=info.autoConnect===false;
   session.connection=info?.address?info:null;
   if(!info?.address)session.uploadState='';
@@ -1627,7 +1967,7 @@ function serverLinked(session,info){
   session.serverPaused=false;
   session.uploadState=info?.uploadState;
   setServerConnection(session,info);
-  if(info?.address){rememberServerAddress(info.address);session.lastSync=info.lastSync||Date.now();session.serverOnline=true}
+  if(info?.address){rememberServerAddress(info.address);session.lastSync=info.lastSync||0;session.serverOnline=!!info.lastSync}
   if(session===folderSession)status();
 }
 async function syncNow(session){
@@ -1659,6 +1999,7 @@ async function watchServer(session,epoch){
 }
 async function exchangeServer(force,{finalWrite=false}={}){
   const session=folderSession;
+  if(session?.protecting || session?.needsProtection)return;
   if(session?.serverPoll)return session.serverPoll;
   if(!session || lockScreen || (closingApp && !finalWrite) || (!force && (spaceOperation || Date.now()<(session.nextExchange||0))))return;
   if(session.serverPaused && session.connection!==undefined)return;
@@ -1696,7 +2037,10 @@ async function exchangeServer(force,{finalWrite=false}={}){
     }
   })().catch(error=>{
     if(current() && String(error?.message||error)==='VD_PROJECT_DELETED'){serverProjectGone(session);return}
-    if(current()){session.nextExchange=Date.now()+4000;session.serverError=error}
+    if(current()){
+      if(String(error?.message||error)==='VD_SPACE_PROTECTED_REMOTE')session.needsProtection=true;
+      session.nextExchange=Date.now()+4000;session.serverError=error;
+    }
     throw error;
   }).finally(()=>{
     if(session.serverEpoch===epoch){
@@ -1886,7 +2230,9 @@ async function serverSettings(){
     if(session && session.connection===undefined){setServerConnection(session,info);status()}
     const name=spaceTitle(id,session?.link??workspace());
     const managesActive=projectId=>!!session && !!info?.address && (info.projectId||'')===projectId;
-    openWorkspaceServer({dialog,native,folder:session?.folder,spaceName:name,projectProtected,connection:info?.address?info:null,onError:storageErrorMessage,
+    openWorkspaceServer({dialog,native,folder:session?.folder,folderEncrypted:session?.encrypted,spaceName:name,projectProtected,connection:info?.address?info:null,onError:storageErrorMessage,
+      onBackups:!session?.needsProtection && native.ServerBackups?serverBackups:null,
+      onDevices:native.ListSyncDevices?serverDevices:null,onProtect:session?.needsProtection?protectSpace:null,
       autoConnect:info?.autoConnect!==false,paused:!!session?.serverPaused,
       onAutoConnectChange:native.SetServerAutoConnect && (async enabled=>{
         requireCurrent();
@@ -2190,6 +2536,8 @@ function showNoteImport(){
   }
 }
 function navigate(target,area=null,{keepTaskList=false}={}){
+  if(!editor && !tabMemory().current?.note)recordSurface();
+  quickLook?.close();
   mapFolders?.close();
   if(page!==target && !keepTaskList)openTasks.reset();
   clearMapSearch();
@@ -2201,18 +2549,26 @@ function navigate(target,area=null,{keepTaskList=false}={}){
   if(area)expandTo(areaById(area)?.parentId);
   graph.select(null);chooseTool('select');render();
   $('shell').classList.remove('mobile-open');updateSidebarToggle();
+  queueMicrotask(recordSurface);
+}
+function mapSearchTarget(id){
+  const record=mapSearch && byId(id);
+  return record?mapSearch.watch.target(record):null;
 }
 function editFromMap(id,searchTarget=null){
-  const record=mapSearch && byId(id);
-  return edit(id,null,searchTarget ?? (record?mapSearch.watch.target(record):null),{origin:'map'});
+  return edit(id,null,searchTarget ?? mapSearchTarget(id),{origin:'map'});
 }
 function editFromSidebar(id){
-  return edit(id,null,null,{origin:'sidebar'});
+  return edit(id,null,mapSearchTarget(id),{origin:'sidebar'});
+}
+function editFromFolder(id){
+  return edit(id,null,mapSearchTarget(id),{origin:'folder'});
 }
 function edit(id,returnToResults=null,searchTarget=null,navigation={}){
   if(editorMerge)return editorMerge.then(()=>edit(id,returnToResults,searchTarget,navigation),()=>{});
-  const record=byId(id);if(!record||editor||openingNote||spaceOperation||lockScreen||closingApp||!ready)return;
-  dismissQuickNoteCapture();
+  const record=byId(id);if(!record||(editor && editor!==navigation.switchFrom)||openingNote||spaceOperation||lockScreen||closingApp||!ready)return;
+  if(!editor && !tabMemory().current?.note)recordSurface();
+  if(!navigation.switchFrom)dismissQuickNoteCapture();
   ink?.flushText();
   cancelNoteTransition();
   const origin=navigation.origin,fromMap=origin==='map' && showingMap();
@@ -2228,14 +2584,14 @@ function edit(id,returnToResults=null,searchTarget=null,navigation={}){
     if(scope===library.active && !lockScreen && !closingApp)
       noteActivity.setMessage(tr('Открываем заметку…','Opening note…'));
   },250);
-  openingNote=openRecord(record,returnToResults,searchTarget,visit,fromMap).finally(()=>{
+  openingNote=openRecord(record,returnToResults,searchTarget,visit,fromMap,navigation.switchFrom).finally(()=>{
     clearTimeout(loading);
     noteActivity.setMessage('');
     openingNote=null;
   });
   return openingNote;
 }
-async function openRecord(record,returnToResults,searchTarget,visit,fromMap){
+async function openRecord(record,returnToResults,searchTarget,visit,fromMap,switchFrom){
   const id=record.id;
   const hiddenRouteFragments=new Map();
   const unlocks=rememberedNotes;
@@ -2279,6 +2635,17 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap){
     },onError:reportWriteError});
   }catch(error){notify(storageErrorMessage(error));return}
   if(!session)return;
+  if(switchFrom){
+    let accepted=false;
+    try{
+      if(editor!==switchFrom || lockScreen || closingApp)return;
+      coverTabHandoff();
+      if(!await switchFrom.prepareClose('tab') || lockScreen || closingApp)return;
+      accepted=true;
+    }finally{
+      if(!accepted)await session.discard();
+    }
+  }
   noteSession=session;
   try{
     openEditor=session.note.type==='data'?(await import('./data-editor.js')).openDataEditor:
@@ -2329,7 +2696,10 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap){
       {icon:'lock',name:tr('Заблокировать заметку','Lock note now'),run:()=>editor?.close('lock-note')},
       {icon:'key',name:tr('Снять пароль заметки…','Remove note password…'),run:removePassword}
     ]),
-    onClose:reason=>{
+    onClose:(reason,view)=>{
+      if(!lockScreen && !closingApp && reason!=='lock-note')tabMemory().save(id,record.modified,view);
+      else tabMemory().clearView(id);
+      if(reason!=='tab')readingMode?.exit();
       deadline?.destroy();
       cancelNoteTransition();
       const rememberedDeadline=unlocks.get(id);
@@ -2341,6 +2711,7 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap){
       saveStatus.close();editor=null;noteSession=null;$('shell').inert=!!(editorMerge || tabHandoff);syncIdle();
       if(lockScreen)return;
       render();
+      if(reason==='back' || reason==='lock-note')recordSurface();
       if(reason==='back' && showingMap() && !returnToResults && !closingApp)
         returnToNoteMap(graph,id,visit,library.active);
       const treeNote=visit?.origin==='sidebar' && visit.space===library.active && visit.noteId;
@@ -2359,13 +2730,20 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap){
   status();
   editor.returnToResults=returnToResults;
   editor.visit=visit;
+  readingMode?.observeHeader();
   const tabs=tabsForSpace(),tab=noteTabKey(id);
   if(!tabs.includes(tab))tabs.push(tab);
+  tabMemory().forget(tab);
+  if(!traveling)tabMemory().record({note:id});
   renderNoteTabs();
   syncMapVisibility();
   $('shell').inert=true;
   if(searchTarget?.kind==='linkedTask')editor.element.querySelector('.ve-agent-state')?.focus();
   else if(searchTarget)editor.revealSearchMatch(searchTarget);
+  else {
+    const savedView=tabMemory().view(id,record.modified,traveling);
+    if(savedView)editor.restoreView?.(savedView);
+  }
   if(source && !lockScreen)playNoteTransition('open',source,editor.element);
 }
 function canQuickCapture(id){
@@ -2395,17 +2773,20 @@ function captureOnMap(id,focusTarget=$('graph'),startDictation=false){
       return true;
     }});
 }
-function addNote(pos=graph.worldCenter(),type='text',seat=null){
+function addNote(pos=graph.worldCenter(),type='text',seat=null,title=''){
   if(!ready || !library.active || editor || openingNote || spaceOperation || lockScreen)return;
   const checklist=type==='checklist';
-  if(seat?.slot==null && seat?.areaId && mapFolders.owner(seat.areaId))pos=mapFolders.freePoint(seat.areaId);
+  const parent=seat?.areaId??(page==='area'?currentArea:null);
+  if(seat?.slot==null && parent && mapFolders.owner(parent))pos=mapFolders.freePoint(parent) || pos;
   const space=workspace(),n=createNote(pos.x,pos.y,null,checklist?'text':type);
+  if(title){n.title=title;n.tags=noteTags(title,'')}
   if(checklist)n.body=[{type:'paragraph',listStyle:'task',runs:[]}];
   space.notes.push(n);
   const placement=(seat || page==='area')?placeAreaNotes(space,[n.id],seat?.areaId??currentArea,seat?.slot??null):null;
   if(placement && !placement.ok){
     space.notes.pop();notify(areaById(seat?.areaId??currentArea)?.grid?.stages?tr('Этап заполнен. Перенесите заметку дальше или добавьте мест на этапе.','This stage is full. Advance a note or add seats per stage.'):tr('Все места заняты. Увеличьте сетку или освободите ячейку.','All slots are occupied. Enlarge the grid or free a slot.'));return;
   }
+  if(!parent && showingMap())mapFolders.close();
   const changed=[n];
   for(const {id} of placement?.after??[])if(id!==n.id)changed.push(byId(id));
   selected=n.id;dirty({notes:changed});render();
@@ -2417,12 +2798,12 @@ function addNote(pos=graph.worldCenter(),type='text',seat=null){
 function noteTypeItems(pos,seat=null){
   return [
     {icon:'newTextNote', name:tr('Текстовая заметка','Text note'),run:()=>addNote(pos,'text',seat)},
-    {icon:'newCanvas',name:tr('Заметка-холст','Canvas note'),run:()=>addNote(pos,'canvas',seat)},
     ...otherNoteTypes(pos,seat)
   ];
 }
 function otherNoteTypes(pos,seat=null){
   return [
+    {icon:'newCanvas',name:tr('Заметка-холст','Canvas note'),run:()=>addNote(pos,'canvas',seat)},
     {icon:'newData',name:tr('Заметка с данными','Data note'),run:()=>addNote(pos,'data',seat)},
     {icon:'newData',name:tr('Python-скрипт','Python script'),run:()=>addNote(pos,'python',seat)},
     {icon:'newQuick',name:tr('Быстрая заметка','Quick note'),run:()=>addNote(pos,'quick',seat)}
@@ -2467,10 +2848,26 @@ function linkClick(id){
   const linkSource=graph.linkSource;
   if(!linkSource){selected=id;graph.select(id);chooseTool('link');return}
   if(linkSource===id)return;
-  const a=byId(linkSource),b=byId(id);if(!a||!b)return;
+  addManualLink(linkSource,id);
+}
+function addManualLink(sourceId,id){
+  const a=byId(sourceId),b=byId(id);if(!a||!b||a===b)return;
   if(a.links.includes(id)||b.links.includes(a.id))notify(tr('Заметки уже связаны вручную.','These notes already have a manual link.'));
   else{a.links.push(id);a.modified=Date.now();dirty({notes:[a]});notify(tr('Связь добавлена','Link added'))}
   chooseTool('select');render();
+}
+function chooseLinkTarget(source,anchor){
+  if(!ready || lockScreen || editor || spaceOperation || openingNote || reviewing || !source)return;
+  const space=workspace(),origin=document.activeElement;
+  if(space.notes.length<2){notify(tr('Для связи нужны две заметки.','Create at least two notes to link them.'));return}
+  closeMenu();
+  popover=noteLinkPicker({space,source,noteTitle,anchor,close:closeMenu,choose:id=>{
+    closeMenu();
+    if(!ready || lockScreen || editor || spaceOperation || openingNote || reviewing || closingApp ||
+       space!==workspace() || byId(source.id)!==source)return;
+    origin?.focus({preventScroll:true});
+    addManualLink(source.id,id);
+  }});
 }
 function pinLabel(n){
   return inSlot(n)?tr('Извлечь из сетки','Take out of grid'):n.pinned?tr('Открепить','Unpin'):tr('Закрепить','Pin');
@@ -2498,6 +2895,35 @@ function undoButton(){
 function canChangeMapGroup(){
   return ready && library.active && showingMap() && tool==='select' && !spaceOperation && !reviewing && !editor && !openingNote && !lockScreen && !closingApp && !routes?.isEditing();
 }
+function focusMapSurface(folderId){
+  const inFolder=mapFolders.id && (folderId===mapFolders.id || mapFolders.docked);
+  (inFolder?mapFolders.panel.querySelector('.map-folder-items'):$('graph')).focus({preventScroll:true});
+}
+function folderSelectionAction({action,folderId,noteIds,inkIds,childIds,groupId}){
+  if(!ready || !showingMap() || mapFolders.id!==folderId || editor || openingNote || reviewing ||
+     lockScreen || spaceOperation || closingApp || graph.drag || graph.pinch || popover || document.querySelector('.shade,[role="dialog"],dialog[open]'))return;
+  const space=workspace();
+  if(action==='delete'){
+    if(inkIds.length){
+      if(noteIds.length || childIds.length){
+        notify(tr('Для удаления заметок выделите их отдельно.','Select the notes separately to delete them.'));return;
+      }
+      const change=deleteMapInk(space,inkIds);
+      if(!change)return;
+      change.folderId=folderId;
+      dirty({removedInk:inkIds});render();
+      notify(tr('Рисунок удалён','Drawing deleted'),undoButton());
+    }else if(!noteIds.length && childIds.length===1)deleteFolder(areaById(childIds[0]));
+    else removeNotes(noteIds,childIds,folderId);
+    return;
+  }
+  if(childIds.length || areaById(folderId)?.grid)return;
+  const change=action==='group'?groupMapItems(space,noteIds,inkIds):ungroupMapItems(space,groupId);
+  if(change){
+    change.folderId=folderId;
+    applyGroupChange(change);
+  }
+}
 function groupAction(noteIds,inkIds){
   if(noteIds.size+inkIds.size<2)return null;
   return graph.selectionGroupId(noteIds,inkIds)?'ungroup':'group';
@@ -2509,7 +2935,7 @@ function applyGroupChange(change){
   dirty({notes,mapInk:(workspace().mapInk??[]).filter(item=>inkSet.has(item.id))});
   if(change.placements?.before.length)renderMapPlacement(notes);
   else setMapContents(workspace().notes,workspace().areas,new Set(noteIds));
-  graph.changeSelection(new Set(noteIds),null,inkSet);
+  if(!change.folderId)graph.changeSelection(new Set(noteIds),null,inkSet);
   return true;
 }
 function changeMapGroup(action){
@@ -2527,7 +2953,7 @@ function undoWorkspaceChange(){
   const previous=lastMapAction(workspace());
   const change=undoMapAction(workspace());
   if(!change){
-    const message=previous?.kind==='import-layout'
+    const message=previous?.kind==='import-layout' || previous?.layout
       ? tr('Расположение заметок изменилось. Текущая раскладка сохранена.','Note positions have changed. The current layout was kept.')
       : previous?.kind==='note-import'
       ? tr('Импорт сохранён. Заметки или папки уже изменились либо используются на карте.','Import kept. Its notes or folders have changed or are in use on the map.')
@@ -2551,17 +2977,18 @@ function undoWorkspaceChange(){
   }
   if(change.kind==='tree-delete'){
     dirty();render();
-    (showingMap()?$('graph'):$('new-note')).focus({preventScroll:true});
+    if(showingMap())focusMapSurface(change.folderId);
+    else $('new-note').focus({preventScroll:true});
     notify(tr('Удаление отменено','Deletion undone'),undoButton());return;
   }
   if(change.kind==='ink-delete'){
     const restored=change.removed.map(({item})=>item);
     dirty({mapInk:restored,mapInkOrder:true});
-    graph.refreshMapGroups();
-    if(showingMap()){
+    if(change.folderId)render();else graph.refreshMapGroups();
+    if(showingMap() && !change.folderId){
       chooseTool('select');graph.changeSelection(new Set(),null,new Set(restored.map(item=>item.id)));
-      $('graph').focus({preventScroll:true});
     }
+    if(showingMap())focusMapSurface(change.folderId);
     graph.repaint();updateEmptyMap();
     notify(tr('Изменение рисунка отменено','Drawing change undone'),undoButton());return;
   }
@@ -2572,6 +2999,10 @@ function undoWorkspaceChange(){
     notify(tr('Изменение рисунка отменено','Drawing change undone'),undoButton());return;
   }
   if(change.kind==='map-selection-move'){
+    if(change.layout){
+      displayFolderLayout(change);
+      notify(tr('Прежняя раскладка восстановлена','Previous layout restored'),undoButton());return;
+    }
     dirty();
     render();
     if(showingMap()){
@@ -2582,7 +3013,7 @@ function undoWorkspaceChange(){
   }
   if(['map-group','map-ungroup','map-group-move'].includes(change.kind)){
     applyGroupChange(change);
-    if(showingMap())$('graph').focus({preventScroll:true});
+    if(showingMap())focusMapSurface(change.folderId);
     const message=change.kind==='map-group-move'?tr('Перемещение отменено','Move undone'):
       change.kind==='map-ungroup'?tr('Группа восстановлена','Group restored'):tr('Группировка отменена','Grouping undone');
     notify(message,undoButton());return;
@@ -2597,12 +3028,14 @@ function undoWorkspaceChange(){
     if(ids.length>1)for(const id of ids)listSelection.add(id);
     lastListId=ids[0];
   }
-  selected=ids.length===1?ids[0]:null;chooseTool('select');graph.changeSelection(new Set(ids),gridId);dirty();
+  selected=!change.folderId && ids.length===1?ids[0]:null;chooseTool('select');
+  if(!change.folderId)graph.changeSelection(new Set(ids),gridId);
+  dirty();
   if(showingMap() && (change.kind==='placement' || change.kind==='positions'))renderMapPlacement(change.before);
   else render();
   if(showingMap()){
-    if(change.kind==='deletion' && ids.length===1)graph.focus(ids[0]);
-    $('graph').focus({preventScroll:true});
+    if(change.kind==='deletion' && !change.folderId && ids.length===1)graph.focus(ids[0]);
+    focusMapSurface(change.folderId ?? change.area?.parentId);
   }else (listNoteRow(ids[0])||$('new-note')).focus({preventScroll:true});
   const msg=change.kind==='area-delete'?tr('Восстановлена «{name}»','Restored “{name}”',{name:areaDisplayName(change.area)}):
     change.kind==='deletion'?(ids.length===1?tr('Заметка восстановлена','Note restored'):tr('Восстановлено заметок · ','Notes restored · ')+ids.length):
@@ -2620,7 +3053,7 @@ function deleteSidebarItems(items){
   const areaIds=items.filter(item=>item.kind==='area').map(item=>item.id);
   removeNotes(noteIds,areaIds);
 }
-function removeNotes(ids,areaIds=[]){
+function removeNotes(ids,areaIds=[],folderId=null){
   const space=workspace();
   const single=ids.length===1 && !areaIds.length;
   const record=single?byId(ids[0]):null;
@@ -2651,9 +3084,11 @@ function removeNotes(ids,areaIds=[]){
       void noteHistories.forget(library.active,action.ids).catch(reportWriteError);
     }
     for(const id of areaIds)collapsedAreas.delete(id);
+    if(folderId)action.folderId=folderId;
     rememberMapAction(space,action);
     selected=null;graph.select(null);listSelection.clear();lastListId=null;chooseTool('select');dirty();render();
-    (showingMap()?$('graph'):$('list-stage').querySelector('.note-row')||$('new-note')).focus({preventScroll:true});
+    if(showingMap())focusMapSurface(folderId);
+    else ($('list-stage').querySelector('.note-row')||$('new-note')).focus({preventScroll:true});
     const message=areaIds.length?tr('Удалено папок и сеток · {areas}, заметок · {notes}','Deleted folders and grids · {areas}, notes · {notes}',{areas:areaIds.length,notes:ids.length})
       :single?tr('Удалена «{title}»','Deleted “{title}”',{title}):tr('Удалено заметок · ','Notes deleted · ')+ids.length;
     notify(message,undoButton());
@@ -2711,7 +3146,7 @@ function stageContext(id,index,anchor){
     }}
   ]);
 }
-function extensionMenuItems(anchor, note=null, position=null){
+function extensionMenuItems(note=null, position=null){
   const items=[];
   for(const plugin of library.plugins){
     if(plugin.unavailableReason)continue;
@@ -2725,13 +3160,25 @@ function extensionMenuItems(anchor, note=null, position=null){
   if(!items.length)return [];
   if(items.length===1)return [null,items[0]];
   return [null,{icon:'extensions',name:tr('Команды расширений…','Extension commands…'),
-    run:()=>menu(anchor,items.map(item=>({...item,name:item.title})))}];
+    children:items.map(item=>({...item,name:item.title}))}];
 }
-function context(id,x,y,gridId=null,openNote=edit){
+function moveNoteActions(ids,anchor){
+  const items=[{icon:'folder',name:tr('Переместить в папку…','Move to folder…'),run:()=>pickForNotes(ids,anchor)}];
+  if(ids.some(id=>byId(id)?.areaId))
+    items.push({icon:'arrowUpRight',name:tr('На основную карту','To the main map'),run:()=>placeNotes(ids,null)});
+  return items;
+}
+function selectedNoteActions(ids,anchor,folderId=null){
+  return [...moveNoteActions(ids,anchor),null,
+    {icon:'trash',name:tr('Удалить выбранные заметки','Delete selected notes'),run:()=>removeNotes(ids,[],folderId)}];
+}
+function context(id,x,y,{origin='list',gridId=null,folderSelection=null,folderId=null}={}){
   const n=byId(id);
   const gridArea=areaById(gridId);
+  const mapOrigin=origin==='map';
+  const openNote=mapOrigin?editFromMap:origin==='folder'?editFromFolder:origin==='sidebar'?editFromSidebar:edit;
   let grouping=[];
-  if(canChangeMapGroup() && !gridArea?.grid){
+  if(mapOrigin && canChangeMapGroup() && !gridArea?.grid){
     const drawing=!id && ink.itemAt(graph.world(graph.local({clientX:x,clientY:y})));
     const hitSelection=id ? graph.selectedIds.has(id) : drawing && graph.selectedInkIds.has(drawing.id);
     const members=graph.mapGroups?.get(n?.mapGroupId || drawing?.mapGroupId);
@@ -2755,16 +3202,14 @@ function context(id,x,y,gridId=null,openNote=edit){
       {icon:'trash',name:areaDeleteLabel(gridArea),run:()=>deleteFolder(gridArea)},null]:[]),...noteTypeItems(pos,slot===null?null:{areaId:gridId,slot}),null,
       {icon:'folder',name:tr('Создать папку здесь…','Create folder here…'),run:()=>areaDialog(null,{point:pos,startAsFolder:true})},
       {icon:'slots',name:tr('Создать сетку здесь…','Create grid here…'),run:()=>areaDialog(null,{point:pos,startAsGrid:true})},
-      null,{icon:'fit',name:tr('Уместить карту','Fit map'),run:()=>graph.fit()},...extensionMenuItems({x,y},null,pos)]);return;
+      null,{icon:'fit',name:tr('Уместить карту','Fit map'),run:()=>graph.fit()},...extensionMenuItems(null,pos)]);return;
   }
-  const group=showingMap()?graph.selectedIds:listSelection;
-  if(group.size>1 && group.has(id) && (!showingMap() || !graph.selectedInkIds.size)){
-    const ids=[...group];
-    menu({x,y},[...grouping,{icon:'folder',name:tr('В папку…','Move to folder…'),run:()=>pickForNotes(ids,{x,y})},
-      ...(ids.some(id=>byId(id)?.areaId)?[{icon:'arrowUpRight',name:tr('На основную карту','To the main map'),run:()=>placeNotes(ids,null)}]:[]),
-      {icon:'trash',name:tr('Удалить выбранные заметки','Delete selected notes'),run:()=>removeNotes(ids)}]);return;
+  const group=mapOrigin && !graph.selectedInkIds.size?graph.selectedIds:origin==='list'?listSelection:null;
+  const ids=folderSelection ?? (group?.has(id)?[...group]:null);
+  if(ids?.length>1){
+    menu({x,y},[...grouping,...selectedNoteActions(ids,{x,y},folderId)]);return;
   }
-  if(!grouping.length){selected=id;graph.select(id);renderSelection()}
+  if(mapOrigin && !grouping.length){selected=id;graph.select(id);renderSelection()}
   const protectedNote=isProtectedNote(n), needsPassword=concealsTitle(n);
   const openLabel=needsPassword?tr('Разблокировать заметку…','Unlock note…'):tr('Открыть заметку','Open note');
   const protectionAction=!protectedNote?{icon:'key',name:tr('Задать пароль заметки…','Set note password…'),run:async()=>{
@@ -2773,21 +3218,29 @@ function context(id,x,y,gridId=null,openNote=edit){
   }}:!needsPassword?{icon:'lock',name:tr('Заблокировать заметку','Lock note now'),run:async()=>{
     try {await forgetNoteAccess([id]);render();syncIdle()}catch(error){reportWriteError(error)}
   }}:null;
+  const advanced=protectedNote?[]:[metricAction(n,'note',{x,y}),...agentMenuItems(n),...extensionMenuItems(n)];
+  if(sizeAction)advanced.unshift(sizeAction);
   menu({x,y},[...grouping,{icon:protectedNote?'lock':'edit',name:openLabel,run:()=>openNote(id)},
+    {icon:'preview',name:tr('Быстрый просмотр','Quick Look'),run:()=>quickLook.show(id,origin)},
+    ...(canQuickCapture(id) && graph.nodes.has(id)?[{icon:'plus',name:tr('Добавить запись','Add entry'),run:()=>captureOnMap(id)}]:[]),
+    null,...moveNoteActions([id],{x,y}),
+    {icon:'link',name:tr('Связать с заметкой','Link to another note'),run:()=>{
+      if(mapOrigin && graph.nodes.has(id) && graph.nodes.size>1){
+        selected=id;chooseTool('link');
+      }else chooseLinkTarget(byId(id),{x,y});
+    }},
     ...(inSlot(n) && areaById(n.areaId)?.grid?.stages?[{icon:'track',name:tr('Изменить этап…','Change stage…'),run:()=>chooseNoteStage(n,{x,y})}]:[]),
-    ...(native && protectionAction?[protectionAction]:[]),
-    ...(canQuickCapture(id)?[{icon:'plus',name:tr('Добавить запись','Add entry'),run:()=>captureOnMap(id)}]:[]),
+    {icon:inSlot(n)?'slots':'pin',name:pinLabel(n),run:()=>pin(n)},
     {icon:'appearance',name:tr('Внешний вид','Appearance'),run:()=>appearance(n)},
-    ...(isProtectedNote(n)?[]:[metricAction(n,'note',{x,y})]),{icon:inSlot(n)?'slots':'pin',name:pinLabel(n),run:()=>pin(n)},
-    ...(n.areaId && !inSlot(n)?[{icon:'arrowUpRight',name:tr('На основную карту','To the main map'),run:()=>placeNotes([id],null)}]:[]),
-    {icon:'link',name:tr('Связать с заметкой','Link to another note'),run:()=>chooseTool('link')},...(sizeAction?[sizeAction]:[]),
-    ...agentMenuItems(n),...(isProtectedNote(n)?[]:extensionMenuItems({x,y},n)),null,{icon:'trash',name:tr('Удалить заметку','Delete note'),run:()=>removeNotes([id])}]);
+    ...(native && protectionAction?[protectionAction]:[]),
+    ...(advanced.length?[{icon:'more',name:tr('Дополнительно','More actions'),children:advanced}]:[]),
+    null,{icon:'trash',name:tr('Удалить заметку','Delete note'),run:()=>removeNotes([id],[],folderId)}]);
 }
 function renderSelection(){
   const s=$('selection'),n=byId(selected);s.hidden=!n||tool==='link'||!!graph.selectedAreaIds.size;
   if(n)s.replaceChildren(noteTitleElement('strong',n),iconButton(isProtectedNote(n)?'lock':'edit',tr('Открыть заметку','Open note'),()=>editFromMap(n.id)),
     iconButton('appearance',tr('Внешний вид','Appearance'),()=>appearance(n)),iconButton(inSlot(n)?'slots':'pin',pinLabel(n),()=>pin(n)),iconButton('more',tr('Действия','More actions'),e=>{
-      const r=e.currentTarget.getBoundingClientRect();context(n.id,r.left,r.top-175,null,editFromMap);
+      const r=e.currentTarget.getBoundingClientRect();context(n.id,r.left,r.top-175,{origin:'map'});
     }));
 }
 function listNoteRow(id){
@@ -2955,10 +3408,8 @@ function toggleTreeArea(item){
 function sidebarSelectionMenu(item,anchor){
   const items=sidebarTree.contextSelection(item);
   if(items.length<2)return false;
-  const actions=[];
-  if(items.every(row=>row.kind==='note'))
-    actions.push({icon:'folder',name:tr('Переместить в папку…','Move to folder…'),run:()=>pickForNotes(items.map(row=>row.id),anchor)});
-  actions.push({icon:'trash',name:tr('Удалить выбранное','Delete selection'),run:()=>deleteSidebarItems(items)});
+  const actions=items.every(row=>row.kind==='note')?selectedNoteActions(items.map(row=>row.id),anchor):
+    [{icon:'trash',name:tr('Удалить выбранное','Delete selection'),run:()=>deleteSidebarItems(items)}];
   menu(anchor,actions);return true;
 }
 function sidebarRow(item){
@@ -3002,7 +3453,7 @@ function sidebarRow(item){
     open.oncontextmenu=e=>{
       e.preventDefault();const box=open.getBoundingClientRect();
       if(sidebarSelectionMenu(item,e.clientX||e.clientY?{x:e.clientX,y:e.clientY}:open))return;
-      context(item.id,e.clientX||box.left,e.clientY||box.bottom,null,editFromSidebar);
+      context(item.id,e.clientX||box.left,e.clientY||box.bottom,{origin:'sidebar'});
     };
     row.append(open);
   }else{
@@ -3082,7 +3533,9 @@ function render(){
   renderNoteTabs();
   agents.reconcile();
   editor?.refreshAgentTasks?.(workspace().notes);
+  editor?.refreshDetails?.(workspace().notes,workspace().areas);
   syncMapVisibility();
+  quickLook?.refresh();
   const map=showingMap(),area=areaById(currentArea);
   const views={map:tr('Карта заметок','Note map'),list:tr('Все заметки','All notes'),pinned:tr('Закреплённые','Pinned notes'),tasks:tr('Открытые задачи','Open tasks')};
   const title=views[page]||(area?areaDisplayName(area):tr('Папка','Folder'));
@@ -3107,7 +3560,6 @@ function render(){
   });
   renderAreas(areas);
   $('map-stage').hidden=!map;$('list-stage').hidden=map;
-  $('routes').hidden=!map;
   mapMetrics=map && !lockScreen?resolveMapMetrics(workspace()):null;
   graph.setView(library.view);setMapContents(notes,areas);
   if(mapSearch)refreshMapSearch();
@@ -3146,7 +3598,11 @@ function renderSearchHeader(){
   }
   $('map-search-query').textContent=label;
   const count=active?tr('Результаты · {count}','Results · {count}',{count:mapSearch.watch.matches.size}):'';
-  if($('map-search-count').textContent!==count)$('map-search-count').textContent=count;
+  const badge=$('map-search-count');
+  if(badge.textContent!==count){
+    badge.textContent=count;
+    badge.dataset.total=active?String(mapSearch.watch.matches.size):'';
+  }
   if(active)$('search').setAttribute('aria-label',[tr('К результатам поиска','Back to search results'),label,count].filter(Boolean).join(' · '));
   else $('search').removeAttribute('aria-label');
 }
@@ -3158,13 +3614,19 @@ function refreshMapSearch(force=false){
     const record=byId(id);
     if(!record || isProtectedNote(record)){matches.delete(id);changed=true}
   }
-  if(changed || force){graph.setSearchMatches(matches.keys());mapFolders.highlight(matches)}
+  let anchors;
+  if(changed || force){
+    graph.setSearchMatches(matches.keys());
+    anchors=mapFolders.highlight(matches);
+    sidebarTree?.setMatches(matches);
+  }
   renderSearchHeader();
+  return anchors;
 }
 function clearMapSearch(returnToOrigin=false){
   if(!mapSearch)return;
   const {origin,watch}=mapSearch;mapSearch=null;watch.close();
-  graph.setSearchMatches(null);mapFolders.highlight(null);renderSearchHeader();
+  graph.setSearchMatches(null);mapFolders.highlight(null);sidebarTree?.setMatches(null);renderSearchHeader();
   graph.restoreCamera(origin.camera);
   if(returnToOrigin){
     let focus;
@@ -3205,6 +3667,14 @@ async function search(initialState=mapSearch?.state ?? {},onDismiss){
     rowId:document.activeElement?.closest?.('.note-row[data-note-id]')?.dataset.noteId,
     note:origin?originId:null,visit:origin?.visit,back:origin?.returnToResults};
   const returnToOrigin=origin?edit.bind(null,originId,origin.returnToResults,null,{visit:origin.visit}):onDismiss;
+  const unavailable=()=>lifetime.signal.aborted || lockScreen || closingApp || spaceOperation;
+  async function leaveEditor(){
+    if(reviewing)await folderPoll;
+    if(editorMerge)await editorMerge.catch(()=>{});
+    if(unavailable() || editor!==origin)return false;
+    if(origin && !await origin.prepareClose())return false;
+    return !unavailable() && !editor;
+  }
   closeMenu();
   try{
     const {openSearch,watchSearchMap}=await import('./search.js');
@@ -3214,6 +3684,7 @@ async function search(initialState=mapSearch?.state ?? {},onDismiss){
     editor?.flush?.();
     const dialog=openSearch({notes:workspace().notes,areas:workspace().areas,
       spaceName:spaceTitle(library.active,folderSession?.link??workspace()),initialState,signal:lifetime.signal,
+      defaultArea:origin?byId(originId)?.areaId:folderForView(),inFolder:areaId=>!!mapFolders.owner(areaId),
       onClose:()=>{
         if(searchLifetime===lifetime)activeSearch=null;
         if(reviewing)$('shell').inert=true;
@@ -3222,14 +3693,43 @@ async function search(initialState=mapSearch?.state ?? {},onDismiss){
         if(reviewing)await folderPoll;
         if(!lifetime.signal.aborted && !lockScreen && !closingApp)onDismiss?.();
       },
+      onCreate:async(title,areaId)=>{
+        if(!await leaveEditor())return;
+        if(areaId && !areaById(areaId)){
+          notify(tr('Папка больше недоступна. Заметка не создана.','The folder is no longer available. No note was created.'));
+          return;
+        }
+        clearMapSearch();
+        if(areaId!==folderForView()){
+          if(areaId)showArea(areaId);else navigate('map');
+        }
+        addNote(graph.worldCenter(),'text',areaId?{areaId}:null,title);
+      },
+      onReveal:async id=>{
+        if(!await leaveEditor())return;
+        const note=byId(id);
+        if(!note || isProtectedNote(note))return;
+        navigate('map');
+        if(mapFolders.owner(note.areaId)){
+          openMapFolder(note.areaId,{locate:true});
+          mapFolders.revealNote(id);
+          return;
+        }
+        graph.resize();
+        selected=id;graph.focus(id);renderSelection();
+        $('graph').focus({preventScroll:true});
+        // A distant node has no visible bounds until the camera reaches it.
+        const flight=graph.target;
+        function cue(){
+          if(unavailable() || !showingMap() || selected!==id || editor || mapFolders.id || graph.drag || graph.pinch)return;
+          if(flight && graph.target===flight)requestAnimationFrame(cue);
+          else if(!graph.target)graph.showReturnCue(id);
+        }
+        cue();
+      },
       onShowOnMap:async(hits,state)=>{
         const searchRevision=revision;
-        if(reviewing)await folderPoll;
-        if(editorMerge)await editorMerge.catch(()=>{});
-        const unavailable=()=>lifetime.signal.aborted || lockScreen || closingApp || spaceOperation;
-        if(unavailable() || editor!==origin)return;
-        if(origin && !await origin.prepareClose())return;
-        if(unavailable() || editor)return;
+        if(!await leaveEditor())return;
         if(!showingMap())navigate('map',null,{keepTaskList:true});
         routes?.reset();cancelNoteTransition();reading?.hide();
         // Cancel an old camera flight before framing the results.
@@ -3238,7 +3738,9 @@ async function search(initialState=mapSearch?.state ?? {},onDismiss){
         const watch=watchSearchMap({hits,state,workspace,getNote:byId,onChange:()=>refreshMapSearch(true),
           onError:()=>{clearMapSearch();notify(tr('Не удалось обновить подсветку. Откройте поиск и уточните запрос.','Could not update highlights. Open search and refine the query.'))}});
         mapSearch={origin:mapOrigin,state,watch};
-        mapFolders.close();refreshMapSearch(true);graph.frameSearchMatches(watch.matches.keys(),mapFolders.highlight(watch.matches));
+        mapFolders.close();
+        const anchors=refreshMapSearch(true);
+        graph.frameSearchMatches(watch.matches.keys(),anchors);
         if(revision!==searchRevision)watch.update();
         $('graph').focus({preventScroll:true});
       },
@@ -3272,10 +3774,14 @@ function folderForView(){
 }
 function syncFolderNavigation(){
   const map=showingMap(),folder=areaById(folderForView());
-  $('workspace-view-switch').hidden=!library.active || !!lockScreen || !['map','list','area'].includes(page);
+  $('workspace-view-switch').hidden=!library.active || !!lockScreen;
   $('workspace-view-map').setAttribute('aria-pressed',String(map));
-  $('workspace-view-list').setAttribute('aria-pressed',String(!map));
+  $('workspace-view-list').setAttribute('aria-pressed',String(page==='list' || page==='area'));
   if(map)$('crumb-page').textContent=folder?areaDisplayName(folder):tr('Карта','Map');
+  updateFolderPath($('crumb-page'),workspace().areas,map && library.active && !lockScreen && !editor && !tabHandoff ? folder?.id : null,id=>{
+    if(!showingMap() || !ready || editor || openingNote || reviewing || spaceOperation || lockScreen || closingApp)return;
+    if(id)showArea(id);else navigate('map');
+  });
   if(noteSession?.note)sidebarTree?.setCurrent('note',noteSession.note.id);
   else sidebarTree?.setCurrent('area',folder?.id);
 }
@@ -3291,25 +3797,14 @@ function toggleSidebar(){
 function isDeleteKey(event){
   return event.key==='Delete' || (event.key==='Backspace' && isMacPlatform());
 }
-function updateLanguageSelector(){
-  const select=$('language-select');
-  select.replaceChildren(...getLanguages().map(({code,name})=>{
-    const option=new Option(name,code);
-    option.lang=code;
-    return option;
-  }));
-  select.value=getLanguage();
-}
 function loadLibraryLanguages(){
   setLanguagePacks(library.languagePacks ?? []);
-  updateLanguageSelector();
   translateStatic();
 }
 function refreshLanguage(){
   stageControls?.reset();
   ink?.refreshLanguage();
   translateStatic();closeMenu();$('toast').hidden=true;
-  $('language-select').value=getLanguage();
   if(translateDemoSamples(library.spaces.demo))dirty({spaceId:'demo',all:true});
   status();syncBadge();updateSidebarToggle();render();
 }
@@ -3326,7 +3821,6 @@ function saveExtensions(items,changed){
     if(packs.length)library.languagePacks=packs;
     else delete library.languagePacks;
     dirty({settings:['languagePacks']});
-    updateLanguageSelector();
     if(previous!==getLanguage() || changed.locale===getLanguage())refreshLanguage();
   }else{
     library.plugins=items.filter(item=>item.type!=='language');
@@ -3368,7 +3862,6 @@ function bindUI(){
   for(const type of ['pointerup','pointercancel','lostpointercapture'])
     document.addEventListener(type,resumeFolderPoll,{capture:true});
   narrowSidebar.addEventListener('change',updateSidebarToggle);updateSidebarToggle();
-  $('language-select').onchange=e=>chooseLanguage(e.target.value);
   $('workspace-switch').onclick=e=>spaceMenu(e.currentTarget);
   $('workspace-create').onclick=()=>newSpaceForm();
   $('welcome-create').onclick=e=>Object.keys(library.spaces).length?spaceMenu(e.currentTarget):newSpaceForm();
@@ -3378,30 +3871,28 @@ function bindUI(){
   $('sidebar-toggle').onclick=toggleSidebar;
   mountSidebarWidth($('shell'),$('sidebar-resize'),narrowSidebar);
   $('workspace-view-map').onclick=()=>{
-    if(showingMap())return;
+    if(showingMap()){if(folderForView())navigate('map');return}
     const folder=folderForView();
     if(folder)showArea(folder);else navigate('map');
   };
   $('workspace-view-list').onclick=()=>{
-    if(!showingMap())return;
+    if(page==='list' || page==='area')return;
     const folder=folderForView();
     if(folder)navigate('area',folder);else navigate('list');
   };
   $('new-area').onclick=()=>areaDialog();$('try-demo').onclick=()=>switchSpace('demo');
   const folderSeat=()=>showingMap() && mapFolders.id?{areaId:mapFolders.id}:null;
   $('new-note').onclick=$('first-note').onclick=()=>addNote(graph.worldCenter(),'text',folderSeat());
-  $('new-canvas').onclick=()=>addNote(graph.worldCenter(),'canvas',folderSeat());
   $('map-add').onclick=e=>{
     const items=otherNoteTypes(graph.worldCenter(),folderSeat());
     if(native?.ReadNoteImport && library.active)items.push(importMenuItem());
     if(showingMap())items.push(null,
-      {icon:'folder',name:tr('Папка…','Folder…'),run:()=>areaDialog(null,{parentId:mapFolders.id,point:mapFolders.freePoint() || graph.worldCenter(),startAsFolder:true})},
+      {icon:'folder',name:tr('Папка…','Folder…'),run:()=>areaDialog(null,{parentId:null,point:graph.worldCenter(),startAsFolder:true})},
       {icon:'slots',name:tr('Сетка…','Grid…'),run:()=>areaDialog(null,{startAsGrid:true})});
     menu(e.currentTarget,items);
   };
   $('import-notes-empty').hidden=!native?.ReadNoteImport;
   $('import-notes-empty').onclick=showNoteImport;
-  $('routes').onclick=e=>{closeMenu();mapFolders.close();if(tool!=='select')chooseTool('select');routes.open(e.currentTarget)};
   $('cancel-link').onclick=()=>chooseTool('select');
   for(const [id,changeView] of [
     ['plus',()=>zoomMap(1.2)],['minus',()=>zoomMap(1/1.2)],
@@ -3417,18 +3908,21 @@ function bindUI(){
   $('map-stage').querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>chooseTool(tool===b.dataset.tool && (tool==='link'||tool==='ink')?'select':b.dataset.tool));
   $('view').onclick=e=>{
     if(page==='area'){areaActions(areaById(currentArea),e.currentTarget);return}
-    menu(e.currentTarget,[
+    if($('map-stage').dataset.routeMode==='list')routes.reset();
+    const options=[
       ['manualLayout','pointer',tr('Свободная расстановка','Free layout'),tr('Расставлять заметки вручную и скрыть линии связей','Position notes by hand and hide link lines')],
       ['labels','text',tr('Названия заметок','Note titles')],
       ...(!graph.view.manualLayout ? [['links','link',tr('Линии связей','Link lines')]] : []),
       ['grid','grid',tr('Точечная сетка','Dot grid')],['reading','zoomIn',tr('Читать приближением','Read as you zoom')]
     ].map(([key,symbol,name,title])=>({
       name,title,icon:symbol,checked:graph.view[key],run:()=>{library.view[key]=!graph.view[key];graph.setView(library.view);dirty({settings:['view']})}
-    })));
+    }));
+    menu(e.currentTarget,[...options,null,{icon:'route',name:tr('Маршруты','Routes'),run:()=>{
+      mapFolders.close();if(tool!=='select')chooseTool('select');routes.open($('view'));
+    }}]);
   };
   $('help').onclick=showHelp;$('search').onclick=()=>search();$('settings').onclick=settings;
   $('clear-map-search').onclick=()=>clearMapSearch(true);
-  $('extensions').onclick=()=>launchExtensions();
   $('agent-session').onclick=()=>{const s=agents.current;if(s)showAgent(s.rootId,s.mode)};
   document.addEventListener('keydown',e=>{
     const find=e.code==='KeyF' && e.shiftKey, save=e.code==='KeyS' && !e.shiftKey && ((editor && !editor.element.inert) || ink?.editingText);
@@ -3547,10 +4041,15 @@ async function loadDesktopLibrary(){
       if(String(error?.message||error).split('|')[0]!=='VD_LOCKED')throw error;
       if(lockDuringStartup)continue;
       projectProtected=true;
-      const touchID=touchIDUnlock(native,{scope:'project'},native.UnlockProjectWithTouchID && (async()=>{
-        loaded=await native.UnlockProjectWithTouchID();library=readLibrary(loaded);
-      }));
-      const opened=await showVaultUnlock({touchID,onEnrollmentError:showTouchIDWarning,
+      const deviceAccess=deviceUnlocks(native,{scope:'project'},{
+        touchID:native.UnlockProjectWithTouchID && (async()=>{
+          loaded=await native.UnlockProjectWithTouchID();library=readLibrary(loaded);
+        }),
+        savedUnlock:native.UnlockProjectWithSavedKey && (async()=>{
+          loaded=await native.UnlockProjectWithSavedKey();library=readLibrary(loaded);
+        })
+      });
+      const opened=await showVaultUnlock({...deviceAccess,onEnrollmentError:showAccessWarning,
         onUnlock:async password=>{loaded=await native.UnlockProject(password);library=readLibrary(loaded)}
       });
       if(!opened || lockDuringStartup){lockDuringStartup=true;continue}
@@ -3587,8 +4086,33 @@ async function loadDesktopLibrary(){
 async function init(){
   initTheme();
   configureTitleSpoilers(document);
-  noteTabs=mountNoteTabs($('note-tabs'),{onOpen:id=>changeNoteTab(id),onClose:(id,keyboard)=>changeNoteTab(id,true,keyboard),onMove:moveNoteTab});
-  translateStatic();$('language-select').value=getLanguage();status();
+  noteTabs=mountNoteTabs($('note-tabs'),{onOpen:id=>changeNoteTab(id),onClose:(id,keyboard)=>changeNoteTab(id,true,keyboard),
+    onMove:moveNoteTab,onTravel:travel,onReopen:reopenTab,onFocusMode:()=>readingMode.toggle()});
+  readingMode=mountReadingMode({getEditor:()=>editor,allowed:canTravel});
+  tabTransfer=mountTabTransfer({getEditor:()=>editor,available:canTravel,activate:changeNoteTab,notify,
+    canOpen:key=>{
+      const target=byId(tabRecordId(key));
+      return !!target && !isProtectedNote(target) && !noteSession?.protected;
+    }});
+  document.addEventListener('keydown',e=>{
+    if(e.defaultPrevented || e.isComposing || e.keyCode===229)return;
+    const reopen=primaryCommand(e) && e.shiftKey && e.code==='KeyT';
+    const arrow=e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.target.closest('.note-tab') &&
+      !(isMacPlatform() && (e.target.isContentEditable || e.target.closest('input,textarea'))) &&
+      (e.key==='ArrowLeft' || e.key==='ArrowRight');
+    const bracket=isMacPlatform() && primaryCommand(e) && !e.shiftKey && ['BracketLeft','BracketRight'].includes(e.code);
+    if(!(arrow || bracket || reopen) || !canTravel())return;
+    e.preventDefault();e.stopPropagation();
+    if(e.repeat)return;
+    if(reopen)void reopenTab();
+    else void travel((arrow?e.key==='ArrowLeft':e.code==='BracketLeft')?-1:1);
+  },true);
+  for(const name of ['mousedown','mouseup','auxclick'])document.addEventListener(name,e=>{
+    if(e.button!==3 && e.button!==4)return;
+    e.preventDefault();e.stopPropagation();
+    if(e.type==='mouseup')void travel(e.button===3?-1:1);
+  },true);
+  translateStatic();status();
   paintIcons();drawAtlas($('atlas'));
   window.addEventListener('videron:themechange',()=>{
     drawAtlas($('atlas'));graph?.repaint();reading?.invalidate();
@@ -3648,20 +4172,20 @@ async function init(){
   const demoChanged=translateDemoSamples(library.spaces.demo);
   $('shell').hidden=false;
   const stage=$('map-stage');
-  mapFolders=mountMapFolders(stage,{openNote:id=>edit(id,null,null,{origin:'folder'}),actions:areaActions,remove:deleteFolder,files:importMapFolderFiles,
+  mapFolders=mountMapFolders(stage,{openNote:editFromFolder,actions:areaActions,remove:deleteFolder,files:importMapFolderFiles,
+    onNoteMenu:(id,x,y,folderSelection,folderId)=>context(id,x,y,{origin:'folder',folderSelection,folderId}),
+    previewNote:id=>quickLook.show(id,'folder'),
+    spaceId:()=>library.active,arrangeFolder:arrangeFolderOnMap,
     folderMetric:id=>mapMetrics?.areas.get(id),
     tabs:{
       pinned:id=>tabsForSpace().includes(folderTabKey(id)),
       drop:(point,id)=>noteTabs.folderDrop(point,folderTabKey(id)),
       pin:pinMapFolderTab,unpin:unpinMapFolderTab
     },
-    onFolderChange:()=>{renderNoteTabs();syncFolderNavigation()},
-    prepareFolder:area=>{
-      if(area.folderLayoutVersion===1)return;
-      const notes=prepareFolderLayout(workspace(),area);
-      dirty({notes,areas:[area]});
-    },
+    onFolderChange:()=>{renderNoteTabs();syncFolderNavigation();queueMicrotask(recordSurface)},
     onSpatialDrop:dropOnFolderMap,
+    onSelectionAction:folderSelectionAction,
+    previewGrid:(point,ids)=>graph?.previewFolderDrop(point && graph.local(point),ids),
     noteLabel:noteTitle,noteIcon:n=>{
       if(isProtectedNote(n))return 'lock';
       return iconSvg(appearanceOf(n).icon) || ({canvas:'board',data:'newData',quick:'newQuick'}[n.type] || 'newTextNote');
@@ -3729,7 +4253,7 @@ async function init(){
       ink.selectItem(item.id,{fromMap:true});
       return true;
     },
-    onContext:(id,x,y,gridId)=>context(id,x,y,gridId,editFromMap),
+    onContext:(id,x,y,gridId)=>context(id,x,y,{origin:'map',gridId}),
     onEditStage:(id,col,anchor)=>editMapGrid(id,anchor,col),
     onStageContext:stageContext,
     onStageReorder:(id,from,to)=>{
@@ -3792,6 +4316,15 @@ async function init(){
       }
       if(moved.length)dirty({notes:moved},false); // Map motion does not change searchable fields.
     },onZoom:scale=>$('actual-size').textContent=Math.round(scale*100)+'%'});
+  mountLinkedHover({tree:$('areas'),graph,folders:mapFolders,areaById});
+  quickLook=mountQuickLook({
+    graph,folders:mapFolders,workspace,byId,noteTitle,onMap:showingMap,
+    enabled:()=>ready && library.active && !editor && !openingNote && !openingSearch && !lockScreen && !tabHandoff &&
+      !spaceOperation && !quickCaptureId && !reviewing && !closingApp && !popover && page!=='tasks' &&
+      (!showingMap() || (tool==='select' && !stage.dataset.routeMode)),
+    beforeShow:()=>reading?.hide(),
+    openNote:(id,origin)=>edit(id,null,mapSearchTarget(id),{origin})
+  });
   ink=mountMapInk({graph,getItems:mainMapInk,onExit:()=>chooseTool('select'),
     onChange:(id,before,after)=>{
       if(!ready || editor || openingNote || lockScreen || reviewing || spaceOperation || !library.active || !showingMap())return false;
@@ -3804,8 +4337,9 @@ async function init(){
   queueSync(200);
   if(catalogRecords)dirty({catalogOnly:true});
   else if(demoChanged || catalogSnapshot!==serializeLibrary(catalogWithStartupFolder(library,deferredStartupFolder)))dirty();
-  if(startupNotice || startupTouchIDNotice)notify([startupNotice,startupTouchIDNotice].filter(Boolean).join(' '));
+  if(startupNotice || startupAccessNotice)notify([startupNotice,startupAccessNotice].filter(Boolean).join(' '));
   restoreMapView();
+  recordSurface();
   if(resume && byId(resume))await edit(resume);
   if(!native)window.addEventListener('pagehide',()=>{
     ink?.flushText();editor?.flush?.();graph.flushPositions();

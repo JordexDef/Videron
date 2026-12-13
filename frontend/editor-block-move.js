@@ -3,7 +3,7 @@ import {attachVerticalReorder, revealMovedRow} from './vertical-reorder.js'
 
 // Keep the control outside the editable rows so selecting or dragging text keeps
 // its normal meaning, including inside code, tables and drawings.
-export function mountBlockMove(main, content, scroll, onMove) {
+export function mountBlockMove(main, content, scroll, onMove, onDrag) {
   const control = document.createElement('div')
   control.className = 've-block-move'
   const grip = document.createElement('button')
@@ -30,7 +30,7 @@ export function mountBlockMove(main, content, scroll, onMove) {
   let row, clearLanding
   const observer = new ResizeObserver(position)
   observer.observe(content)
-  const cancel = attachVerticalReorder(grip, content, () => row, move)
+  const cancel = attachVerticalReorder(grip, content, () => row, move, onDrag)
 
   function direction(step, label) {
     const button = document.createElement('button')

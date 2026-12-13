@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sidebarRows } from '../frontend/sidebar-tree.js';
+import { linkedAncestor } from '../frontend/linked-hover.js';
+
+test('linked hover stops at the closest displayed parent and tolerates malformed paths',()=>{
+  const parents=new Map([['leaf','nested'],['nested','desk'],['desk','leaf']]);
+  const visible=new Set(['nested','desk']);
+  const lookup=()=>linkedAncestor('leaf',id=>visible.has(id)?id:null,id=>parents.get(id));
+  assert.equal(lookup(),'nested');
+  visible.delete('nested');
+  assert.equal(lookup(),'desk');
+  visible.clear();
+  assert.equal(lookup(),undefined);
+});
 
 const describe=n=>({title:n.sealed?'Locked note':n.title});
 test('sidebar places each note inside its folder and keeps unassigned and orphan notes at root',()=>{

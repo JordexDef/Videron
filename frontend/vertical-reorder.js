@@ -36,7 +36,7 @@ export function blockBoundaryAtY(rows, y) {
 
 // Use pointer capture instead of native drag data. The gesture carries only
 // a row index, even when its row contains a currently revealed password.
-export function attachVerticalReorder(handle, list, target, onMove) {
+export function attachVerticalReorder(handle, list, target, onMove, onDrag) {
   let drag = null
   let scrollFrame = 0
   let dragged = false
@@ -74,7 +74,8 @@ export function attachVerticalReorder(handle, list, target, onMove) {
     const scroll = list.closest('.ve-scroll'), view = scroll?.getBoundingClientRect()
     const {x,y,row} = drag, {left, right} = list.getBoundingClientRect()
     if (!list.contains(row)) { finish(false);return }
-    if (x < Math.min(left - 24, handle.getBoundingClientRect().left) || x > right + 24) {
+    if (x < Math.min(left - 24, handle.getBoundingClientRect().left) || x > right + 24 ||
+        (view && y < view.top && document.elementFromPoint(x,y)?.closest('.note-tabs-bar'))) {
       drag.to = null
       marker.remove()
       row.classList.remove('ve-reordering')
@@ -100,6 +101,7 @@ export function attachVerticalReorder(handle, list, target, onMove) {
   handle.onpointermove = event => {
     if (!drag || event.pointerId !== drag.pointer ||
         (!drag.moved && Math.abs(event.clientY - drag.start) < 4)) return
+    if (!drag.moved) onDrag?.(event,index(drag.row))
     drag.moved = true
     dragged = true
     drag.x = event.clientX

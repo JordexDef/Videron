@@ -40,6 +40,7 @@ func ConnectionInfo(dir string, use FolderAccess) (ServerConnectionInfo, error) 
 		return info, err
 	}
 	err = use(dir, func(current *workspacestore.Session, _ *FolderConnection) error {
+		recoverProtection(profile, current)
 		if current.Lineage() == profile.Lineage {
 			info = ServerConnectionInfo{
 				Address: profile.Address, Transport: profile.Transport, LastSync: profile.LastSync,

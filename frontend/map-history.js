@@ -4,11 +4,12 @@ import { deleteAreaStage, insertAreaStage, undoStageStructure } from './stage-st
 import { undoNotesDeletion } from './note-deletion.js';
 import { sameWorkspaceValue } from './workspace-merge.js';
 import { createGroup, dissolveGroup, translateGroup, undoGroupChange } from './map-groups.js';
-import { undoNoteImport } from './note-import.js';
+import { planImportedAreaLayout, undoNoteImport } from './note-import.js';
 import { pendingAreaTargets, restorePendingAreaTargets } from './area-visibility.js';
 import { undoTreeDeletion } from './tree-deletion.js';
 import { moveFolderItems, undoFolderTransfer } from './map-folder-transfer.js';
-import { undoMapSelectionMove } from './map-selection-move.js';
+import { moveFolderContents, undoMapSelectionMove } from './map-selection-move.js';
+import { planFolderContentsLayout } from './folder-layout.js';
 
 const histories = new WeakMap();
 export function rememberMapAction(space, action) {
@@ -29,6 +30,18 @@ export function rememberMapAction(space, action) {
   if (history.length > 20) history.shift();
 }
 export function lastMapAction(space) { return histories.get(space)?.at(-1); }
+
+export function arrangeFolderContents(space, folderId) {
+  const folder=space.areas.find(area=>area.id===folderId);
+  if (!folder || folder.grid) return null;
+  // Only legacy contours still share one coordinate system with their children.
+  const plan=folder.mapStyle==='folder' ? planFolderContentsLayout(space,folder) :
+    planImportedAreaLayout(space,folderId);
+  if (!plan) return null;
+  const action=moveFolderContents(space,folderId,plan);
+  if (action) rememberMapAction(space,action);
+  return action;
+}
 
 function movableAt(note, position) {
   return note && !note.pinned && !note.mapGroupId && !Number.isInteger(note.slot) &&

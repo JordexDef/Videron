@@ -63,11 +63,13 @@ func (e *enrollment) admit(now time.Time) bool {
 }
 
 type authMessage struct {
-	Session string `json:"session,omitempty"`
-	Message []byte `json:"message"`
+	Session       string `json:"session,omitempty"`
+	Message       []byte `json:"message"`
+	DeviceName    string `json:"deviceName,omitempty"`
+	PreviousToken string `json:"previousToken,omitempty"`
 }
 
-func (e *enrollment) serve(w http.ResponseWriter, r *http.Request) {
+func (e *enrollment) serve(w http.ResponseWriter, r *http.Request, devices *deviceRegistry) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -79,6 +81,7 @@ func (e *enrollment) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	var input authMessage
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8<<10))
+	defer clear(body)
 	if err != nil || json.Unmarshal(body, &input) != nil {
 		http.Error(w, "invalid authentication message", http.StatusBadRequest)
 		return
@@ -101,7 +104,7 @@ func (e *enrollment) serve(w http.ResponseWriter, r *http.Request) {
 		e.pending[session] = challenge{time.Now().Add(time.Minute), mac}
 		e.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(authMessage{session, reply})
+		json.NewEncoder(w).Encode(authMessage{Session: session, Message: reply})
 		return
 	}
 	e.mu.Lock()
@@ -113,8 +116,15 @@ func (e *enrollment) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "authentication failed", http.StatusUnauthorized)
 		return
 	}
+	if devices == nil {
+		http.Error(w, "device registry unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	result, err := devices.register(input.DeviceName, input.PreviousToken)
+	if err != nil {
+		http.Error(w, "cannot register device", http.StatusServiceUnavailable)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(struct {
-		Token string `json:"token"`
-	}{e.token})
+	json.NewEncoder(w).Encode(result)
 }

@@ -157,7 +157,11 @@ func TestEnrollmentChecksPasswordPinAndSingleUseProof(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &service{token: id.Token, enrollment: enroll}
+	devices, err := openDeviceRegistry(root, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &service{devices: devices, enrollment: enroll}
 	post := func(route string, input authMessage) *httptest.ResponseRecorder {
 		t.Helper()
 		body, err := json.Marshal(input)
@@ -201,8 +205,8 @@ func TestEnrollmentChecksPasswordPinAndSingleUseProof(t *testing.T) {
 	}
 	w := post("finish", proof)
 	var response struct{ Token string }
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &response) != nil || response.Token != enroll.token || response.Token == id.Token {
-		t.Fatal("expected only the enrollment bearer")
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &response) != nil || response.Token == enroll.token || response.Token == id.Token || devices.authenticate(response.Token, time.Now()) == nil {
+		t.Fatal("expected a registered device bearer distinct from both shared tokens")
 	}
 	if w = post("finish", proof); w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), response.Token) {
 		t.Fatal("accepted a replayed proof or disclosed the token")

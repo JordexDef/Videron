@@ -77,6 +77,49 @@ func TestProtectedEditorHistoryFollowsUnlockAndSurvivesInterruptedOpen(t *testin
 	}
 }
 
+func TestHistoryProtectFolder(t *testing.T) {
+	var history History
+	project, err := vault.NewKey("library password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer project.Forget()
+	folder, err := vault.NewKey("folder password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer folder.Forget()
+	dir := t.TempDir()
+	var refs []EditorHistoryRef
+	var old [][]byte
+	for _, mode := range []string{"plain", "project", "note"} {
+		ref := EditorHistoryRef{Space: "a", Folder: dir, Note: mode, Kind: "text", Protection: mode}
+		key := project
+		if mode == "plain" {
+			key = nil
+		}
+		if err := history.Store(ref, key, "old words"); err != nil {
+			t.Fatal(err)
+		}
+		refs = append(refs, ref)
+		old = append(old, history.entries[ref.id()].data)
+	}
+	history.ProtectFolder(dir, project, folder)
+	for i, ref := range refs {
+		key := project
+		if ref.Protection != "note" {
+			key = folder
+			ref.Protection = "folder"
+			if !bytes.Equal(old[i], make([]byte, len(old[i]))) || bytes.Contains(history.entries[ref.id()].data, []byte("old words")) {
+				t.Fatal("unsealed history", i)
+			}
+		}
+		if got, err := history.Read(ref, key); err != nil || got != "old words" {
+			t.Fatal("lost history", i, err)
+		}
+	}
+}
+
 func TestEditorHistoryFolderIdentityAndForgetting(t *testing.T) {
 	var history History
 	key, err := vault.NewKey("shared history fixture")

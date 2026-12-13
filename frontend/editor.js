@@ -1,4 +1,5 @@
 import { tr, getLanguage } from './i18n.js'
+import {fieldView,restoreFieldView} from './editor-view.js'
 import { mountAgentTaskList } from './agent-task-list.js'
 import { isLightTheme } from './theme.js'
 import { areaTreeRows, planAreaNotes } from './areas.js'
@@ -14,11 +15,12 @@ import { createCodeBlockView, pastedCode } from './code-block-view.js'
 import { attachTextToolbar } from './canvas-text-toolbar.js'
 import { blockText, textTypes } from './search-location.js'
 import { historyDirection, primaryCommand, shortcutAria, shortcutLabel } from './shortcuts.js'
-import {canRestoreRelations,packEditorHistory,restoreEditorHistory} from './editor-history.js'
+import {canRestoreRelations,packEditorHistory,restoreEditorHistory,relationStep} from './editor-history.js'
 import { blockTagText } from './board-rich-text.js'
 import { readClipboardParagraphs } from './clipboard-runs.js'
 import { sliceRuns, selectedBlocks, replaceTextRange, moveTextRange } from './editor-text-range.js'
 import { installTextMove, textPointAt } from './editor-text-move.js'
+import { offerTabCopy } from './tab-transfer.js'
 import { mountBlockInsert } from './editor-block-insert.js'
 import { createCredentialBlock } from './credential-block.js'
 import { attachmentName, saveNoteAttachment } from './note-attachment.js'
@@ -181,10 +183,12 @@ function readRuns(root) {
   walk(root, {})
   return runs
 }
-function setCaret(root, offset, end = offset) {
+function setCaret(root, offset, end = offset, backward = false) {
   root.focus({preventScroll: true})
   const selection = getSelection()
-  selection.removeAllRanges(); selection.addRange(rangeInText(root,offset,end))
+  const range = rangeInText(root,offset,end)
+  if(backward)selection.setBaseAndExtent(range.endContainer,range.endOffset,range.startContainer,range.startOffset)
+  else {selection.removeAllRanges(); selection.addRange(range)}
 }
 function modal(root, label, className = '', requestDismiss = dlg => dlg.close()) {
   const dialog = el('dialog', 've-dialog ' + className)
@@ -232,12 +236,14 @@ function noteDetails({root,note,notes,areas,current,update,openNote,openTag}) {
 
   const areaSelect=el('select','ve-input'),areaStatus=el('small','ve-side-label')
   areaStatus.setAttribute('role','status');areaStatus.hidden=true
-  const areaSpace={areas,notes:notes.some(n=>n.id===note.id)?notes:[...notes,note]}
+  let mapRecord=notes.find(n=>n.id===note.id)
+  const areaSpace={areas,notes:mapRecord?notes:[...notes,note]}
   const gridOptions=[]
   let previousArea
   areaSelect.setAttribute('aria-label',tr('Папка или сетка заметки','Note folder or grid'))
   areaSelect.onchange=()=>{
     const id=areaSelect.value||null
+    if(id && !areas.some(area=>area.id===id)){refresh(notes,areas);return}
     const grouped=areaSpace.notes.find(n=>n.id===note.id)?.mapGroupId
     if(grouped){
       const byId=new Map(areas.map(a=>[a.id,a]))
@@ -258,7 +264,9 @@ function noteDetails({root,note,notes,areas,current,update,openNote,openTag}) {
   const available=el('select','ve-input')
   available.setAttribute('aria-label',tr('Связать с заметкой','Link to a note'))
   available.onchange=()=>{
-    if(available.value)update({links:[...current().links,available.value]})
+    const id=available.value
+    if(!id || id===note.id || current().links.includes(id) || !notes.some(other=>other.id===id)){sync();return}
+    update({links:[...current().links,id]})
   }
   const areaLabel=el('label','ve-side-label',tr('Папка или сетка','Folder or grid'))
   areaLabel.append(areaSelect)
@@ -278,6 +286,8 @@ function noteDetails({root,note,notes,areas,current,update,openNote,openTag}) {
   }
   function sync(){
     if(!expanded)return
+    const focused=document.activeElement
+    const hadPanelFocus=panel.contains(focused)
     const {areaId,pinned,links}=current()
     if(!areaSelect.length || areaId!==previousArea){
       areaSelect.replaceChildren(option('',tr('Верхний уровень','Top level')))
@@ -322,6 +332,10 @@ function noteDetails({root,note,notes,areas,current,update,openNote,openTag}) {
     available.replaceChildren(choices)
     available.disabled=available.options.length===1
     if(available.disabled)available.options[0].text=notes.length<2?tr('Других заметок пока нет','No other notes yet'):tr('Все заметки связаны','All notes are linked')
+    // Removing a link drops its button, and adding the last link disables the
+    // picker. Keep keyboard Undo in this editor after either change.
+    if(hadPanelFocus && (!focused.isConnected || focused.disabled))
+      (available.disabled ? areaSelect : available).focus({preventScroll:true})
   }
   let lastTags=[]
   function setTags(values) {
@@ -347,7 +361,29 @@ function noteDetails({root,note,notes,areas,current,update,openNote,openTag}) {
     if(expanded && !panel.contains(event.target) && !toggle.contains(event.target) &&
         !event.target.closest('dialog,[popover]') && getComputedStyle(panel).position==='fixed')setExpanded(false)
   })
-  return {panel,toggle,sync,setTags,uncoverNote}
+  function refresh(nextNotes,nextAreas){
+    notes=nextNotes;areas=nextAreas
+    mapRecord=notes.find(n=>n.id===note.id)
+    areaSpace.notes=mapRecord?notes:[...notes,note]
+    areaSpace.areas=areas
+    previousArea=undefined
+    sync()
+  }
+  function snapshot(){
+    const {x,y}=mapRecord || note
+    return {relations:current(),point:{x,y}}
+  }
+  function canRestore(next){
+    return canRestoreRelations(note.id,current(),next,notes,areas)
+  }
+  function replay({before,after}){
+    const live=snapshot(),next=relationStep(before,after,live)
+    if(!next || !canRestore(next.relations))return
+    const moved=live.relations.areaId!==next.relations.areaId || live.relations.slot!==next.relations.slot
+    if(!moved && live.relations.pinned===next.relations.pinned && live.relations.links===next.relations.links)return
+    update(next.relations,moved ? next.point : null,true)
+  }
+  return {panel,toggle,sync,setTags,uncoverNote,refresh,snapshot,canRestore,replay}
 }
 
 function noteSearchButton(onSearch){
@@ -433,7 +469,8 @@ function canvasEditor({note,notes,areas,onChange,onClose,onOpenNote,onSearch,bac
   }
   const tagNav=createTagNavigator({root,notes,noteId:note.id,onOpenNote:onOpenNote && navigateTo})
   tagNav.trackTitle(title)
-  const details=noteDetails({root,note,notes,areas,current:()=>relations,update:(patch,point)=>{
+  const details=noteDetails({root,note,notes,areas,current:()=>relations,update:(patch,point,replaying)=>{
+    if(!replaying)board.rememberDetails()
     relations={...relations,...patch};onChange?.({...patch,...point});details.sync()
   },openNote:onOpenNote && navigateTo,openTag:onOpenNote && tagNav.open})
   function emit(){
@@ -458,7 +495,7 @@ function canvasEditor({note,notes,areas,onChange,onClose,onOpenNote,onSearch,bac
   head.append(details.toggle)
   const tasks=mountAgentTaskList(note.id,notes,{...agentTaskActions,openNote:navigateTo})
   workspace.append(host,details.panel);root.append(head,toolbar,tasks.element,workspace);document.body.append(root)
-  const board=mountBoard(host,{document:boardDoc,noteTitle:title,toolbarHost:toolbar,historySession,onFileMenu:openBoardFiles,textAreaDefaults,
+  const board=mountBoard(host,{document:boardDoc,noteTitle:title,noteDetails:details,toolbarHost:toolbar,historySession,onFileMenu:openBoardFiles,textAreaDefaults,
     mountRichText:mountCanvasText(note.id,notes,onOpenNote && navigateTo),onChange:doc=>{
     boardDoc=doc;summary=boardSummary(doc);emit();localFind?.refresh()
   }})
@@ -494,16 +531,25 @@ function canvasEditor({note,notes,areas,onChange,onClose,onOpenNote,onSearch,bac
     saveTitle()
     return board.commitDraft()
   }
+  function captureView(){
+    return {kind:'canvas',title:fieldView(title),board:board.captureView()}
+  }
+  function restoreView(saved){
+    if(finished || saved?.kind!=='canvas')return
+    board.restoreView(saved.board)
+    restoreFieldView(title,saved.title)
+  }
   function close(reason){
     if(finished)return Promise.resolve(true)
     if(closePending)return closePending
     closePending=(async()=>{
+      const saved=captureView()
       saveTitle()
       if(!await board.prepareClose())return false
       if(!await finishNoteSession(root,beforeClose,()=>historySession?.save(board.captureHistory()),reason))return false
       localFind.destroy();searchReveal.clear();tagNav.destroy();board.destroy();root.remove();finished=true
       previousFocus?.focus?.({preventScroll:true})
-      onClose?.(reason)
+      onClose?.(reason,saved)
       return true
     })().finally(()=>{closePending=null})
     return closePending
@@ -517,7 +563,7 @@ function canvasEditor({note,notes,areas,onChange,onClose,onOpenNote,onSearch,bac
     const direction=historyDirection(e)
     if(direction && !host.contains(e.target) &&
         (!e.target.closest('dialog,input,select,textarea,[contenteditable="true"]') ||
-          e.target===title)){
+          e.target===title || details.panel.contains(e.target))){
       e.preventDefault();e.stopPropagation()
       board.undo(direction==='redo')
       return
@@ -526,7 +572,7 @@ function canvasEditor({note,notes,areas,onChange,onClose,onOpenNote,onSearch,bac
     keepTabInEditor(e,root)
   })
   details.sync();details.setTags(noteTags(title.value,summary.tagText));focus()
-  return {element:root,focus,close,commitDraft,prepareClose:close,clearHistory:board.clearHistory,refreshAgentTasks:tasks.refresh,revealSearchMatch(target){
+  return {element:root,focus,close,captureView,restoreView,receiveDrop:board.receiveDrop,commitDraft,prepareClose:close,clearHistory:board.clearHistory,refreshDetails:details.refresh,refreshAgentTasks:tasks.refresh,revealSearchMatch(target){
     if(target?.kind==='canvasText')board.revealTextBlock(target.id,target.match)
     else if(target?.kind==='canvasLabel')board.revealTextBlock(target.id,target)
     else if(target?.kind==='tableCell')board.revealTableCell(target.id,target.address)
@@ -649,6 +695,38 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
     if (!root || !root.contains(r.startContainer) || !root.contains(r.endContainer) || !textTypes.has(body[active]?.type)) return null
     return {index:active,start:offsetAt(root,r.startContainer,r.startOffset),end:offsetAt(root,r.endContainer,r.endOffset)}
   }
+  function captureView(){
+    const saved={kind:'text',scrollTop:scroll.scrollTop,title:fieldView(titleBox)}
+    if(saved.title)return saved
+    if(activeInline){
+      const view=activeInline.captureView?.()
+      if(view)return {...saved,inline:{index:blockRefs.indexOf(activeInline.row),view}}
+    }
+    if(body[active]?.type==='code'){
+      const field=fieldView(blockRefs[active]?.querySelector('.ve-code-source'))
+      if(field)return {...saved,code:{index:active,field}}
+    }
+    return {...saved,range:textSelection.endpoints()}
+  }
+  function restoreView(saved){
+    if(finished || saved?.kind!=='text')return
+    const {inline,code,range}=saved
+    if(saved.title)restoreFieldView(titleBox,saved.title)
+    else if(inline && body[inline.index]?.type==='drawing'){
+      const view=inlineRows.get(blockRefs[inline.index])
+      if(view){
+        view.mount()
+        activateInline(view)
+        view.restoreView?.(inline.view)
+      }
+    }else if(code && body[code.index]?.type==='code'){
+      restoreFieldView(blockRefs[code.index]?.querySelector('.ve-code-source'),code.field)
+    }else if(range){
+      selectTextRange(range.anchor,range.focus)
+      syncTools()
+    }
+    if(!embed)scroll.scrollTop=saved.scrollTop
+  }
   const mapRecord=notes.find(n=>n.id===note.id)||note
   const currentState=()=>({title,body,relations,point:{x:mapRecord.x,y:mapRecord.y}})
   const {past,future}=restoreEditorHistory(historySession?.take(),currentState())
@@ -717,7 +795,7 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
     activeInline?.flush()
     const from=redo?future:past,to=redo?past:future
     if(!from.length)return
-    if(!canRestoreRelations(note.id,relations,from.at(-1).relations,notes,areas)){
+    if(!details.canRestore(from.at(-1).relations)){
       from.length=0;indicators(meta());return
     }
     to.push(capture())
@@ -810,10 +888,11 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
     if(finished)return Promise.resolve(true)
     if(closePending)return closePending
     closePending=(async()=>{
+      const saved=captureView()
       if(!await flush())return false
       if(!await finishNoteSession(root,beforeClose,()=>historySession?.save(packEditorHistory(currentState(),past,future)),reason))return false
       destroy();previousFocus?.focus?.({preventScroll:true})
-      onClose?.(reason)
+      onClose?.(reason,saved)
       return true
     })().finally(()=>{closePending=null})
     return closePending
@@ -960,20 +1039,27 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
   const filePicker=el('input','ve-hidden')
   filePicker.type='file';filePicker.multiple=true;filePicker.accept='image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif'
   let pickerPosition
-  function insertImages(files, mark) {
-    const images=[...files].filter(f=>/^image\/(?:png|jpe?g|webp|gif|bmp|avif)$/i.test(f.type))
+  function insertImages(files, mark, attachments=false) {
+    const isImage=f=>/^image\/(?:png|jpe?g|webp|gif|bmp|avif)$/i.test(f.type)
+    const images=attachments?[...files]:[...files].filter(isImage)
+    if(attachments && (images.length>5000 || images.some(f=>f.size>16*1024*1024) ||
+       images.reduce((n,f)=>n+f.size,0)>32*1024*1024)){
+      message.textContent=tr('До 16 МиБ на файл и 32 МиБ за раз.','Up to 16 MiB per file and 32 MiB at a time.')
+      return
+    }
     if(!images.length){message.textContent=tr('Выберите PNG, JPEG, WebP, GIF, BMP или AVIF','Choose a PNG, JPEG, WebP, GIF, BMP, or AVIF image.');return}
     const resolveMark=trackInsertion(mark)
     const task=Promise.all(images.map(file=>new Promise((resolve,reject)=>{
         const reader=new FileReader()
-        reader.onload=()=>resolve({type:'image',src:reader.result,alt:file.name||''})
+        reader.onload=()=>resolve(isImage(file)?{type:'image',src:reader.result,alt:file.name||''}
+          :{type:'attachment',name:file.name,data:reader.result.slice(reader.result.indexOf(',')+1)})
         reader.onerror=()=>reject(reader.error)
         reader.readAsDataURL(file)
     }))).then(blocks=>{
       if(!finished){
         replaceAtMark(blocks,resolveMark(),true);message.textContent=''
       }
-    }).catch(()=>{message.textContent=tr('Не удалось прочитать изображение','Could not read the image.')})
+    }).catch(()=>{message.textContent=tr('Не удалось прочитать файл','Could not read the file.')})
       .finally(()=>pendingImages.delete(task))
     pendingImages.add(task)
     return task
@@ -1487,6 +1573,11 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
       }else if(b.type==='image' && safeImage(b.src)){
         const img=el('img');img.src=b.src;img.alt=b.alt||tr('Изображение','Image');img.draggable=false;row.append(img)
       }else row.append(el('figcaption','',tr('Вложение','Attachment')))
+      if(!embed && (b.type==='image' || b.type==='attachment')){
+        row.addEventListener('pointerdown',event=>{
+          if(event.button===0 && !event.target.closest('button'))offerTabCopy(row,event,()=>mediaCopy(b))
+        })
+      }
       ops.append(button(tr('Убрать блок','Remove block'),'trash',()=>removeBlock(i)))
       row.append(ops)
       row.addEventListener('click',e=>{if(!e.target.closest('button'))row.focus()})
@@ -1879,6 +1970,7 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
   }
   root.addEventListener('keydown',editorKeydown)
   const stopTextMove=installTextMove({content,scroll:embed?null:scroll,getSelectionRange:selectedTextRange,
+    copy:embed?null:range=>textCopy(selectedBlocks(body,range)),
     placeCaret:point=>focusBlock(point.index,point.offset),
     move(source,target){
       const result=moveTextRange(body,source,target)
@@ -1906,15 +1998,56 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
     const range=event.target.closest('.ve-content')===content && multiTextRange()
     if(range && event.clipboardData){copyTextRange(event,range);replaceSelectedRuns(range,[])}
   })
-  content.ondragover=e=>{if(!e.target.closest('.ve-inline-board') && !(e.target.matches('.ve-code-source') && !e.dataTransfer.types.includes('Files'))){e.preventDefault();e.dataTransfer.dropEffect=e.dataTransfer.types.includes('Files')?'copy':'none'}}
-  content.ondrop=e=>{
-    if(e.target.closest('.ve-inline-board') || (e.target.matches('.ve-code-source') && !e.dataTransfer.files.length))return
+  function textCopy(blocks){
+    if(!blocks.length)return null
+    return {text:blocks.map(blockText).join('\n'),blocks:blocks.map(b=>({type:'paragraph',runs:b.runs}))}
+  }
+  function mediaCopy(block){
+    return {media:block.type==='image'?{type:'image',src:block.src,alt:block.alt}
+      :{type:'attachment',name:block.name,data:block.data}}
+  }
+  function receiveDrop(payload,x,y,commit){
+    const hit=document.elementFromPoint(x,y)
+    if(finished || closePending || !scroll.contains(hit) || hit.closest('.ve-side,.ve-inline-board,.ve-credentials'))return
+    const point=textPointAt(content,x,y)
+    const mark=point ? {index:point.index,start:point.offset,end:point.offset}
+      : {boundary:blockBoundaryAtY(content.children,y)}
+    if(!commit){
+      if(point)return point.rect
+      const box=content.getBoundingClientRect()
+      return {left:box.left,width:box.width,height:2,top:content.children[mark.boundary]?.getBoundingClientRect().top??box.bottom}
+    }
+    if(payload.media)replaceAtMark([payload.media],mark,true)
+    else if(payload.text){
+      const fragment=payload.blocks || payload.text.split(/\r\n?|\n/).map(text=>({type:'paragraph',runs:[{text}]}))
+      if(point){
+        const {index,offset}=point, at={index,offset}
+        remember();applyTextEdit(replaceTextRange(body,{start:at,end:at},fragment))
+      }else replaceAtMark(fragment,mark)
+    }else return false
+    return true
+  }
+  const dropZone=embed?content:scroll
+  function outsideDropZone(e){
+    return e.target.closest('.ve-side,.ve-agent-tasks,.ve-inline-board,.ve-credentials') ||
+      (e.target.matches('input,textarea') && !e.dataTransfer.types.includes('Files'))
+  }
+  dropZone.ondragover=e=>{
+    if(outsideDropZone(e))return
     e.preventDefault()
-    if(!e.dataTransfer.files.length)return
+    e.dataTransfer.dropEffect=e.dataTransfer.types.includes('Files') || (!embed && e.dataTransfer.types.includes('text/plain'))?'copy':'none'
+  }
+  dropZone.ondrop=e=>{
+    if(outsideDropZone(e))return
+    e.preventDefault()
+    if(!e.dataTransfer.files.length){
+      if(!embed)receiveDrop({text:e.dataTransfer.getData('text/plain')},e.clientX,e.clientY,true)
+      return
+    }
     const point=e.target.closest('.ve-text') && textPointAt(content,e.clientX,e.clientY)
     const mark=point ? {index:point.index,start:point.offset,end:point.offset}
       : {boundary:blockBoundaryAtY(content.children,e.clientY)}
-    insertImages(e.dataTransfer.files,mark)
+    insertImages(e.dataTransfer.files,mark,!embed)
   }
   if(embed){
     root.append(toolbar,content,message,filePicker)
@@ -1961,7 +2094,7 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
       if(index>=0)focusBlock(index,caretOnExit.start,caretOnExit.end)
       else focusBlock(active,blockText(body[active]).length)
     }
-    return {focus:resumeEditing,focusEnd:()=>focusBlock(body.length-1,blockText(body.at(-1)).length),flush,prepareClose:flush,destroy,overflowHeight,caretBounds,findSelection,
+    return {focus:resumeEditing,captureView,restoreView,focusEnd:()=>focusBlock(body.length-1,blockText(body.at(-1)).length),flush,prepareClose:flush,destroy,overflowHeight,caretBounds,findSelection,
       refreshHistory:refreshEmbeddedHistory,revealSearchMatch:(target,options)=>searchReveal.reveal(target,options),clearSearchMatch:()=>searchReveal.clear(),
       update(next){
         if(next?.length && body!==next){
@@ -1986,6 +2119,10 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
     remember()
     applyBody(moveListItem(body,from,to),to)
     return true
+  },(event,index)=>{
+    const block=body[index]
+    if(block?.type==='image' || block?.type==='attachment')offerTabCopy(content,event,()=>mediaCopy(block))
+    else if(textTypes.has(block?.type))offerTabCopy(content,event,()=>textCopy([block]))
   })
   layout.append(main,details.panel);scroll.append(layout);root.append(head,toolbar,scroll,filePicker)
   blockInsert=mountBlockInsert(main,content,(anchor,index)=>openInsertMenu(anchor,{boundary:index}))
@@ -2106,5 +2243,5 @@ export function openEditor({note, notes = [], areas = [], onChange, onClose, onO
     if(target?.kind==='body')details.uncoverNote()
     searchReveal.reveal(target)
   }
-  return {element:root,close,focus,commitDraft:()=>flush(false),prepareClose,clearHistory,refreshAgentTasks:tasks.refresh,revealSearchMatch}
+  return {element:root,close,focus,captureView,restoreView,receiveDrop,commitDraft:()=>flush(false),prepareClose,clearHistory,refreshDetails:details?.refresh,refreshAgentTasks:tasks.refresh,revealSearchMatch}
 }

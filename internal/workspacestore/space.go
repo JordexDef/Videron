@@ -69,6 +69,7 @@ type Session struct {
 
 func (s *Session) Path() string    { return s.path }
 func (s *Session) Key() *vault.Key { return s.key }
+func (s *Session) Payload() string { return s.sync.payload }
 
 type SpaceFolderInfo struct {
 	Folder    string `json:"folder"`
@@ -237,6 +238,11 @@ func (store *Store) Open(dir, password string, resumeKey *vault.Key) (*Session, 
 	payload, err := session.openReplica(plain)
 	if err != nil {
 		return nil, "", err
+	}
+	if key != nil {
+		if err = session.resumeProtectionCleanup(); err != nil {
+			return nil, "", err
+		}
 	}
 
 	key = nil

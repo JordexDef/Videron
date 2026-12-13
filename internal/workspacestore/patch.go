@@ -2,6 +2,7 @@ package workspacestore
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 )
 
@@ -9,6 +10,23 @@ import (
 type savePatchReceipt struct {
 	from, to string
 	digest   [sha256.Size]byte
+}
+
+// Check a lost acknowledgement without resubmitting a plaintext write that
+// the editor has since cancelled. Receipt checks cannot apply a patch.
+func (r savePatchReceipt) acceptedRevision(from, current, digest string) string {
+	if from != "" && current != "" && r.from == from && r.to == current && hex.EncodeToString(r.digest[:]) == digest {
+		return current
+	}
+	return ""
+}
+
+func (c *Catalog) AcceptedPatchRevision(from, digest string) string {
+	return c.lastPatch.acceptedRevision(from, c.Revision(), digest)
+}
+
+func (s *Session) AcceptedPatchRevision(from, digest string) string {
+	return s.lastPatch.acceptedRevision(from, s.PatchRevision(), digest)
 }
 
 func (s *Session) PatchRevision() string {

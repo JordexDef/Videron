@@ -3,7 +3,7 @@ import { checkNote, hasCredentialBlock } from './data.js'
 import { appearanceOf } from './icons/node-art.js'
 import { openVaultPassword } from './vault-ui.js'
 import { validMapGroupId } from './map-groups.js'
-import { touchIDUnlock } from './touch-id.js'
+import { deviceUnlocks } from './device-unlock.js'
 
 export function isProtectedNote(record) {
   return !!record && Object.hasOwn(record, 'sealed')
@@ -96,10 +96,13 @@ export async function openNoteSession({record, bridge, dirty, persist, onPrivacy
       }
     }
     if (!note) {
-      const touchID = allowRemember && touchIDUnlock(bridge,{scope:'note',spaceID:spaceId,target:id},
-        bridge.UnlockNoteForWithTouchID && (async minutes =>
-          acceptUnlock(await bridge.UnlockNoteForWithTouchID(spaceId,id,record.sealed,minutes))))
-      const opened = await prompt({mode:'unlock', scope:'note', allowRemember, touchID, onSubmit:async ({password,rememberMinutes=0}) => {
+      const deviceAccess = allowRemember ? deviceUnlocks(bridge,{scope:'note',spaceID:spaceId,target:id},{
+        touchID:bridge.UnlockNoteForWithTouchID && (async minutes =>
+          acceptUnlock(await bridge.UnlockNoteForWithTouchID(spaceId,id,record.sealed,minutes))),
+        savedUnlock:bridge.UnlockNoteForWithSavedKey && (async minutes =>
+          acceptUnlock(await bridge.UnlockNoteForWithSavedKey(spaceId,id,record.sealed,minutes)))
+      }) : {}
+      const opened = await prompt({mode:'unlock', scope:'note', allowRemember, ...deviceAccess, onSubmit:async ({password,rememberMinutes=0}) => {
         const result = allowRemember ? await bridge.UnlockNoteFor(spaceId,id,record.sealed,password,rememberMinutes)
           : {plain:await bridge.UnlockNote(id,record.sealed,password)}
         await acceptUnlock(result)
@@ -108,7 +111,7 @@ export async function openNoteSession({record, bridge, dirty, persist, onPrivacy
     }
   } else note = {...record}
 
-  let revision = 0, sealedRevision = 0, preparingSeal, pendingSeal, managing = false, closed = false
+  let revision = 0, sealedRevision = 0, changingProtection, pendingSeal, managing = false, closed = false
   function currentNote() {
     const current = noteWithMapFields(note, record)
     if (record.mapLabel) current.legacyMapLabel = record.mapLabel
@@ -128,7 +131,7 @@ export async function openNoteSession({record, bridge, dirty, persist, onPrivacy
   function flush() {
     // Autosave may run while the native password derivation is in flight.
     // Wait for the record and its public map references to switch together.
-    if (preparingSeal) return preparingSeal.then(flush)
+    if (changingProtection) return changingProtection.then(flush)
     if (pendingSeal) return pendingSeal
     if (!isProtectedNote(record) || (sealedRevision === revision && !record.mapLabel)) return Promise.resolve()
     pendingSeal = (async () => {
@@ -154,15 +157,18 @@ export async function openNoteSession({record, bridge, dirty, persist, onPrivacy
     dirty()
     return onPrivacyChange?.()
   }
-  async function forgetTouchID() {
-    if (!spaceId || !bridge.ForgetTouchID) return
-    try { await bridge.ForgetTouchID('note',spaceId,id) }
-    catch { /* The vault write is already durable. */ }
+  async function forgetDeviceAccess() {
+    if (!spaceId) return
+    // Both methods update native credential storage. The note write is
+    // already durable if key removal fails.
+    for (const method of ['ForgetTouchID','ForgetSavedUnlock']) {
+      try { await bridge[method]?.('note',spaceId,id) } catch {}
+    }
   }
   async function protect({password}) {
     // Include task status updates that arrived while this editor was open.
     Object.assign(note,record)
-    preparingSeal = (async () => {
+    changingProtection = (async () => {
       if (pendingSeal) await pendingSeal
       const saving = revision
       const sealed = await bridge.ProtectNote(id, JSON.stringify(currentNote()), password)
@@ -170,12 +176,12 @@ export async function openNoteSession({record, bridge, dirty, persist, onPrivacy
       replaceRecord(record, lockedRecord(record, sealed))
       sealedRevision = saving
       await policyChanged()
-    })().finally(() => { preparingSeal = null })
-    await preparingSeal
+    })().finally(() => { changingProtection = null })
+    await changingProtection
     // A folder save can succeed before the catalog write reports an error.
     // Keep the envelope and key for subsequent edits, autosave and lock retries.
     await persist()
-    await forgetTouchID()
+    await forgetDeviceAccess()
   }
 
   async function removeProtection({currentPassword}) {
@@ -187,8 +193,13 @@ export async function openNoteSession({record, bridge, dirty, persist, onPrivacy
     const hadMapAppearance = Object.hasOwn(record, 'appearance')
     const previousRevision = sealedRevision
     replaceRecord(record, currentNote())
-    await policyChanged()
-    try { await persist() }
+    try {
+      // Rebuilding undo/search state is part of the transition. A queued
+      // autosave must not publish the temporary plaintext if that step fails.
+      changingProtection = Promise.resolve().then(policyChanged).finally(() => { changingProtection = null })
+      await changingProtection
+      await persist()
+    }
     catch (error) {
       // An older note may have a private style that was never visible on its map.
       if (!hadMapAppearance) delete record.appearance
@@ -199,7 +210,7 @@ export async function openNoteSession({record, bridge, dirty, persist, onPrivacy
       throw error
     }
     await releaseKey()
-    await forgetTouchID()
+    await forgetDeviceAccess()
   }
 
   async function manageProtection(purpose) {
@@ -231,5 +242,5 @@ export async function openNoteSession({record, bridge, dirty, persist, onPrivacy
       return false
     }
   }
-  return {note, changed, flush, manageProtection, beforeClose, get expiresAt() {return expiresAt}, get protected() { return isProtectedNote(record) }}
+  return {note, changed, flush, manageProtection, beforeClose, discard:()=>releaseKey(), get expiresAt() {return expiresAt}, get protected() { return isProtectedNote(record) }}
 }

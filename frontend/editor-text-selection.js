@@ -233,5 +233,5 @@ export function createTextSelection({content,rowAt,lengthAt,scroll,visibleTop,mo
     reveal(rowAt(target.index))
   }
   content.addEventListener('keydown',keydown,{...events,capture:true})
-  return {selected,select,clear,get across(){return across},destroy(){listeners.abort();stopGesture();clear()}}
+  return {selected,select,endpoints,clear,get across(){return across},destroy(){listeners.abort();stopGesture();clear()}}
 }

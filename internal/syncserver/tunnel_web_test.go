@@ -70,12 +70,12 @@ func TestTunnelWebNativeTLS(t *testing.T) {
 		return ln
 	}
 	native, web := listen(), listen()
-	server := http.Server{
-		Handler:   &service{store: openTestStore(t, testRoot(t)), token: id.Token, landing: landingOff},
-		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}},
+	server := nativeServer(&service{store: openTestStore(t, testRoot(t)), token: id.Token, landing: landingOff}, cert)
+	if server.TLSConfig.MinVersion != tls.VersionTLS13 {
+		t.Fatal("sync requires TLS 1.3 on the native listener")
 	}
 	done := make(chan error, 1)
-	go func() { done <- serveTunnelAndNative(&server, native, web, landingOff) }()
+	go func() { done <- serveTunnelAndNative(server, native, web, landingOff) }()
 	t.Cleanup(func() {
 		web.Close()
 		select {
@@ -97,7 +97,7 @@ func TestTunnelWebNativeTLS(t *testing.T) {
 			}
 			wire.PayloadType = xws.BinaryFrame
 			client := tls.Client(wire, &tls.Config{InsecureSkipVerify: true, VerifyConnection: func(cs tls.ConnectionState) error {
-				if !bytes.Equal(cs.PeerCertificates[0].Raw, id.Cert) {
+				if cs.Version != tls.VersionTLS13 || !bytes.Equal(cs.PeerCertificates[0].Raw, id.Cert) {
 					return errors.New("incorrect native certificate")
 				}
 				return nil

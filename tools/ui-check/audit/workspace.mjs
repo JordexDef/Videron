@@ -1,3 +1,4 @@
+import { selectLanguage, openExtensions } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {syncCases} from './workspace-sync.mjs';
@@ -47,7 +48,7 @@ async function importFile(page, contents,action='Install from JSON') {
 }
 const row=page=>page.locator('.extension').filter({has:page.getByRole('heading',{name:pack.name})});
 async function install(page) {
-  await page.locator('#extensions').click();await importFile(page,pack);
+  await openExtensions(page);await importFile(page,pack);
   await row(page).waitFor();
 }
 async function applyLanguage(page) {
@@ -88,7 +89,7 @@ export const cases={
     const demoId=await demo.getAttribute('data-note-id');
     assert.notEqual(demoId,'sample');
     assert.equal(await note(page).count(),0);
-    await page.locator('#extensions').click();
+    await openExtensions(page);
     await button(page,'Open').click();
     await page.frameLocator('iframe').getByRole('button',{name:/#/}).first().waitFor();
     await button(page,'← All extensions').click();
@@ -112,12 +113,12 @@ export const cases={
     await chooseTheme(page,'system');await page.emulateMedia({colorScheme:'dark'});await palette(page,'dark');
   },
   async 'workspace.language-reload'({page}) {
-    await page.locator('#language-select').selectOption('ru');
+    await selectLanguage(page,'ru');
     await page.locator('#graph').focus();await page.keyboard.press('F1');
     await page.getByRole('heading',{name:'Управление картой'}).waitFor();
     await page.keyboard.press('Escape');await page.reload();
-    assert.equal(await page.locator('#language-select').inputValue(),'ru');
-    await page.locator('#language-select').selectOption('en');await page.locator('#help').click();
+    await page.locator('#settings').click();assert.equal(await page.locator('#language-select').inputValue(),'ru');
+    await selectLanguage(page,'en');await page.locator('#help').click();
     await page.getByRole('heading',{name:'Map controls'}).waitFor();assert.match(await note(page).textContent(),/Sample note/);
   },
   async 'workspace.local-status'({page}) {
@@ -153,14 +154,14 @@ export const cases={
   },
   async 'workspace.tag-roundtrip'({page,seed}) {
     await seed({areas:[],notes:['First','Second'].map((title,i)=>({id:'tag'+i,title,x:i*200,y:0,tags:['audit'],links:[],plain:'#audit',body:[{type:'paragraph',runs:[{text:'#audit'}]}]}))});
-    await page.locator('#extensions').click();await button(page,'Open').click();
+    await openExtensions(page);await button(page,'Open').click();
     const frame=page.frameLocator('iframe'),tag=frame.getByRole('button',{name:/#audit/});
     await tag.click();await frame.getByRole('button',{name:'First',exact:true}).waitFor();await frame.getByRole('button',{name:'Second',exact:true}).waitFor();
     await frame.getByRole('button',{name:/All tags/}).click();await tag.click();await frame.getByRole('button',{name:'Second',exact:true}).click();
     await page.locator('.ve-title').waitFor();assert.equal(await page.locator('.ve-title').inputValue(),'Second');assert.equal(await page.locator('iframe').count(),0);
   },
   async 'workspace.bad-import-retry'({page}) {
-    await page.locator('#extensions').click();await importFile(page,'{');
+    await openExtensions(page);await importFile(page,'{');
     await page.getByText(/does not contain valid JSON/).waitFor();assert.equal(await row(page).count(),0);
     await importFile(page,pack);await applyLanguage(page);await page.keyboard.press('Escape');await page.reload();
     await page.waitForFunction(()=>document.documentElement.lang==='fr');assert.match(await page.locator('#settings').innerText(),/Audit réglages/);
@@ -175,17 +176,17 @@ export const cases={
   async 'workspace.remove-active-language'({page}) {
     await install(page);await applyLanguage(page);
     // Applying a language can remount the manager with translated controls.
-    if (!await row(page).isVisible()) await page.locator('#extensions').click();
+    if (!await row(page).isVisible()) await openExtensions(page);
     await row(page).getByRole('button',{name:/Remove/}).click();
     await page.waitForFunction(()=>document.documentElement.lang!=='fr');await page.reload();await note(page).waitFor();
-    const locales=page.locator('#language-select');
+    await page.locator('#settings').click();const locales=page.locator('#language-select');
     assert.ok(['en','ru'].includes(await locales.inputValue()));assert.equal(await locales.locator('option[value=fr]').count(),0);
   },
   async 'workspace.download-template'({page}) {
-    await page.locator('#extensions').click();const downloaded=page.waitForEvent('download');
+    await openExtensions(page);const downloaded=page.waitForEvent('download');
     await button(page,'Save language template…').click();const file=await downloaded;
     assert.equal(file.suggestedFilename(),'Videron.language.json');
     const manifest=JSON.parse(await readFile(await file.path(),'utf8'));assert.equal(manifest.type,'language');assert.ok(Object.keys(manifest.messages).length>0);
-    await page.keyboard.press('Escape');assert.equal(await page.locator('#language-select').inputValue(),'en'); assert.equal(await page.locator('#language-select option').count(),2);
+    await page.keyboard.press('Escape');await page.locator('#settings').click();assert.equal(await page.locator('#language-select').inputValue(),'en'); assert.equal(await page.locator('#language-select option').count(),2);
   }
 };

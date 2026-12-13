@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const tableUXCases = {
@@ -6,7 +7,7 @@ export const tableUXCases = {
       await page.emulateMedia({colorScheme:theme});
       await seed({areas:[],notes:[{id:'canvas',title:'Inventory',type:'canvas',x:0,y:0,
         body:[],tags:[],links:[],board:{version:2,elements:[]}}]});
-      await page.locator('#language-select').selectOption(language);
+      await selectLanguage(page,language);
       await openNote('canvas');
       await page.waitForFunction(mode=>document.documentElement.dataset.theme===mode,theme);
       await page.getByTitle(language === 'en' ? 'Add table' : 'Добавить таблицу',{exact:true}).click();

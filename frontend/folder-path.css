@@ -1,0 +1,49 @@
+.crumbs:has(.folder-path){gap:4px}
+.crumbs .folder-path{
+  display:flex;align-items:center;min-height:0;min-width:0;height:36px;padding:0;
+  overflow:hidden;container:folder-path / inline-size
+}
+.folder-step{display:flex;align-items:center;min-width:54px;gap:2px;margin-inline-end:2px}
+.folder-step button,.folder-overflow label{
+  border-radius:5px;height:28px;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.folder-step button:is(:hover,:focus-visible),.folder-overflow label:is(:hover,:focus-within){
+  color:var(--text);background:var(--control-hover,#303030)
+}
+.folder-step button:focus-visible,.folder-overflow label:has(select:focus-visible){
+  outline:1px solid var(--focus-border,#808080);outline-offset:-1px
+}
+.folder-step>i{flex:none;color:var(--fg-muted,#848484)}
+.folder-step>i .ico{width:12px;height:12px}
+.folder-path #crumb-page{min-width:min(43%,67px);padding-inline:1px}
+.folder-overflow{display:none;min-width:0;flex:none}
+.folder-overflow label{display:grid;place-items:center;position:relative;width:26px}
+.folder-overflow select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.is-deep>.folder-overflow{display:flex}
+@container folder-path (max-width:315px){
+  .folder-grandparent{display:none}
+  .has-grandparent>.folder-overflow{display:flex}
+}
+@container folder-path (max-width:254px){
+  .folder-step{gap:0;margin-inline-end:0}
+  .folder-step button{padding-inline:1px}
+  .folder-step>i .ico{width:10px}
+  .has-grandparent>.folder-home{display:none}
+}
+@container folder-path (max-width:218px){
+  .has-parent>.folder-home{display:none}
+  .has-parent>.folder-overflow{display:flex}
+}
+@container folder-path (max-width:160px){
+  .folder-home,.folder-parent{display:none}
+  .folder-path>.folder-overflow{display:flex}
+}
+@container folder-path (max-width:95px){
+  .folder-overflow>i{display:none}
+}
+@container (max-width:1100px){
+  .crumbs:has(.folder-path) .crumb-divider{display:none}
+}
+@container folder-path (max-width:53px){
+  .folder-path #crumb-page{position:absolute;width:1px;height:1px;clip-path:inset(50%);min-width:0;padding:0}
+}

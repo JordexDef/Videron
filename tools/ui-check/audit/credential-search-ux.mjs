@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const credentialSearchCases = {
@@ -6,7 +7,7 @@ export const credentialSearchCases = {
       await page.reload();
       await page.setViewportSize({width:1024,height:660});
       await page.emulateMedia({colorScheme:theme});
-      await page.locator('#language-select').selectOption(language);
+      await selectLanguage(page,language);
       await page.setViewportSize({width,height:660});
       await page.waitForFunction(t=>document.documentElement.dataset.theme===t,theme);
       // Start the real editor at the boundary immediately after a successful unlock.

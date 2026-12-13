@@ -24,21 +24,24 @@ var (
 )
 
 type store struct {
-	root        *os.Root
-	durability  directoryBarrier
-	mu          sync.RWMutex
-	retirement  error // outcome for requests that acquired this store before deletion
-	projectName string
-	lineage     string
-	main        string
-	files       map[string]string // public path -> hash of the actual bytes on this server
-	digestMu    sync.Mutex
-	unhashed    map[string]string // records found on open, public path -> disk name
-	indexJSON   []byte            // immutable snapshot, invalidated on every successful publication
-	indexEpoch  string            // new on every open; a restart invalidates client cursors
-	paths       []string          // append-only; reuses map keys for stable snapshot pagination
-	cursor      string
-	changed     chan struct{}
+	root             *os.Root
+	durability       directoryBarrier
+	mu               sync.RWMutex
+	retirement       error // outcome for requests that acquired this store before deletion
+	projectName      string
+	lineage          string
+	previousLineage  string // set only after a committed plaintext -> encrypted migration
+	protectionDigest string // initial ciphertext snapshot for interrupted commit recovery
+	protectionSalt   []byte
+	main             string
+	files            map[string]string // public path -> hash of the actual bytes on this server
+	digestMu         sync.Mutex
+	unhashed         map[string]string // records found on open, public path -> disk name
+	indexJSON        []byte            // immutable snapshot, invalidated on every successful publication
+	indexEpoch       string            // new on every open; a restart invalidates client cursors
+	paths            []string          // append-only; reuses map keys for stable snapshot pagination
+	cursor           string
+	changed          chan struct{}
 }
 
 const maxIndexPage = 2048
@@ -143,17 +146,18 @@ func (s *store) index(q url.Values) ([]byte, error) {
 		return nil, err
 	}
 	result := struct {
-		Lineage     string            `json:"lineage"`
-		Main        string            `json:"main"`
-		Files       map[string]string `json:"files"`
-		Cursor      string            `json:"cursor"`
-		ProjectName string            `json:"projectName"`
-		IndexCursor string            `json:"indexCursor"`
-		Base        string            `json:"base,omitempty"`
-		Summary     bool              `json:"summary,omitempty"`
-		PageTotal   int               `json:"pageTotal,omitempty"`
-		Offset      int               `json:"offset,omitempty"`
-	}{Lineage: s.lineage, Main: s.main, Cursor: s.cursor, ProjectName: s.projectName,
+		Lineage         string            `json:"lineage"`
+		PreviousLineage string            `json:"previousLineage,omitempty"`
+		Main            string            `json:"main"`
+		Files           map[string]string `json:"files"`
+		Cursor          string            `json:"cursor"`
+		ProjectName     string            `json:"projectName"`
+		IndexCursor     string            `json:"indexCursor"`
+		Base            string            `json:"base,omitempty"`
+		Summary         bool              `json:"summary,omitempty"`
+		PageTotal       int               `json:"pageTotal,omitempty"`
+		Offset          int               `json:"offset,omitempty"`
+	}{Lineage: s.lineage, PreviousLineage: s.previousLineage, Main: s.main, Cursor: s.cursor, ProjectName: s.projectName,
 		IndexCursor: s.indexEpoch + "." + strconv.Itoa(len(s.paths)), Files: s.files}
 	if q.Get("view") == "summary" {
 		result.Summary, result.Files = true, map[string]string{}
@@ -295,6 +299,9 @@ func openStoreDirectory(parent *os.Root, dir string) (s *store, err error) {
 				return nil, err
 			}
 		}
+	}
+	if err = s.loadProtection(); err != nil {
+		return nil, err
 	}
 	for _, entry := range entries {
 		m := diskBlob.FindStringSubmatch(entry.Name())

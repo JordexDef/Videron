@@ -45,7 +45,7 @@ export function mountSidebarTree(host,createRow,onToggle) {
   let rows=[], first=-1,last=-1, tabIndex=0;
   const mounted=new Map(), siblingCounts=new Map();
   let selected=new Set(), anchor=null, rangeBase=null;
-  let current=null;
+  let current=null,matches=null;
   host.style.setProperty('--tree-row-height',rowHeight+'px');
   host.setAttribute('role','tree');
   host.setAttribute('aria-multiselectable','true');
@@ -58,6 +58,7 @@ export function mountSidebarTree(host,createRow,onToggle) {
     node.querySelector('[role=treeitem]').setAttribute('aria-selected',String(active));
   }
   function paintCurrent(i,node){
+    node.classList.toggle('is-search-match',rows[i].kind==='note' && !!matches?.has(rows[i].id));
     const active=current!==null && treeKey(rows[i])===current;
     node.classList.toggle('is-active',active);
     const item=node.querySelector('[role=treeitem]');
@@ -118,6 +119,7 @@ export function mountSidebarTree(host,createRow,onToggle) {
       let node=mounted.get(i);
       if(!node){
         node=createRow(rows[i]);node.classList.add('sidebar-tree-row');node.dataset.index=i;
+        if(rows[i].parentId!=null)node.dataset.treeParent=rows[i].parentId;
         node.setAttribute('role','none');
         node.style.top=i*rowHeight+'px';node.style.setProperty('--depth',Math.min(rows[i].depth,7));
         const item=node.querySelector('[role=treeitem]');
@@ -152,7 +154,7 @@ export function mountSidebarTree(host,createRow,onToggle) {
   function resetRows(){
     rows=[];mounted.clear();siblingCounts.clear();host.replaceChildren();host.style.height='0px';first=last=-1;tabIndex=0;
   }
-  function clear(){current=null;resetRows();clearSelection()}
+  function clear(){current=null;matches=null;resetRows();clearSelection()}
   nav.addEventListener('scroll',()=>paint(),{passive:true});
   new ResizeObserver(()=>paint()).observe(nav);
   host.addEventListener('focusin',event=>{
@@ -206,7 +208,10 @@ export function mountSidebarTree(host,createRow,onToggle) {
     }
     event.preventDefault();event.stopPropagation();
   });
-  return {clear,clearSelection,selection,contextSelection,setCurrent(kind,id){
+  return {clear,clearSelection,selection,contextSelection,setMatches(found){
+    matches=found;
+    for(const [i,node] of mounted)paintCurrent(i,node);
+  },setCurrent(kind,id){
     const key=treeKey({kind,id});
     if(key===current)return;
     current=key;

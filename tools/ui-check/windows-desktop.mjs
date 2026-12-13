@@ -119,6 +119,11 @@ export async function launchDesktop(exe, dir, errors = []) {
     page.setDefaultTimeout(9000);
     page.on('pageerror', (e) => errors.push(e.message));
     await page.waitForFunction(() => !!window.go?.main?.App?.UnlockNoteFor);
+    const colorScheme=process.env.VIDERON_TEST_THEME;
+    if(colorScheme){
+      await page.emulateMedia({colorScheme});
+      await page.waitForFunction(theme=>document.documentElement.dataset.theme===theme,colorScheme);
+    }
     return {page, pid:child.pid, stop};
   } catch (error) {
     await stop();

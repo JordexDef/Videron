@@ -109,6 +109,35 @@ func (h *History) Read(r EditorHistoryRef, key *vault.Key) (string, error) {
 	return string(plain), nil
 }
 
+// ProtectFolder follows the storage transition while the session is locked.
+// Independently sealed notes keep their own key. If a stale checkpoint cannot
+// be resealed, discard it instead of retaining a less protected copy.
+func (h *History) ProtectFolder(folder string, libraryKey, folderKey *vault.Key) {
+	dir := workspacestore.SessionID(folder)
+	for id, entry := range h.entries {
+		if id.folder != dir || (entry.protection != "plain" && entry.protection != "project") {
+			continue
+		}
+		delete(h.entries, id)
+		ref := EditorHistoryRef{Space: id.space, Folder: folder, Note: id.note, Kind: entry.kind, Protection: entry.protection}
+		data := entry.data
+		if entry.protection == "project" {
+			var err error
+			data, err = libraryKey.OpenBytes(editorHistoryScope, historyContextID(ref), entry.data)
+			clear(entry.data)
+			if err != nil {
+				continue
+			}
+		}
+		ref.Protection = "folder"
+		sealed, err := folderKey.SealBytes(editorHistoryScope, historyContextID(ref), data)
+		clear(data)
+		if err == nil {
+			h.entries[id] = editorHistoryEntry{entry.kind, ref.Protection, sealed}
+		}
+	}
+}
+
 // Forget clears matching checkpoints. Empty space and notes filters match all.
 func (h *History) Forget(space string, notes []string) {
 	removed := make(map[string]bool, len(notes))

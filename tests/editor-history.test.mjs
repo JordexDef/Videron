@@ -121,3 +121,15 @@ test('discard a stale area placement if a peer moved the note to another point',
   const {past}=restoreEditorHistory(closed(head,[before]),{...head,point:{x:188,y:42}})
   assert.equal(past.length,0)
 })
+
+test('canvas link undo preserves a peer’s drawing and location, and stops on a conflicting link edit',()=>{
+  const before={...board(),relations:{links:[],areaId:null,pinned:false,slot:null},point:{x:1,y:2}}
+  const linked={...before,relations:{...before.relations,links:['a']}}
+  const cache=closed(linked,[before])
+  const peer={...linked,elements:[{id:'pen',type:'line'}],point:{x:5,y:9},
+    relations:{...linked.relations,pinned:true,areaId:'elsewhere'}}
+  const {past}=restoreEditorHistory(cache,peer)
+  assert.deepEqual(past[0],{...peer,relations:{...peer.relations,links:[]}})
+  peer.relations.links=['a','b']
+  assert.equal(restoreEditorHistory(cache,peer).past.length,0)
+})

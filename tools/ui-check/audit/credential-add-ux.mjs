@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const credentialAddUXCases = {
@@ -6,7 +7,7 @@ export const credentialAddUXCases = {
       const ru = language === 'ru';
       await page.setViewportSize({width:1024,height:700});
       await page.emulateMedia({colorScheme:theme});
-      await page.locator('#language-select').selectOption(language);
+      await selectLanguage(page,language);
       await page.waitForFunction(t=>document.documentElement.dataset.theme===t,theme);
       // Start with an already unlocked note. windows-credentials exercises the actual password dialog.
       await page.evaluate(async () => {

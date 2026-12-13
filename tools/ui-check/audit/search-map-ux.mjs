@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict'
 
 export const mapSearchUXCases={
@@ -33,7 +34,7 @@ export const mapSearchUXCases={
       await p.emulateMedia({colorScheme:theme})
       await seed({notes:[note('design','Documents',0,0,sections),note('logs','Materials',95,72,['Local '+word]),
         note('ideas','Ideas',-85,70,['Meeting notes'])],areas:[]})
-      await p.locator('#language-select').selectOption(lang)
+      await selectLanguage(p,lang)
       await p.setViewportSize({width,height:720})
       await p.locator('#search').click()
       const query=p.locator('.vs-panel input.query'),canvas=p.locator('#graph')

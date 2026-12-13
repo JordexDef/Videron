@@ -1,5 +1,5 @@
 import {icon} from './art.js'
-import {tr} from './i18n.js'
+import {tr,getLanguage,getLanguages} from './i18n.js'
 import {normalizeIdleMinutes} from './idle-lock.js'
 import {getThemeMode,setTheme} from './theme.js'
 import {agentClientSettings} from './agent-client-settings.js'
@@ -136,7 +136,7 @@ function actionTitle(mode, note) {
   }
 }
 
-function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel, hasPlainHistory=false, allowRemember=false, touchID, onEnrollmentError}) {
+function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel, hasPlainHistory=false, allowRemember=false, touchID, savedUnlock, onEnrollmentError, detail, describeError}) {
   const note = scope === 'note'
   const setting = mode === 'set' || mode === 'change'
   const space=scope==='space'
@@ -160,7 +160,8 @@ function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel
     view.node.setAttribute('aria-describedby',reason.id)
     form.append(reason)
   }
-  form.append(hint)
+  if(detail)form.append(el('p','vault-hint vault-space-scope',detail))
+  if(!(space && detail && mode==='unlock'))form.append(hint)
   if(hasPlainHistory)form.append(el('p','vault-hint',tr('Прежние версии останутся читаемыми в истории папки и её резервных копиях. При синхронизации они попадут на сервер и другие устройства в том же виде.','Earlier versions remain readable in this folder’s history and its backups. Sync also copies those versions to the server and other devices in readable form.')))
   function field(label,name) {
     const control=createPasswordField(label,{name})
@@ -170,14 +171,44 @@ function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel
   const current = mode === 'change' || mode === 'remove' ? field(tr('Текущий пароль', 'Current password'),'current-password') : null
   const password = mode !== 'remove' ? field(setting ? tr('Новый пароль', 'New password') : tr('Пароль', 'Password'),setting?'new-password':'password') : null
   const confirm = setting ? field(tr('Повторите новый пароль', 'Confirm new password'),'confirm-password') : null
-  let touchOption, rememberTouchID
-  if (mode === 'unlock' && touchID) {
-    touchOption = el('label','vault-touch-option')
-    touchOption.hidden = true
-    rememberTouchID = el('input')
-    rememberTouchID.type = 'checkbox'
-    touchOption.append(rememberTouchID, tr('Использовать Touch ID на этом Mac', 'Use Touch ID on this Mac'))
-    form.append(touchOption)
+  const methods = []
+  if (mode === 'unlock' && savedUnlock) methods.push({
+    access:savedUnlock, glyph:'key',
+    enrollLabel:tr('Запомнить доступ на этом Mac', 'Remember access on this Mac'),
+    description:tr('Любой с доступом к разблокированной учётной записи macOS сможет открыть эти данные.',
+      'Anyone with access to your unlocked macOS account can open this content.'),
+    unlockLabel:tr('Открыть сохранённым ключом', 'Open with saved key'),
+    forgetLabel:tr('Забыть сохранённый ключ', 'Forget saved key'),
+    enrollmentError:tr('Пароль принят. Не удалось сохранить ключ на этом Mac.', 'Password accepted. Could not save the key on this Mac.'),
+    forgetError:tr('Не удалось удалить сохранённый ключ. Попробуйте ещё раз.', 'Could not remove the saved key. Try again.'),
+    unlockError:tr('Не удалось открыть сохранённым ключом. Введите пароль.', 'Could not unlock with the saved key. Enter your password.'),
+    missing:'VD_SAVED_UNLOCK_MISSING', unavailable:'VD_SAVED_UNLOCK_UNAVAILABLE'
+  })
+  if (mode === 'unlock' && touchID) methods.push({
+    access:touchID, glyph:'fingerprint',
+    enrollLabel:tr('Использовать Touch ID на этом Mac', 'Use Touch ID on this Mac'),
+    unlockLabel:tr('Разблокировать с Touch ID', 'Unlock with Touch ID'),
+    forgetLabel:tr('Отключить Touch ID на этом Mac', 'Turn off Touch ID on this Mac'),
+    enrollmentError:tr('Пароль принят. Не удалось включить Touch ID на этом Mac.', 'Password accepted. Could not turn on Touch ID on this Mac.'),
+    forgetError:tr('Не удалось отключить Touch ID. Попробуйте ещё раз.', 'Could not turn off Touch ID. Try again.'),
+    unlockError:tr('Touch ID не разблокировал данные. Введите пароль.', 'Touch ID could not unlock. Enter your password.'),
+    missing:'VD_TOUCH_ID_MISSING', unavailable:'VD_TOUCH_ID_UNAVAILABLE'
+  })
+  for (const method of methods) {
+    method.option = el('div','vault-access-option')
+    method.option.hidden = true
+    const label = el('label')
+    method.remember = el('input')
+    method.remember.type = 'checkbox'
+    label.append(method.remember, method.enrollLabel)
+    method.option.append(label)
+    if (method.description) {
+      const description = el('p','vault-access-description',method.description)
+      description.id=password.id+'-saved-key-help'
+      method.remember.setAttribute('aria-describedby',description.id)
+      method.option.append(description)
+    }
+    form.append(method.option)
   }
   let duration, durationCaption
   if (note && mode === 'unlock' && allowRemember) {
@@ -222,23 +253,24 @@ function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel
   }
   const submit = el('button', 'button primary', labels[mode])
   submit.type = 'submit'
-  const biometricLabel = touchOption ? tr('Разблокировать с Touch ID', 'Unlock with Touch ID') : ''
-  const biometric = touchOption ? button(biometricLabel, 'primary', () => void run(true)) : null
-  const forgetTouchID = touchOption && touchID.forget
-    ? button(tr('Отключить Touch ID на этом Mac', 'Turn off Touch ID on this Mac'), 'vault-touch-forget', () => void forgetBiometric())
-    : null
-  const biometricText = biometric ? el('span','',biometricLabel) : null
-  if (biometric) {
-    biometric.classList.add('vault-touch-button')
-    biometric.innerHTML = icon('fingerprint')
-    biometric.append(biometricText)
-    biometric.hidden = true
-  }
-  if (forgetTouchID) forgetTouchID.hidden = true
   actions.append(submit)
-  if (biometric) actions.append(biometric)
+  const forgetActions = el('div','vault-forget-actions')
+  // The preferred action is placed last to match the password-only layout.
+  for (const method of methods.slice().reverse()) {
+    method.button = button('', 'vault-access-button secondary', () => void run(method))
+    method.button.hidden = true
+    method.button.innerHTML = icon(method.glyph)
+    method.buttonLabel = el('span','',method.unlockLabel)
+    method.button.append(method.buttonLabel)
+    actions.append(method.button)
+    if (method.access.forget) {
+      method.forget = button(method.forgetLabel,'vault-access-forget',() => void forgetAccess(method))
+      method.forget.hidden = true
+      forgetActions.prepend(method.forget)
+    }
+  }
   form.append(errorText, actions)
-  if (forgetTouchID) form.append(forgetTouchID)
+  if (forgetActions.childNodes.length) form.append(forgetActions)
   view.panel.append(form)
   const first = current || password
   errorText.id=first.id+'-error'
@@ -248,45 +280,54 @@ function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel
   }
   first.focus()
   let pending = false
-  let latestStatus = null
-  function showTouchStatus({available, enrolled}) {
-    touchOption.hidden = !available || enrolled
-    biometric.hidden = !available || !enrolled
-    if (forgetTouchID) forgetTouchID.hidden = !enrolled
-    submit.classList.toggle('primary',!available || !enrolled)
-    submit.classList.toggle('secondary',available && enrolled)
-    if (!available || enrolled) rememberTouchID.checked = false
-    if (durationCaption && available)
-      durationCaption.textContent = tr('Когда снова блокировать заметку', 'When to lock the note again')
-    if (!duration) hint.textContent = available && enrolled
-      ? tr('Подтвердите Touch ID или введите пароль.', 'Use Touch ID or enter your password.')
-      : help
+  function showDeviceAccess() {
+    if (!methods.length) return
+    const primary = methods.find(method => method.status?.available && method.status.enrolled)
+    submit.classList.toggle('primary',!primary)
+    submit.classList.toggle('secondary',!!primary)
+    submit.textContent = primary ? tr('Открыть паролем', 'Unlock with password') : labels[mode]
+    for (const method of methods) {
+      const {available,enrolled} = method.status ?? {}
+      method.option.hidden = !available || enrolled
+      method.button.hidden = !available || !enrolled
+      if (method.forget) method.forget.hidden = !enrolled
+      method.button.classList.toggle('primary',primary===method)
+      method.button.classList.toggle('secondary',primary!==method)
+      if (method.option.hidden) method.remember.checked = false
+    }
+    if (durationCaption) durationCaption.textContent = methods.some(method => method.status?.available)
+      ? tr('Когда снова блокировать заметку', 'When to lock the note again')
+      : tr('Когда снова запрашивать пароль', 'Ask for the password again')
+    if (!duration) hint.hidden = !!primary
   }
-  if (biometric) {
+  for (const method of methods) {
     // Keep password entry usable during a platform status check.
-    void touchID.status().then(status => {
-      latestStatus = status
-      if (view.node.isConnected && !view.node.inert && !pending) showTouchStatus(status)
+    void method.access.status().then(status => {
+      method.status = status
+      if (view.node.isConnected && !view.node.inert && !pending) showDeviceAccess()
     }).catch(() => {})
   }
-  async function forgetBiometric() {
+  async function forgetAccess(method) {
     if (pending) return
     pending = true
     errorText.textContent = ''
     view.setBusy(true)
-    try { await touchID.forget() }
+    try { await method.access.forget() }
     catch {
       if (view.settled(false)) {
         pending = false
-        errorText.textContent = tr('Не удалось отключить Touch ID. Попробуйте ещё раз.', 'Could not turn off Touch ID. Try again.')
-        forgetTouchID.focus()
+        showDeviceAccess()
+        errorText.textContent = method.forgetError
+        method.forget.focus()
       }
       return
     }
     pending = false
-    if (!view.settled(true)) return
-    latestStatus = {...latestStatus,enrolled:false}
-    showTouchStatus(latestStatus)
+    // Forgetting a key is never a successful unlock, even when a session
+    // lock interrupts the dialog while native credential removal is pending.
+    if (!view.settled(false)) return
+    method.status.enrolled = false
+    showDeviceAccess()
     first.focus()
   }
   function invalid(input, message) {
@@ -305,11 +346,11 @@ function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel
   }
   form.onsubmit = event => {
     event.preventDefault()
-    void run(false)
+    void run()
   }
-  async function run(useTouchID) {
+  async function run(method) {
     if (pending) return
-    if (!useTouchID) {
+    if (!method) {
       for (const input of [current, password, confirm]) {
         if (input && !input.value) return invalid(input, tr('Введите пароль в это поле.', 'Enter a password in this field.'))
       }
@@ -320,7 +361,7 @@ function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel
     errorText.textContent = ''
     for(const input of [current,password,confirm])if(input)concealPasswordField(input)
     view.setBusy(true)
-    const active = useTouchID ? biometric : submit, activeLabel=useTouchID ? biometricText : submit
+    const active = method?.button ?? submit, activeLabel=method?.buttonLabel ?? submit
     const label=activeLabel.textContent
     active.classList.add('is-busy')
     activeLabel.textContent = {
@@ -332,39 +373,51 @@ function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel
     const selectedDuration = duration?.value
     try {
       const rememberMinutes = Number(selectedDuration ?? 0)
-      if (useTouchID) await touchID.unlock(rememberMinutes)
+      if (method) await method.access.unlock(rememberMinutes)
       else {
         const values = {password:password?.value, currentPassword:current?.value}
         if (duration) values.rememberMinutes = rememberMinutes
-        const enroll = rememberTouchID?.checked && !touchOption.hidden
-        await onSubmit(values)
-        if (enroll && !view.node.inert) {
-          try { await touchID.enroll(values.password) }
+        const enroll = methods.filter(method => method.remember.checked && !method.option.hidden)
+        const showProgress=message=>{
+          if(!view.node.isConnected || view.node.inert || !pending)return
+          let progress=form.querySelector('.vault-progress')
+          if(!progress){
+            progress=el('div','vault-hint vault-progress')
+            progress.setAttribute('role','status')
+            actions.before(progress)
+          }
+          progress.textContent=message
+        }
+        if(space && detail)await onSubmit(values,showProgress)
+        else await onSubmit(values)
+        for (const method of enroll) {
+          if (view.node.inert) break
+          try { await method.access.enroll(values.password) }
           catch {
-            if (!view.node.inert) onEnrollmentError?.(tr('Пароль принят. Не удалось включить Touch ID на этом Mac.',
-              'Password accepted. Could not turn on Touch ID on this Mac.'))
+            if (!view.node.inert) onEnrollmentError?.(method.enrollmentError)
           }
         }
       }
     } catch (error) {
       pending = false
       if (!view.settled(false)) return
+      form.querySelector('.vault-progress')?.remove()
       active.classList.remove('is-busy')
       activeLabel.textContent = label
-      if (useTouchID) {
-        const code = String(error?.message || error).split('|')[0]
-        if (latestStatus && ['VD_TOUCH_ID_MISSING','VD_PASSWORD'].includes(code))
-          latestStatus = {...latestStatus,enrolled:false}
-        if (latestStatus) showTouchStatus(latestStatus)
+      const code = String(error?.message || error).split('|')[0]
+      if (method) {
+        if (code === method.missing || code === 'VD_PASSWORD') method.status.enrolled = false
+        if (code === method.unavailable) method.status.available = false
+        showDeviceAccess()
         errorText.textContent = code === 'VD_TOUCH_ID_CANCELLED'
           ? tr('Можно снова использовать Touch ID или ввести пароль.', 'Use Touch ID again or enter your password.')
-          : tr('Touch ID не разблокировал данные. Введите пароль.', 'Touch ID could not unlock. Enter your password.')
+          : method.unlockError
         first.focus()
         return
       }
-      if (latestStatus) showTouchStatus(latestStatus)
-      const message = vaultError(error)
-      if (String(error?.message || error).split('|')[0] === 'VD_PASSWORD') {
+      showDeviceAccess()
+      const message = describeError?.(error) || vaultError(error)
+      if (code === 'VD_PASSWORD') {
         first.value = ''
         invalid(first, message)
       } else {
@@ -381,19 +434,19 @@ function passwordForm(view, {mode, scope, purpose, onSubmit, onSuccess, onCancel
   }
 }
 
-export function openVaultPassword({mode, scope = 'note', purpose, onSubmit, signal, hasPlainHistory=false, allowRemember=false, touchID, onEnrollmentError}) {
+export function openVaultPassword({mode, scope = 'note', purpose, onSubmit, signal, hasPlainHistory=false, allowRemember=false, touchID, savedUnlock, onEnrollmentError, detail, describeError}) {
   if (signal?.aborted) return Promise.resolve(false)
   const view = dialog()
-  passwordForm(view, {mode, scope, purpose, onSubmit, hasPlainHistory, allowRemember, touchID, onEnrollmentError,
+  passwordForm(view, {mode, scope, purpose, onSubmit, hasPlainHistory, allowRemember, touchID, savedUnlock, onEnrollmentError, detail, describeError,
     onSuccess:() => view.close(true), onCancel:() => view.close()})
   if (!signal) return view.done
   signal.addEventListener('abort',view.interrupt,{once:true})
   return view.done.finally(()=>signal.removeEventListener('abort',view.interrupt))
 }
 
-export function showVaultUnlock({onUnlock,touchID,onEnrollmentError}) {
+export function showVaultUnlock({onUnlock,touchID,savedUnlock,onEnrollmentError}) {
   const view = dialog(true)
-  passwordForm(view, {mode:'unlock', scope:'project', touchID, onEnrollmentError,
+  passwordForm(view, {mode:'unlock', scope:'project', touchID, savedUnlock, onEnrollmentError,
     onSubmit:({password}) => onUnlock(password), onSuccess:() => view.close(true)})
   return view.done
 }
@@ -502,7 +555,7 @@ export function openAgentClientSettings(native, session) {
   return view.done
 }
 
-export function openVaultSettings({protected:encrypted = false, available = true, canLock = false, onEnable, onChange, onDisable, onLock, idleMinutes = 0, onIdleMinutesChange, native, agentSession, spaceName='', folderProtection=null, focusProtection=false, onSeparate}) {
+export function openVaultSettings({protected:encrypted = false, available = true, canLock = false, onEnable, onChange, onDisable, onLock, idleMinutes = 0, onIdleMinutesChange, native, agentSession, spaceName='', folderProtection=null, focusProtection=false, onSeparate, onProtectSpace, needsProtection, onBackups, onDevices, onLanguage, onExtensions}) {
   const view = dialog()
   let voice
   void view.done.then(() => voice?.dispose())
@@ -519,8 +572,31 @@ export function openVaultSettings({protected:encrypted = false, available = true
     })
   }
   function show(focus='') {
+    voice?.dispose(); voice = null
     view.content(tr('Настройки', 'Settings'), () => view.close())
     view.panel.append(themeSettings())
+    if(onLanguage){
+      const row=el('div','interface-settings')
+      const language=el('label','language-row',tr('Язык','Language'))
+      const select=el('select')
+      select.id='language-select'
+      select.setAttribute('aria-label',tr('Язык интерфейса','Interface language'))
+      for(const {code,name} of getLanguages()){
+        const option=new Option(name,code)
+        option.lang=code
+        select.append(option)
+      }
+      select.value=getLanguage()
+      select.onchange=()=>{onLanguage(select.value);show('language')}
+      language.append(select);row.append(language)
+      if(onExtensions){
+        const extensions=button(tr('Расширения','Extensions'),'secondary',()=>{view.close(true);onExtensions()})
+        extensions.id='extensions'
+        const glyph=el('i');glyph.innerHTML=icon('extensions');glyph.setAttribute('aria-hidden','true')
+        extensions.prepend(glyph);row.append(extensions)
+      }
+      view.panel.append(row)
+    }
     const section = el('section', 'vault-settings-section space-protection')
     const heading=el('h3','',spaceName?tr('Защита пространства','Space protection'):tr('Локальная библиотека','Local library'))
     heading.tabIndex=-1
@@ -533,25 +609,32 @@ export function openVaultSettings({protected:encrypted = false, available = true
     const libraryScope=tr('Пароль библиотеки действует на все пространства, сохранённые в библиотеке Videron на этом устройстве.','The library password covers every space stored in the Videron library on this device.')
     section.append(el('p','vault-hint',!available?tr('Шифрование доступно в настольном приложении Videron.', 'Encryption is available in the Videron desktop app.')
       : !folder?libraryScope:activeEncrypted?tr('Карта, заметки и история этой папки защищены отдельным паролем пространства.','The map, notes and history in this folder are encrypted with the space password.')
+      : needsProtection?tr('На другом устройстве включили шифрование. Введите пароль пространства, чтобы защитить эту копию и продолжить синхронизацию.','Encryption was enabled on another device. Enter the space password to protect this copy and resume sync.')
+      : onProtectSpace?tr('Пароль защитит карту, заметки и историю в этой папке и на подключённом сервере.','A space password protects the map, notes and history in this folder and on the connected server.')
       : tr('Эта папка хранит карту и заметки без общего пароля. Можно создать зашифрованную копию в другой папке.','This folder stores the map and notes without a space password. You can create an encrypted copy in another folder.')))
     const actions = el('div', 'vault-settings-actions')
     let returnTarget=heading
     function libraryActions(target){
       for(const mode of encrypted?['change','remove']:['set']){
         const label=mode==='set'?tr('Задать пароль библиотеки','Set library password'):mode==='change'?tr('Сменить пароль библиотеки','Change library password'):tr('Снять пароль библиотеки','Remove library password')
-        const action=button(label,mode==='set'?'primary':'secondary',()=>edit(mode))
+        const action=button(label,mode==='set' && !onProtectSpace?'primary':'secondary',()=>edit(mode))
         target.append(action)
         if(focus===mode)returnTarget=action
       }
     }
+    if(onProtectSpace)actions.append(button(needsProtection?tr('Ввести пароль пространства…','Enter space password…'):tr('Зашифровать пространство…','Encrypt space…'),'primary',()=>{
+      view.close(true);onProtectSpace()
+    }))
     if(available && !folder)libraryActions(actions)
     if(onSeparate)actions.append(button(folder?tr('Создать зашифрованную копию…','Create encrypted copy…'):
-      tr('Отдельный пароль пространства…','Separate space password…'),folder?'primary':'secondary',()=>{
+      tr('Отдельный пароль пространства…','Separate space password…'),folder && !onProtectSpace?'primary':'secondary',()=>{
         view.close(true);onSeparate()
       }))
     if (available && (encrypted || canLock) && onLock) actions.append(button(tr('Заблокировать сейчас','Lock now'),activeEncrypted?'primary':'secondary',()=>{
       view.close(true);onLock()
     }))
+    if(onBackups)actions.append(button(tr('Резервные копии…','Server backups…'),'secondary',()=>{view.close(true);onBackups()}))
+    if(onDevices)actions.append(button(tr('Устройства сервера…','Server devices…'),'secondary',()=>{view.close(true);onDevices()}))
     section.append(actions)
     if(available && folder){
       const details=el('details','space-library-password')
@@ -572,7 +655,8 @@ export function openVaultSettings({protected:encrypted = false, available = true
       view.panel.append(voice.element)
     }
     if (native?.ListAgentClients) view.panel.append(agentClientSettings(view, native, agentSession))
-    if(focus)returnTarget.focus()
+    if(focus==='language')view.panel.querySelector('#language-select').focus()
+    else if(focus)returnTarget.focus()
     else view.panel.querySelector('.theme-option input:checked').focus()
   }
   show(focusProtection?'protection':'')

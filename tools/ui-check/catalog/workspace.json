@@ -45,7 +45,7 @@
     {
       "id": "workspace.language",
       "label": "Change interface language",
-      "entry": "Sidebar → Language",
+      "entry": "Settings → Language",
       "source": "frontend/app.js"
     },
     {
@@ -145,6 +145,12 @@
       "source": "frontend/workspace-server-ui.js"
     },
     {
+      "id": "workspace.server-backups",
+      "label": "Manage server backups and restore a separate local copy",
+      "entry": "Space protection or Sync settings → Server backups…",
+      "source": "frontend/workspace-backups.js"
+    },
+    {
       "id": "workspace.require-post-quantum",
       "label": "Require post-quantum key exchange for the current server",
       "entry": "Connection details → Require for this server",
@@ -165,7 +171,7 @@
     {
       "id": "workspace.extensions",
       "label": "Open extension manager",
-      "entry": "Sidebar → Extensions",
+      "entry": "Settings → Extensions",
       "source": "frontend/extensions.js"
     },
     {
@@ -238,7 +244,39 @@
     {"id":"workspace.note-protection","actions":["workspace.note-password"],"steps":["Protect a note from the map or its editor, then close, reopen and lock it.","Inspect the protected and unlocked indicators and the separate action for removing its password."],"expected":"The entry is discoverable in context. Locking ends access while the saved note stays encrypted.","risk":"high"},
     {"id":"workspace.space-protection","actions":["workspace.space-password"],"steps":["Open protection for a local space and inspect what the library password covers.","Compare with a folder-backed space and create a protected copy when needed."],"expected":"The protection state and password scope identify the active space. An encrypted copy keeps the original and uses a separate history.","risk":"high"},
     {"id":"workspace.password-form","actions":["workspace.note-password","workspace.space-password"],"steps":["Reveal the field being edited, correct a mismatch and submit.","Interrupt an unlock while the backend is busy."],"expected":"Errors identify the field, other passwords stay masked and interrupting clears all fields before the outstanding request finishes.","risk":"high"},
-    {"id":"workspace.touch-id-unlock","actions":["workspace.note-password","workspace.space-password"],"steps":["Enroll the library, a private note and an encrypted folder during password unlock.","Unlock with Touch ID, cancel a biometric request and retry, then disable it for the note."],"expected":"Enrollment starts only after the password succeeds. Biometric access is scoped to the selected library, folder or note, and the password remains available.","risk":"high"},
+    {"id":"workspace.touch-id-unlock","actions":["workspace.note-password","workspace.space-password"],"steps":["Enroll the library, a private note and an encrypted folder during password unlock.","Open them with Touch ID or the saved key. Cancel a biometric request, retry and turn off both methods for the note."],"expected":"Both methods are opt-in and scoped. Enrollment starts only after the password succeeds, and the password remains available.","risk":"high"},
+    {
+      "id":"workspace.live-space-protection",
+      "requires":"Runs in two Windows desktop clients with a local Videron Sync server.",
+      "runtimes":["webview2"],
+      "actions":["workspace.space-password","workspace.status"],
+      "steps":["Try to encrypt while the server is offline, then reconnect. Add a backup after the confirmation opens and verify that the changed count blocks submission.","Confirm the new count, encrypt the project and restore the managed backup with the space password. Repeat with VIDERON_AUDIT_BACKUPS=none for unmanaged storage.","On another client try a wrong password, then enter the correct one and edit a note. Cancel a revocation, then revoke the peer and sign in again."],
+      "expected":"The confirmation distinguishes zero matches from unmanaged backups. A managed archive restores byte for byte and external copies stay unchanged. Encrypted edits reach the other client. The revoked device needs the server password to reconnect and retains local data.",
+      "risk":"high"
+    },
+    {
+      "id":"workspace.backup-requests",
+      "actions":["workspace.server-backups","workspace.status"],
+      "steps":["Fail the sync preceding a manual backup. Repeat online, change the limit and create another backup."],
+      "expected":"Failed sync prevents backup creation. Every later mutation sends the revision from the most recent catalog response.",
+      "risk":"high"
+    },
+    {
+      "id":"workspace.backup-dialog",
+      "actions":["workspace.server-backups","workspace.status"],
+      "steps":["With sync paused, open backups against an older server, then refresh after upgrade. Try a missing backup and retry with an unencrypted one.","Repeat in Russian and English, in light and dark themes, including a narrow desktop window."],
+      "expected":"Unsupported and stale backups have a useful recovery path. Paused sync never uploads silently. The restored space opens locally without modifying the original.",
+      "risk":"high"
+    },
+    {
+      "id":"workspace.live-backups",
+      "requires":"Runs in two Windows desktop clients with a local Videron Sync server.",
+      "runtimes":["webview2"],
+      "actions":["workspace.server-backups","workspace.status","workspace.switch"],
+      "steps":["Attempt a manual backup offline, then reconnect and create two manual backups of different revisions. Try stale backup creation and limit changes on a second desktop before and after reducing the limit.","Restore a manual backup and, when available, an older maintenance archive to separate local spaces. Edit the restored notes, then reopen the connected project."],
+      "expected":"The default is three. The changed limit applies to both clients and excludes maintenance archives. Restored spaces stay encrypted, have sync off and preserve the selected contents. The live project remains unchanged.",
+      "risk":"high"
+    },
     {
       "id":"workspace.live-edit-vs-delete",
       "requires":"Runs in two Windows desktop clients with a local Videron Sync server.",

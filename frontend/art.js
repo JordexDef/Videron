@@ -1,6 +1,7 @@
 import { isLightTheme } from './theme.js';
 
 const paths = {
+  preview:'<path d="M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   microphone:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/>',
   agent:'<path d="M12 3c0 5.8 2.4 8.2 8 9-5.6.8-8 3.2-8 9-.6-5.8-3.2-8.2-8-9 4.8-.8 7.4-3.2 8-9Z"/><path d="M19 2v4m-2-2h4"/>',
   copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/>',
@@ -41,6 +42,7 @@ const paths = {
   boxSelect:'<path stroke-dasharray="2.5 3" d="M11 18H4V4h14v7"/><path d="m11 10 10 6-5 .9-2.1 4.1z"/>',
   hand:'<path d="M7.5 13V7.5a1.5 1.5 0 0 1 3 0v3.7-6.5a1.5 1.5 0 0 1 3 0V11 5.7a1.5 1.5 0 0 1 3 0v6-3.2a1.5 1.5 0 0 1 3 0v6.3c0 4.3-2.9 6.2-6.2 6.2-2.8 0-4.2-1.1-6-3.3L4.5 14c-1.3-1.9.8-3.5 2.2-1.9l1.9 2.3"/>',
   link:'<path d="m10 13.5 4-4m-6 3-1.5 1.6a3.4 3.4 0 0 0 4.8 4.8l3.2-3.2a3.4 3.4 0 0 0 0-4.8m1.5.6 1.5-1.6a3.4 3.4 0 1 0-4.8-4.8L9.5 8.3a3.4 3.4 0 0 0 0 4.8"/>',
+  restoreTab:'<path d="M3 9V4m0 5h5M3 9a9 9 0 1 1 1 8M12 8v5l3 2"/>',
   fit:'<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>',
   checklist:'<path d="m3 6 2 2 3-4m3 2h10M3 15l2 2 3-4m3 2h10"/>',
   check:'<path d="m4 12 5 5L20 6"/>', more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
@@ -48,6 +50,7 @@ const paths = {
   trash:'<path d="M3 6h18M9 6V4h6v2M6 6l1 14h10l1-14M10 10v6m4-6v6"/>',
   tag:'<path d="M3 4h8l10 10-7 7L3 10z"/><circle cx="7" cy="7.5" r=".8"/>',
   grid:'<path d="M8 3v18m8-18v18M3 8h18M3 16h18"/>', text:'<path d="M4 6h16M12 6v14M8 20h8"/>',
+  tiles:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   space:'<circle cx="12" cy="12" r="7.5"/><ellipse cx="12" cy="12" rx="11" ry="3.3" transform="rotate(-32 12 12)"/>',
   back:'<path d="M20 12H4m7-7-7 7 7 7"/>', keyboard:'<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h1m3 0h1m3 0h1m3 0h.1m-12 5h1m3 0h6"/>'
 };

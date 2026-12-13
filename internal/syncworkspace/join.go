@@ -97,6 +97,20 @@ func rejoin(store *workspacestore.Store, p *syncclient.Profile, c *http.Client, 
 	release, err := session.MountFolder(dir, func(current *workspacestore.Session) (*workspacestore.Session, error) {
 		var err error
 		copy.session, err = store.PrepareRejoin(dir, m.Lineage, current)
+		if errors.Is(err, syncclient.ErrSpace) && m.PreviousLineage != "" {
+			// A copy explicitly disconnected before the migration can rejoin
+			// without uploading its plaintext or overwriting offline edits.
+			copy.session, err = store.MatchFolder(dir, m.PreviousLineage, current)
+			if err != nil {
+				return nil, err
+			}
+			if copy.session.Key() != nil {
+				return nil, syncclient.ErrSpace
+			}
+			p.Lineage, p.PendingProtection = m.PreviousLineage, m.Lineage
+			p.SyncedHead, p.LastSync = "", 0
+			return copy.session, nil
+		}
 		if err == nil {
 			p.SyncedHead = copy.session.Head()
 		}
@@ -106,6 +120,14 @@ func rejoin(store *workspacestore.Store, p *syncclient.Profile, c *http.Client, 
 		return err
 	}
 	defer release()
+	if p.Lineage != m.Lineage {
+		return copy.whileOpen(func() error {
+			if _, err := store.MatchFolder(dir, p.Lineage, copy.session); err != nil {
+				return err
+			}
+			return StoreProfile(dir, *p)
+		})
+	}
 	if err := p.Exchange(c, dir, m, copy.read, copy.publish); err != nil {
 		return err
 	}

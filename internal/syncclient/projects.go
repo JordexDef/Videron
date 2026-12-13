@@ -214,7 +214,7 @@ func (p Profile) changeProject(ctx context.Context, c *http.Client, id, expected
 		}
 
 		p.ProjectDeleted = true
-		p.Lineage = ""
+		p.Lineage, p.PreviousLineage = "", ""
 		return p, nil
 	}
 	var result Project
@@ -238,6 +238,7 @@ func (p Profile) selectProject(ctx context.Context, c *http.Client, entry Projec
 	if err != nil {
 		return Profile{}, err
 	}
-	p.Lineage = m.Lineage
+	p.Lineage, p.PreviousLineage = m.Lineage, m.PreviousLineage
+	p.PendingProtection = ""
 	return p, nil
 }

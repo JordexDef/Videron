@@ -1,10 +1,11 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict'
 
 export const vaultFormCases={
   async 'workspace.password-form'({page}) {
     for (const [theme,language] of [['light','en'],['dark','ru']]) {
       await page.emulateMedia({colorScheme:theme})
-      await page.locator('#language-select').selectOption(language)
+      await selectLanguage(page,language)
       const sample='form-fixture-'+theme
       await page.evaluate(async()=>{
         const {openVaultPassword}=await import('./vault-ui.js')

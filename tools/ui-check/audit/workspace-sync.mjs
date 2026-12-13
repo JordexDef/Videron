@@ -201,6 +201,8 @@ export const syncCases={
     negotiated=hybrid;
     await policy.check();
     await shows(/^in use · X25519MLKEM768 · TLS 1\.3$/i);
+    assert.ok(await panel.getByText(/The server can read unprotected notes/).isVisible(),
+      'A hybrid connection must not imply that the space itself is encrypted');
     assert.deepEqual(settings,[true,false,true]);
     await panel.locator('#workspace-status-close').click();
     await switchTo(page,'Other');

@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const toolbarUXCases = {
@@ -9,7 +10,7 @@ export const toolbarUXCases = {
       await seed({areas:[],notes:[{id:'tasks',title:'Field notes',x:0,y:0,tags:[],links:[],
         body:[{type:'paragraph',runs:[{text:'Pack notebook'}]}]},
         {id:'canvas-tasks',title:'Trip canvas',type:'canvas',board:{version:2,elements:[]},body:[],plain:'',tags:[],links:[],x:120,y:0}]});
-      await page.locator('#language-select').selectOption(language);
+      await selectLanguage(page,language);
       await openNote('tasks');
       await page.setViewportSize({width,height:670});
       const checklist=dock.getByRole('button',{name:ru?'Чек-лист':'Checklist',exact:true});
@@ -129,7 +130,7 @@ export const toolbarUXCases = {
     ]){
       if(language==='ru'){
         await page.locator('.ve-head button').first().click();
-        await page.locator('#language-select').selectOption(language);await openNote('draft');
+        await selectLanguage(page,language);await openNote('draft');
       }
       const more=toolbar.getByRole('button',{name:moreLabel,exact:true});
       const commands=page.getByRole('menu',{name:moreLabel,exact:true});

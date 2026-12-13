@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict'
 import {scriptedPeer} from './workspace-sync.mjs'
 
@@ -14,7 +15,7 @@ export const conflictDiffCases={
     const dialog=page.locator('.workspace-conflicts')
     for(const [mode,lang,width] of [['light','en',1000],['dark','ru',360]]){
       await page.emulateMedia({colorScheme:mode})
-      await page.locator('#language-select').selectOption(lang)
+      await selectLanguage(page,lang)
       await page.setViewportSize({width,height:760})
       if(mode==='light')await peer.publishFields('draft','Original plan',{title:'Field review',plain:'Remote plan',body:remote})
       else await page.locator('#sync-review').click()

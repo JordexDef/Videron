@@ -2,13 +2,15 @@
 
 **English** · [Русский](server-setup.ru.md)
 
-Videron Sync 0.46 and later can host several projects on one server. Each project has its own notes and history. Anyone with server access can see the project list. The server stores project names in plain text even when their contents are encrypted. Opening an encrypted project requires its separate space password.
+Videron Sync 0.46 and later can host several projects on one server. The **server password** grants access to the project catalog and sync for all projects. The **space password** lets the client decrypt one project. The server can see project names, file sizes and upload times even for encrypted spaces.
 
-To keep note contents private from the server, enable folder encryption when creating the space. The client encrypts the initial snapshot, attachments and revision history before upload. The server can still see file sizes and upload times. If you protect an individual note in a previously unencrypted folder, syncing that folder also uploads its earlier readable revisions, even on its first connection.
+To keep contents private from the first upload, select **Encrypt space** before syncing. For an existing project, update the server and clients, then choose **Settings → Space protection → Encrypt space…** on one connected computer. The client encrypts the map, notes, attachments and full history before replacing the data in the same server project. This includes revisions saved before a note got its own password.
+
+Encryption includes earlier automatic and manual server backups. To include [maintenance archives](#managed-backups), register their directory before enabling encryption. After confirmation, check **Connection details → Server data**. On each other computer, choose **Sync settings… → Enter space password…** to encrypt its working copy and resume sync. [Space encryption and offline edits](guide.md#encryption)
 
 ## Install on Linux
 
-Use a Linux VPS or a home virtual machine running systemd, such as Debian or Ubuntu Server. Run `uname -m` to check its architecture. Download the matching archive and extract it on the server, then change to the directory containing `install.sh` and `videron-sync`. [Linux x86_64](https://github.com/JordexDef/Videron/releases/download/v0.55.0/Videron-Sync-0.55.0-linux-amd64.tar.gz) · [Linux aarch64](https://github.com/JordexDef/Videron/releases/download/v0.55.0/Videron-Sync-0.55.0-linux-arm64.tar.gz)
+Use a Linux VPS or a home virtual machine running systemd, such as Debian or Ubuntu Server. Run `uname -m` to check its architecture. Download the matching archive and extract it on the server, then change to the directory containing `install.sh` and `videron-sync`. [Linux x86_64](https://github.com/JordexDef/Videron/releases/download/v0.56.0/Videron-Sync-0.56.0-linux-amd64.tar.gz) · [Linux aarch64](https://github.com/JordexDef/Videron/releases/download/v0.56.0/Videron-Sync-0.56.0-linux-arm64.tar.gz)
 
 Pass the address your computers will use to reach the server. Replace the example domain with your own domain or public IP address.
 
@@ -22,14 +24,14 @@ On the first installation, enter and confirm a server password in the terminal. 
 
 ## Run on Windows or macOS
 
-**Windows.** Download the server EXE for your processor. Rename it to `videron-sync.exe` and open PowerShell in that folder. [Windows x64](https://github.com/JordexDef/Videron/releases/download/v0.55.0/Videron-Sync-0.55.0-windows-amd64.exe) · [Windows ARM64](https://github.com/JordexDef/Videron/releases/download/v0.55.0/Videron-Sync-0.55.0-windows-arm64.exe)
+**Windows.** Download the server EXE for your processor. Rename it to `videron-sync.exe` and open PowerShell in that folder. [Windows x64](https://github.com/JordexDef/Videron/releases/download/v0.56.0/Videron-Sync-0.56.0-windows-amd64.exe) · [Windows ARM64](https://github.com/JordexDef/Videron/releases/download/v0.56.0/Videron-Sync-0.56.0-windows-arm64.exe)
 
 ```powershell
 .\videron-sync.exe -set-password
 .\videron-sync.exe -public sync.example.net
 ```
 
-**macOS.** Extract the server archive and open Terminal in the folder containing `videron-sync`. The same download works on Apple silicon and Intel. [Download for macOS](https://github.com/JordexDef/Videron/releases/download/v0.55.0/Videron-Sync-0.55.0-macOS-universal.tar.gz)
+**macOS.** Extract the server archive and open Terminal in the folder containing `videron-sync`. The same download works on Apple silicon and Intel. [Download for macOS](https://github.com/JordexDef/Videron/releases/download/v0.56.0/Videron-Sync-0.56.0-macOS-universal.tar.gz)
 
 ```sh
 ./videron-sync -set-password
@@ -90,15 +92,33 @@ The sidebar shows the server name and sync status for the current space. **Saved
 
 To move the working copy, open **Sync settings… → Projects and folder…** and select a new empty folder. You can move the current working copy with its history and server connection. To start a separate collection of notes, create a new project and give it a name. The original project stays in the server's project list.
 
+## Manage devices
+
+Open a connected space and choose **Sync settings… → Server devices…**. If prompted, sign in with the **server password** to register this computer and upgrade its older connections. The list shows computer names, last access when known and **This computer**. These details are visible to the server. It stores a hash of each new device token.
+
+Choose **Revoke… → Revoke access** beside another device to stop that connection from syncing all projects. Its downloaded files stay on the device. **Older connections and codes** groups shared credentials that cannot be distinguished by computer. Revoking this row invalidates all existing pairing codes and older shared logins together.
+
+Anyone who knows the server password can sign in again. If it may have been exposed, [change the server password](#upgrade-and-back-up). This invalidates all existing connections. Space passwords stay the same.
+
 ## Maintain the server
 
 ### Rename or remove a project
 
 With both client and server running version 0.47 or later, open **Sync settings… → Projects and folder…**, select a project, and click **Rename**. Connected computers see the new name on their next sync. They keep their working folders and the password for an encrypted space.
 
-**Delete from server…** asks you to confirm the project by name. It removes the project's notes and history from the server for everyone. Computers that downloaded the project keep their local copies. On their next connection, those copies stop syncing and retain edits made offline. Anyone with access to the server's project list can manage its projects.
+**Delete from server…** asks you to confirm the project by name. It removes the project's notes, history and all automatic and manual backups from the server for everyone. Maintenance archives remain in their separate directory. Computers that downloaded the project keep their local copies. On their next connection, those copies stop syncing and retain edits made offline. Anyone with access to the server's project list can manage its projects.
 
 To remove a space from one computer's list, open the space switcher and choose **Spaces on this computer… → Remove from list**. By default, the files stay in their folder. For the active space, you can also choose to delete its working copy from disk.
+
+### Automatic and manual backups
+
+The server stores project snapshots in the `rolling/` subdirectory of its data directory. No extra configuration is needed. The first check runs about two minutes after startup, then every 15 minutes. A project with data gets an initial backup. The next automatic backup requires changes and at least 24 hours since the last backup, including one created manually.
+
+Open **Settings → Space protection → Server backups…** in the desktop app. **Backups to keep** defaults to **3** per project and accepts **1–30**, counting both kinds together. A new backup replaces the oldest once the limit is reached. The app asks for confirmation if reducing the limit or creating a manual backup will delete existing backups.
+
+Use [**Restore… → Create and open**](guide.md#server-backups) to recover a project as a separate local space with its history and, if encrypted, the same space password. The copy opens with sync disabled. The current project stays intact.
+
+**Keep an independent copy on another disk.** A drive failure can destroy the live data and all backups on that drive. Each snapshot contains a full copy of the project and its history. Allow room for one more copy during rotation because the server verifies the new one before removing the oldest.
 
 ### Upgrade and back up
 
@@ -111,10 +131,32 @@ systemctl status videron-sync
 sudo journalctl -u videron-sync -n 30
 ```
 
-To change the server password, run `sudo ./install.sh --change-password` from the extracted archive. This revokes access for previously connected devices, including devices paired by code. Reconnect them with the new credentials. When you first enable a password on an older server, its existing connections retain access. For a legacy client, you can display the current pairing code in a private terminal.
+To change the server password, run `sudo ./install.sh --change-password` from the extracted archive. Sign in again on each trusted device. When you first enable a password on an older server, its existing connections retain access. For a legacy client, you can display the current pairing code in a private terminal.
 
 ```sh
 sudo -u videron-sync /usr/local/bin/videron-sync -pair -public sync.example.net -data /var/lib/videron-sync
 ```
 
-To make a backup, stop the service with `sudo systemctl stop videron-sync`, copy the entire `/var/lib/videron-sync` directory with its permissions intact, and restart it with `sudo systemctl start videron-sync`. The backup contains `identity.json`, which holds the private key and pairing secret.
+To back up the entire server, stop the service with `sudo systemctl stop videron-sync`, copy the entire `/var/lib/videron-sync` directory with its permissions intact, and restart it with `sudo systemctl start videron-sync`. Keep the backup private. Its `identity.json` includes the server’s private key, pairing secret and device registry. Restoring an older backup can restore revoked access and unencrypted revisions. Review both before reconnecting clients.
+
+After restoring on Linux, verify that the service account owns the data directory (mode `0700`) and `identity.json` (mode `0600`). The updated server refuses to load an identity file accessible to the group or other users. Keep the original identity so existing clients can verify the same certificate. Direct sync and the inner connection through a tunnel require TLS 1.3 on this build.
+
+### Managed backups
+
+Administrators can register snapshots they make separately. Matching copies appear under **Maintenance archives** in the [server backup list](guide.md#server-backups). These copies are outside the project limit. The administrator decides how long to keep them.
+
+Before encrypting an existing project, update the server and client to builds supporting space protection protocol v2. Start the server with `-backup-root DIR` or set `VIDERON_BACKUP_ROOT` in the service environment and restart it. Use a private directory separate from live data, writable by the service account. This option registers existing archives and leaves the automatic backup schedule unchanged.
+
+Keep one snapshot per subdirectory of `DIR`. Use `NAME/space` for the default project and `NAME/projects/<id>` for named projects. Snapshots with an extra `state/` level, such as `NAME/state/space`, are also supported. Keep unrelated files out of the root. **Do not add or change snapshots during encryption.**
+
+When you encrypt a space, Videron Sync checks both the project directory and its history identifier. It checks automatic and manual backups, registered maintenance archives and any earlier backups in their `rolling/` directories. In each match it verifies an encrypted `project.vdb` before removing the original project files. Other projects and `identity.json` are unchanged. Unregistered third-party archives, exports and backups on disconnected servers need separate protection.
+
+The client derives a separate recovery key pair from the space key and sends only the public key. Each archive uses a fresh AES-256-GCM key wrapped with HPKE (ML-KEM-768 and X25519). The archive includes the space salt so you can restore it offline with the **space password**.
+
+For an offline recovery of a `project.vdb` archive, run the following command in a terminal on a trusted computer. Enter the space password at the hidden prompt. Choose a new output directory outside live data.
+
+```sh
+videron-sync -restore-backup NAME/space/project.vdb -out restored-project
+```
+
+The output contains the original files of that project only, in plaintext. Keep the original checksum manifests private and use them to verify the restored files. Protect the restored directory before bringing it online.

@@ -266,6 +266,38 @@ func TestProjectVaultTransitions(t *testing.T) {
 	}
 }
 
+func TestDirectUnlockCleansInterruptedPasswordRemoval(t *testing.T) {
+	l, path := testLibrary(t)
+	const snapshot = libraryPrefix + originalNote + librarySuffix
+	if err := l.ProtectProject(testStorage, snapshot, testPass); err != nil {
+		t.Fatal(err)
+	}
+	key := l.Key().Clone()
+	defer key.Forget()
+	l.Close()
+	orphan := filepath.Join(filepath.Dir(path), ".workspace-98765.tmp")
+	for _, mode := range []string{"password", "device key"} {
+		t.Run(mode, func(t *testing.T) {
+			seedCatalog(t, orphan, []byte(snapshot))
+			fresh := new(Library)
+			defer fresh.Close()
+			var data string
+			var err error
+			if mode == "password" {
+				data, err = fresh.UnlockProject(testStorage, testPass, nil)
+			} else {
+				data, err = fresh.UnlockProjectWithKey(testStorage, key.Clone(), nil)
+			}
+			if err != nil || data != snapshot {
+				t.Fatal("could not reopen protected catalog", err)
+			}
+			if _, err := os.Stat(orphan); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("direct unlock left a plaintext staging file", err)
+			}
+		})
+	}
+}
+
 func TestVaultRejectsDamageAndWrongProfile(t *testing.T) {
 	a, path := testLibrary(t)
 	const library = libraryPrefix + originalNote + librarySuffix

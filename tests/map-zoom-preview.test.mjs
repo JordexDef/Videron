@@ -50,10 +50,10 @@ test('hover, selection, dynamic overlays and the label threshold always render a
   assert.equal(paints,1);
   assert.equal(graph.zoomPreview.cropped,true);
   for (const change of [
-    ()=>{graph.hover='item'}, ()=>{graph.selectedIds.add('item')}, ()=>{graph.groups=[{grid:{}}]},
+    ()=>{graph.hover='item'}, ()=>{graph.setLinkedHover('item',null)}, ()=>{graph.selectedIds.add('item')}, ()=>{graph.groups=[{grid:{}}]},
     ()=>{canvas.parentElement.dataset.routeMode='play'}, ()=>{graph.camera.zoom=.23}
   ]) {
-    graph.hover=null;graph.selectedIds.clear();graph.groups=[];delete canvas.parentElement.dataset.routeMode;
+    graph.hover=null;graph.setLinkedHover(null,null);graph.selectedIds.clear();graph.groups=[];delete canvas.parentElement.dataset.routeMode;
     graph.camera.zoom=.1;graph.tick(32);
     const before=paints;
     graph.camera.zoom=.12;graph.zoomChanged=true;change();graph.tick(48);

@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict'
 import {scriptedPeer} from './workspace-sync.mjs'
 
@@ -21,7 +22,7 @@ export const conflictLaterCases={
       const local='My edits '+theme, remote='Changes from the other computer '+theme
       await page.emulateMedia({colorScheme:theme})
       await page.waitForFunction(value=>document.documentElement.dataset.theme===value,theme)
-      await page.locator('#language-select').selectOption(english?'en':'ru')
+      await selectLanguage(page,english?'en':'ru')
       await openNote('draft')
       await field.fill(local)
       await page.keyboard.press(primary+'+s')

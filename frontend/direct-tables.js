@@ -256,6 +256,7 @@ export function createDirectTables(initial, callbacks) {
   })
   return {
     row, key:callbacks.key, direct:true, focus,
+    captureView:ui.captureView, restoreView:ui.restoreView,
     findSelection:ui.findSelection,
     revealTableCell:ui.revealSearchCell,
     mount() {

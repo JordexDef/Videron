@@ -35,11 +35,16 @@ func (p *Profile) request(c *http.Client, method, route string, body io.Reader) 
 }
 
 func (p *Profile) requestContext(ctx context.Context, c *http.Client, method, route string, body io.Reader) (*http.Response, error) {
+	return p.requestHeaders(ctx, c, method, route, body, nil)
+}
+
+func (p *Profile) requestHeaders(ctx context.Context, c *http.Client, method, route string, body io.Reader, headers http.Header) (*http.Response, error) {
 	var mode string
 	path, _, _ := strings.Cut(route, "?")
 	catalog := path == "/v1/projects" || strings.HasPrefix(path, "/v1/projects/")
 	management := catalog && (method == http.MethodPatch || method == http.MethodDelete)
-	scoped := p.ProjectID != "" && !catalog
+	devices := path == "/v1/devices" || strings.HasPrefix(path, "/v1/devices/")
+	scoped := p.ProjectID != "" && !catalog && !devices
 	if scoped {
 		if !ValidID(p.ProjectID) || !strings.HasPrefix(route, "/v1/") {
 			return nil, ErrCode
@@ -51,6 +56,9 @@ func (p *Profile) requestContext(ctx context.Context, c *http.Client, method, ro
 	req, err := http.NewRequestWithContext(traceSyncTransport(ctx, &mode), method, p.Address+route, body)
 	if err != nil {
 		return nil, ErrCode
+	}
+	if headers != nil {
+		req.Header = headers.Clone()
 	}
 	req.Header.Set("Authorization", "Bearer "+p.Token)
 	if path == "/v1/index" {
@@ -84,6 +92,37 @@ func (p *Profile) requestContext(ctx context.Context, c *http.Client, method, ro
 		return res, nil
 	}
 	res.Body.Close()
+	if path == "/v1/backups" {
+		switch res.StatusCode {
+		case http.StatusNotFound, http.StatusMethodNotAllowed:
+			if res.Header.Get("X-Videron-Backups-API") != "1" {
+				return nil, ErrBackupsUnsupported
+			}
+			return nil, ErrBackupMissing
+		case http.StatusInsufficientStorage:
+			return nil, ErrServerBackups
+		}
+	}
+	if path == "/v1/protect" {
+		switch res.StatusCode {
+		case http.StatusInsufficientStorage:
+			return nil, ErrServerBackups
+		case http.StatusServiceUnavailable:
+			// A backup commit interrupted after publication may require
+			// recovery on the server. Keep the client's encrypted stage.
+			return nil, ErrOffline
+		}
+	}
+	if devices {
+		switch res.StatusCode {
+		case http.StatusForbidden:
+			return nil, ErrDeviceRelogin
+		case http.StatusNotFound, http.StatusMethodNotAllowed:
+			return nil, ErrDeviceUnsupported
+		case http.StatusConflict:
+			return nil, ErrDeviceCurrent
+		}
+	}
 	switch res.StatusCode {
 	case 401, 403:
 		return nil, ErrAuth

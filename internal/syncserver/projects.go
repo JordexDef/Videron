@@ -28,13 +28,16 @@ type namedProject struct {
 	data       *store
 	retirement error
 	// Requests registered before retirement finish before their directory is removed.
-	active  sync.WaitGroup
-	stop    context.Context
-	cancel  context.CancelFunc
-	cleanup sync.Mutex
+	active    sync.WaitGroup
+	transfers sync.RWMutex // open file and index readers vs. a protection directory swap
+	protect   sync.Mutex   // at most one staging directory per project
+	stop      context.Context
+	cancel    context.CancelFunc
+	cleanup   sync.Mutex
 }
 
 type projectCatalog struct {
+	backups    *backupStore
 	data       *os.Root
 	root       *os.Root
 	mu         sync.RWMutex
@@ -56,6 +59,14 @@ func validProjectName(name string) bool {
 }
 
 func openProjectCatalog(data *os.Root) (*projectCatalog, error) {
+	return openProjectCatalogWithBackups(data, "")
+}
+
+func openProjectCatalogWithBackups(data *os.Root, path string) (*projectCatalog, error) {
+	backups, err := openBackups(data, path)
+	if err != nil {
+		return nil, err
+	}
 	if err := data.Mkdir("projects", 0700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return nil, err
 	}
@@ -73,7 +84,7 @@ func openProjectCatalog(data *os.Root) (*projectCatalog, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &projectCatalog{data: data, root: root, entries: make(map[string]*namedProject), retired: make(map[string]*namedProject)}
+	c := &projectCatalog{backups: backups, data: data, root: root, entries: make(map[string]*namedProject), retired: make(map[string]*namedProject)}
 	if err := c.readNames(); err != nil {
 		root.Close()
 		return nil, err
@@ -82,6 +93,12 @@ func openProjectCatalog(data *os.Root) (*projectCatalog, error) {
 }
 
 func (c *projectCatalog) readNames() error {
+	if err := recoverProtections(c.data, true, c); err != nil {
+		return err
+	}
+	if err := recoverProtections(c.root, false, c); err != nil {
+		return err
+	}
 	entries, err := recoverStorageDirectory(c.root)
 	if err != nil {
 		return err
@@ -290,6 +307,9 @@ func (c *projectCatalog) rename(id, expected, name string) (int, error) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.data != nil && p.data.retirement == errProtectionStorage {
+		return 0, errProtectionStorage
+	}
 	if err := writeProjectMetadata(c.root, namePath, name); err != nil {
 		return 0, err
 	}
@@ -333,6 +353,12 @@ func (c *projectCatalog) remove(id, expected string) (int, error) {
 	s := p.data
 	if s != nil {
 		s.mu.Lock()
+		if s.retirement == errProtectionStorage {
+			s.mu.Unlock()
+			p.mu.Unlock()
+			c.mu.Unlock()
+			return 0, errProtectionStorage
+		}
 	}
 	err := writeProjectMetadata(c.root, ".deleted-"+key, "")
 	if err == nil {
@@ -366,6 +392,9 @@ func (c *projectCatalog) cleanRetired(id string, p *namedProject) error {
 	p.cleanup.Lock()
 	defer p.cleanup.Unlock()
 	p.active.Wait()
+	if err := c.purgeRolling(backupProjectDir(id)); err != nil {
+		return err
+	}
 	if p.data != nil {
 		p.data.root.Close()
 		p.data = nil
@@ -408,6 +437,12 @@ func (c *projectCatalog) manage(w http.ResponseWriter, r *http.Request, id strin
 		http.Error(w, "expected project name required", http.StatusBadRequest)
 		return
 	}
+	finish, allowed := beginDeviceCommit(r)
+	if !allowed {
+		http.Error(w, "authentication required", http.StatusUnauthorized)
+		return
+	}
+	defer finish()
 	var status int
 	if r.Method == http.MethodPatch {
 		change.Name = strings.TrimSpace(change.Name)
@@ -514,6 +549,12 @@ func (c *projectCatalog) serve(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid project name", http.StatusBadRequest)
 			return
 		}
+		finish, allowed := beginDeviceCommit(r)
+		if !allowed {
+			http.Error(w, "authentication required", http.StatusUnauthorized)
+			return
+		}
+		defer finish()
 		status, err := c.create(info)
 		if err != nil {
 			http.Error(w, "cannot create project", http.StatusInternalServerError)

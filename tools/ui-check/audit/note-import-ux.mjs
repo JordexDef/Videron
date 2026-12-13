@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const noteImportUXCases={
@@ -24,7 +25,7 @@ export const noteImportUXCases={
     for(const [language,theme,width] of [['en','light',1040],['ru','dark',360]]){
       await page.reload();
       await page.setViewportSize({width:1040,height:700});
-      await page.locator('#language-select').selectOption(language);
+      await selectLanguage(page,language);
       await page.emulateMedia({colorScheme:theme});
       await page.waitForFunction(t=>document.documentElement.dataset.theme===t,theme);
       await page.setViewportSize({width,height:700});

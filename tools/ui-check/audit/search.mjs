@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 import { filterUXCases } from './search-filter-ux.mjs';
 import { occurrenceUXCases } from './search-occurrences-ux.mjs';
@@ -81,7 +82,7 @@ export const cases = {
         note('data','Customer ledger','',{dataText,dataLanguage:'csv',type:'data',areaId:'North',body:[]}),
         note('text','Team update','The client is ready.',{areaId:'Work'})
       ]});
-      await p.locator('#language-select').selectOption(lang);
+      await selectLanguage(p,lang);
       await p.setViewportSize({width,height:720});
       await p.locator('#search').click();
       const panel=p.locator('.vs-panel'),input=panel.locator('.query');
@@ -110,7 +111,7 @@ export const cases = {
       body[1].runs=[{text:'Reminder: check the '},{text:'valve',bold:true},{text:' tomorrow.'}];
       await p.emulateMedia({colorScheme:theme});
       await seed({areas:[],notes:[note('log','Workshop',entries.join('\n'),{type:'quick',body})]});
-      await p.locator('#language-select').selectOption(lang);
+      await selectLanguage(p,lang);
       await p.locator('#search').click();
       const search=p.locator('.vs-panel'),input=search.getByRole('combobox').first();
       await input.fill('valve');

@@ -82,7 +82,7 @@ func (m *Manager) Resume(store *workspacestore.Store, folder string) (string, er
 }
 
 func (m *Manager) open(store *workspacestore.Store, folder, password string, resume bool) (string, error) {
-	if resume && m.Revoking() {
+	if m.Revoking() {
 		return "", vault.ErrLocked
 	}
 	dir, err := CanonicalFolder(folder)
@@ -106,7 +106,7 @@ func (m *Manager) open(store *workspacestore.Store, folder, password string, res
 	if err != nil {
 		return "", err
 	}
-	if resume && m.Revoking() {
+	if m.Revoking() {
 		opened.Key().Forget()
 		return "", vault.ErrLocked
 	}

@@ -14,7 +14,7 @@ import { dragPaintLayer, releaseDragPaint } from './map-drag-paint.js';
 import { MapZoomPreview } from './map-zoom-preview.js';
 import { areaContactFamilies, measureAreaHulls, separateAreaSiblings } from './area-physics.js';
 import { intersectsNote, mapAreaButton, marqueeLabel, selectionRect } from './map-selection.js';
-import { appearanceOf, badgeRadius, contact, containsPoint, contentRadius, edgeRadius, geometryFor, lockSticker } from './icons/node-art.js';
+import { appearanceOf, badgeRadius, contact, containsPoint, contentRadius, edgeRadius, geometryFor, lockSticker, traceOutline } from './icons/node-art.js';
 
 const NEUTRAL = '#b3b3b3';
 const TAU = Math.PI * 2;
@@ -185,6 +185,7 @@ export class Graph {
       if (this.selectedIds.size) callbacks.onAreaAction([...this.selectedIds], anchor);
     }, action => callbacks.onGroupAction?.(action));
     this.hover = null;
+    this.linkedNote = this.linkedArea = null;
     this.contacts = new Map();
     this.frame = 0;
     this.remaining = 0;
@@ -1115,6 +1116,25 @@ export class Graph {
     return best;
   }
 
+  // A folder owns its pointer gesture. Reuse the main map's seat planner
+  // and rings without starting a second drag on the canvas underneath.
+  previewFolderDrop(point,noteIds) {
+    const previous=this.folderDrop;
+    const group=point && this.gridAt(point);
+    if(!group){
+      if(previous){this.folderDrop=null;this.repaint()}
+      return null;
+    }
+    const slot=slotAt(group.grid,this.world(point));
+    if(previous?.mapTarget.group!==group || previous.mapTarget.slot!==slot || previous.noteIds!==noteIds){
+      const seats=planGridSlots(group.grid,group.nodes,noteIds,slot);
+      this.folderDrop={noteIds,seatOrder:noteIds,mapTarget:{group,slot,seats,blocked:!seats}};
+    }
+    this.folderDrop.prev=point;
+    this.repaint();
+    return group.id;
+  }
+
   hitGridGrip(point) {
     const world=this.world(point);
     let best=null, nearest=Infinity;
@@ -1617,6 +1637,15 @@ export class Graph {
     this.repaint();
   }
 
+  // The tree is only pointing at an item. Keep this out of pointer hit tests,
+  // reading previews, link creation and selection.
+  setLinkedHover(noteId,areaId) {
+    if(this.linkedNote===noteId && this.linkedArea===areaId)return;
+    this.linkedNote=noteId;
+    this.linkedArea=areaId;
+    this.repaint();
+  }
+
   repaint(zoomOnly = false) {
     if (!zoomOnly) this.zoomPreview?.reset();
     if (this.frame || this.destroyed || this.visible === false) return;
@@ -1628,6 +1657,7 @@ export class Graph {
     this.visible = visible;
     if (visible) this.repaint();
     else {
+      this.linkedNote=this.linkedArea=null;
       this.clearReturnCue();
       this.clearAgentPulses();
       this.clearTitleSpoilers();
@@ -1748,7 +1778,7 @@ export class Graph {
     // controls to reposition. Interactions and layout edits use an exact frame.
     const plainOverview = preview?.supported && this.nodes.size >= 2000 && this.zoom < .22 &&
       !this.remaining && !this.heating.size && !this.drag && !this.target && !this.pinch &&
-      !this.hover && !this.selectedIds.size && !this.selectedInkIds?.size && !this.groups.some(group => group.grid) &&
+      !this.hover && !this.linkedNote && !this.linkedArea && !this.selectedIds.size && !this.selectedInkIds?.size && !this.groups.some(group => group.grid) &&
       !this.canvas.parentElement?.dataset?.routeMode && !this.canvas.parentElement?.classList?.contains('drawing-on-map');
     if (plainOverview && zoomFrame && preview.show(this.camera,this.width,this.height)) {
       this.clearAgentPulses();
@@ -1782,24 +1812,25 @@ export class Graph {
     if (changed) hint.textContent = text;
     if (hint.hidden) hint.hidden = false;
     if (hint.classList.contains('is-blocked') !== !!blocked) hint.classList.toggle('is-blocked',!!blocked);
-    const {x,y} = this.drag.prev;
+    const drag=this.drag || this.folderDrop;
+    const {x,y} = drag.prev;
     let flip = x > this.width/2, above = y > this.height/2;
-    if (this.drag.preview) {
+    if (drag.preview) {
       // Keep the label outside the selection wherever the viewport allows.
       // Measure on a count or size change, never on every pointer movement.
-      let size = this.drag.hintSize;
+      let size = drag.hintSize;
       if (changed || !size || size.viewport !== this.width) {
-        size = this.drag.hintSize = {width:hint.offsetWidth,height:hint.offsetHeight,viewport:this.width};
+        size = drag.hintSize = {width:hint.offsetWidth,height:hint.offsetHeight,viewport:this.width};
       }
       const gapX = size.width+14, gapY = size.height+16;
-      flip = x >= gapX && (x < this.drag.start.x || x+gapX > this.width);
-      above = y >= gapY && (y < this.drag.start.y || y+gapY > this.height);
+      flip = x >= gapX && (x < drag.start.x || x+gapX > this.width);
+      above = y >= gapY && (y < drag.start.y || y+gapY > this.height);
     }
     const position = 'translate('+Math.round(x+(flip?-14:14))+'px,'+Math.round(y+(above?-16:16))+'px)'
       +' translate('+(flip?'-100%':'0')+','+(above?'-100%':'0')+')';
-    if (this.drag.hintPosition !== position) {
+    if (drag.hintPosition !== position) {
       hint.style.transform = position;
-      this.drag.hintPosition = position;
+      drag.hintPosition = position;
     }
   }
 
@@ -1819,7 +1850,8 @@ export class Graph {
     this.gridLabels = [];
     this.areaLabels = [];
     this.stageHeaders = [];
-    const target = this.drag?.mapTarget;
+    const currentDrag = this.drag || this.folderDrop;
+    const target = currentDrag?.mapTarget;
     let dropMessage = '', marqueeGrid;
     // Show the same outlines that receive the drop. A source folder can
     // otherwise stretch after the pointer and still look like its destination.
@@ -1829,9 +1861,9 @@ export class Graph {
       if (g.containerOnly) continue;
       const active = target?.group===g;
       if (g.grid) {
-        const hover = !this.drag && this.hoverSeat?.group===g;
+        const hover = !currentDrag && this.hoverSeat?.group===g;
         const stage=this.drag?.stage;
-        const style = active ? {active:true,slots:target.seats,blocked:target.blocked,hoverSlot:target.slot,swapping:target.seats?.size>this.drag.seatOrder.length}
+        const style = active ? {active:true,slots:target.seats,blocked:target.blocked,hoverSlot:target.slot,swapping:target.seats?.size>currentDrag.seatOrder.length}
           : stage?.group===g ? (this.drag.moved ? {reorder:stage} : {hoverStage:stage.from,hoverHandle:stage.from})
           : hover ? {hoverSlot:this.hoverSeat.index}
           : !this.drag && this.hoverGridArea===g && this.tool==='select' && !this.linking && !this.spacePan && !this.callbacks.recordingRoute?.()
@@ -1840,7 +1872,7 @@ export class Graph {
           ? this.drag.previewAreas?.has(g.id) || this.drag.previewAreaId===g.id
           : this.selectedAreaIds?.has(g.id);
         if (selected && this.drag?.previewAreaId===g.id) marqueeGrid = g;
-        const label = drawSlotGrid(c,g,{ox,oy,zoom:z,width:w,height:h},{...style,selected});
+        const label = drawSlotGrid(c,g,{ox,oy,zoom:z,width:w,height:h},{...style,selected,linked:g.id===this.linkedArea});
         if (label) {
           if(label.stageHeader)this.stageHeaders.push(label.stageHeader);
           if (active) dropMessage = label.text;
@@ -1874,8 +1906,8 @@ export class Graph {
     } else if (!target && this.drag?.releasesSeats && !this.drag.offMap) {
       dropMessage = tr('Вынуть из сетки','Take out of grid');
     }
-    if (dropMessage && !target?.blocked && this.drag.noteIds.length>1)
-      dropMessage += ' · '+tr('Выбрано: {count}','{count} selected',{count:this.drag.noteIds.length});
+    if (dropMessage && !target?.blocked && currentDrag.noteIds.length>1)
+      dropMessage += ' · '+tr('Выбрано: {count}','{count} selected',{count:currentDrag.noteIds.length});
     this.showDropHint(this.drag?.preview ? marqueeLabel(this.drag,marqueeGrid) : dropMessage,target?.blocked);
     const selected = this.drag?.preview || this.selectedIds;
     // On a wide view hundreds of bright links and captions can cover the
@@ -1937,7 +1969,7 @@ export class Graph {
           for (let iy = Math.floor((y-r) / 32); iy <= Math.floor((y+r) / 32); iy++)
             spatialCell(labelObstacles, ix, iy).push(obstacle);
       }
-      const select = selected.has(n.id), hover = n.id === this.hover;
+      const select = selected.has(n.id), hover = n.id === this.hover || n.id === this.linkedNote;
       if (select && x+r >= 0 && x-r <= w && y+r >= 0 && y-r <= h) {
         if (!bounds) bounds = {left:x-r,right:x+r,top:y-r,bottom:y+r};
         else {
@@ -1960,6 +1992,17 @@ export class Graph {
         tint: select ? palette.ink : hover ? palette.hover : palette.caption,
         rank: select ? 4 : hover ? 3 : 1
       });
+    }
+    // At overview scale a change in fill alone is hard to spot. Draw just
+    // one tinted rim above nearby notes, without covering a search result.
+    const linked=this.linkedNote && !this.drag && this.nodes.get(this.linkedNote);
+    if(linked && !this.searchMatches?.has(linked.id)){
+      c.save();
+      traceOutline(c,linked.geometry,linked.screenX,linked.screenY,Math.max(7,linked.r*z+5));
+      c.lineWidth=1.5;
+      c.strokeStyle=rgba(mapInk(linked,palette),.8);
+      c.stroke();
+      c.restore();
     }
     paintSearchMatches(c,this.searchMatches,this.nodes,view,palette);
     this.clearAgentPulses(visiblePulses);

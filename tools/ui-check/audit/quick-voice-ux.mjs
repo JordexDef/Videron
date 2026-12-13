@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const quickVoiceUXCases = {
@@ -7,7 +8,7 @@ export const quickVoiceUXCases = {
       await page.emulateMedia({colorScheme:theme});
       await seed({areas:[],notes:[{id:'quick',title:'Inbox',type:'quick',body:[],plain:'',
         x:0,y:0,tags:[],links:[],pinned:true}]});
-      await page.locator('#language-select').selectOption(lang);
+      await selectLanguage(page,lang);
       await page.waitForFunction(theme=>document.documentElement.dataset.theme===theme,theme);
       await page.evaluate(lang=>{
         localStorage.setItem('videron.voice.v1',JSON.stringify({model:'live',language:lang}));

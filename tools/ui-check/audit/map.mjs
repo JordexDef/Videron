@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { scriptedPeer } from './workspace-sync.mjs';
@@ -219,7 +220,7 @@ export const cases = {
         task('Private parent',-105,-90,'private','working','Independent text'),
         note('private',0,90,{title:'',plain:'',body:[],sealed:'opaque'})
       ]});
-      await page.locator('#language-select').selectOption(language);
+      await selectLanguage(page,language);
       await page.waitForFunction(mode=>document.documentElement.dataset.theme===mode,theme);
       const box = await onMap(page).boundingBox(), x = box.x+box.width/2, y = box.y+box.height/2;
       const card = page.locator('.map-reading'), status = card.locator('.map-reading-task');
@@ -246,7 +247,7 @@ export const cases = {
       await p.setViewportSize({width:980,height:720});
       await p.emulateMedia({colorScheme:theme});
       await seed({notes:[note('One')],areas:[]});
-      await p.locator('#language-select').selectOption(language);
+      await selectLanguage(p,language);
       const english=language==='en';
       for (const width of [390,320]) {
         await p.setViewportSize({width,height:720});
@@ -265,7 +266,7 @@ export const cases = {
       assert.equal(await add.getAttribute('aria-expanded'),'true');
       const choices=p.getByRole('menu');
       assert.deepEqual(await choices.getByRole('menuitem').allTextContents(),
-        english?['Data note','Python script','Quick note','Folder…','Grid…']:['Заметка с данными','Python-скрипт','Быстрая заметка','Папка…','Сетка…']);
+        english?['Canvas note','Data note','Python script','Quick note','Folder…','Grid…']:['Заметка-холст','Заметка с данными','Python-скрипт','Быстрая заметка','Папка…','Сетка…']);
       await press(p,'Escape');
       assert.ok(await add.evaluate(b=>b===document.activeElement));
       await add.click();await menu(p,english?'Quick note':'Быстрая заметка');
@@ -416,7 +417,7 @@ export const cases = {
         ['A', 'B']
       )
     );
-    await p.locator('[data-page=map]').click();
+    await p.locator('#workspace-view-map').click();
     await onMap(p).waitFor();
     assert.equal(await p.locator('#all-count').innerText(), '3');
   },
@@ -457,13 +458,15 @@ export const cases = {
     const notes = [...bookmarks, ...fixed];
     const areas = [
       area('import', { name: 'Импорт · Crate', color: '#a7b9cf' }),
-      area('design', { parentId: 'import' }),
-      area('sketches', { parentId: 'design' }),
-      area('reading', { parentId: 'import' })
+      area('design', { parentId: 'import', anchor: {x: 0, y: 1} }),
+      area('sketches', { parentId: 'design', anchor: {x: 120, y: -30} }),
+      area('reading', { parentId: 'import', anchor: {x: 1, y: 2} })
     ];
     await setup(seed, notes, areas);
     const positions = records => records.map(({ id, x, y }) => [id, x, y]);
     const oldPositions = positions(notes);
+    const anchors = records => records.slice(1).map(a => a.anchor);
+    const oldAnchors = anchors(areas);
     const folderTree = records => records.map(item => [item.id, item.parentId ?? null, item.name]);
     const contents = records => records.map(item => [item.id, item.areaId ?? null, item.pinned, item.body, item.links]);
     await folder(p, 'import').click({ button: 'right' });
@@ -471,20 +474,25 @@ export const cases = {
     await saved(p, space => {
       assert.deepEqual(contents(space.notes), contents(notes));
       assert.deepEqual(folderTree(space.areas), folderTree(areas));
-      const points = positions(space.notes);
-      assert.deepEqual(points.slice(bookmarks.length), positions(fixed));
-      for (const [index, [, x, y]] of points.slice(0, bookmarks.length).entries()) {
-        for (const [, otherX, otherY] of points.slice(index + 1, bookmarks.length)) {
-          assert.ok(Math.hypot(x - otherX, y - otherY) > 40, 'Imported bubbles still overlap');
+      assert.deepEqual(positions(space.notes).slice(1), oldPositions.slice(1), 'Inner maps and pinned notes keep their positions');
+      assert.deepEqual(anchors(space.areas)[1], oldAnchors[1]);
+      const points = [space.notes[0], ...space.areas.filter(a => a.parentId==='import').map(a => a.anchor)];
+      for (const [index, { x, y }] of points.entries()) {
+        for (const other of points.slice(index + 1)) {
+          assert.ok(Math.hypot(x - other.x, y - other.y) > 40, 'Notes and folder icons still overlap');
         }
       }
     });
     await press(p, primary + '+z');
-    await saved(p, space => assert.deepEqual(positions(space.notes), oldPositions));
+    await saved(p, space => {
+      assert.deepEqual(positions(space.notes), oldPositions);
+      assert.deepEqual(anchors(space.areas), oldAnchors);
+    });
     await p.reload();
     await folder(p, 'import').waitFor();
     await saved(p, space => {
       assert.deepEqual(positions(space.notes), oldPositions);
+      assert.deepEqual(anchors(space.areas), oldAnchors);
       assert.deepEqual(contents(space.notes), contents(notes));
       assert.deepEqual(folderTree(space.areas), folderTree(areas));
     });
@@ -786,7 +794,7 @@ export const cases = {
   async 'map.route-order'({ page: p, seed }) {
     await setup(seed, [note('West', -140, 90), note('East', 100, 90)]);
     const initial = await camera(p);
-    await button(p, 'Routes').click();
+    await p.locator('#view').click();await menu(p,'Routes');
     await button(p, 'New route').click();
     await p.getByPlaceholder('Route name').fill('Visit');
     await clickAt(p, -140, 90);

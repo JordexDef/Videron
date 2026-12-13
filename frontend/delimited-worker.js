@@ -13,6 +13,7 @@ function serveDelimited(createIndex) {
           break;
         case 'read': result = table.read(...data.args); break;
         case 'cellRange': result = table.cellRange(...data.args); break;
+        case 'patch': table.patch(data.row,data.edit); proposed=null; break;
         case 'transform':
           result = table.transform(data.operation);
           proposed = result.text;
@@ -100,6 +101,7 @@ export function openDelimitedSession(text, separator) {
   }
   return {
     ready, read:(...args) => request('read',{args}), cellRange:(...args) => request('cellRange',{args}),
+    patch:(row,edit) => request('patch',{row,edit}),
     transform:operation => request('transform',{operation}), commit:() => request('commit',{}), close:() => close()
   };
 }

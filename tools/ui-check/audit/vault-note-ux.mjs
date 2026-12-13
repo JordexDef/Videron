@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict'
 
 export const noteProtectionCases={
@@ -39,7 +40,7 @@ export const noteProtectionCases={
     const editor=page.locator('.vd-editor:not(.ve-embedded-editor)'),footer=page.locator('dialog.vault-dialog')
     async function configure(ru){
       await page.setViewportSize({width:1060,height:750})
-      await page.locator('#language-select').selectOption(ru?'ru':'en')
+      await selectLanguage(page,ru?'ru':'en')
       await page.emulateMedia({colorScheme:ru?'dark':'light'})
       await page.waitForFunction(t=>document.documentElement.dataset.theme===t,ru?'dark':'light')
     }
@@ -83,7 +84,7 @@ export const noteProtectionCases={
         await page.getByRole('menuitem',{name:lock,exact:true}).click()
         await row.getByText('Note password required',{exact:true}).waitFor()
         assert.ok(!await row.innerText().then(s=>s.includes('Review text')))
-        await page.locator('[data-page=map]').click()
+        await page.locator('#workspace-view-map').click()
         await noteMenu(id,'Unlock note…')
         await footer.locator('select').selectOption('-1')
         await footer.locator('input[name="password"]').fill('sample-password')

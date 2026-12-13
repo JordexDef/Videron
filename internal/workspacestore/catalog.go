@@ -147,16 +147,8 @@ func (c *Catalog) Load(store *Store, key *vault.Key, active bool, invalidate fun
 	}
 	c.protected = h.vault == vault.ProjectScope
 	if h.vault != "" {
-		env, err := vault.ParseEnvelope(data, vault.ProjectScope)
+		env, err := readProtectedCatalog(data)
 		if err != nil {
-			return "", err
-		}
-		// Recover plaintext staging files from an interrupted password removal.
-		path, err := CatalogPath()
-		if err != nil {
-			return "", err
-		}
-		if err = cleanWorkspaceTemps(path, true); err != nil {
 			return "", err
 		}
 		if key == nil || !key.MatchesSalt(env.Salt) {
@@ -168,6 +160,24 @@ func (c *Catalog) Load(store *Store, key *vault.Key, active bool, invalidate fun
 		return "", errCorrupt
 	}
 	return string(data), nil
+}
+
+// Password and device-key unlocks need not be preceded by Load. In all three
+// cases clean up plaintext staged by an interrupted password removal, without
+// touching a live writer's files.
+func readProtectedCatalog(data []byte) (*vault.Envelope, error) {
+	env, err := vault.ParseEnvelope(data, vault.ProjectScope)
+	if err != nil {
+		return nil, err
+	}
+	path, err := CatalogPath()
+	if err != nil {
+		return nil, err
+	}
+	if err := cleanWorkspaceTemps(path, true); err != nil {
+		return nil, err
+	}
+	return env, nil
 }
 
 func openCatalogPayload(store *Store, key *vault.Key, env *vault.Envelope) (string, error) {
@@ -201,7 +211,7 @@ func (c *Catalog) unlock(store *Store, password string, key *vault.Key) (string,
 	if err != nil {
 		return "", nil, err
 	}
-	env, err := vault.ParseEnvelope(data, vault.ProjectScope)
+	env, err := readProtectedCatalog(data)
 	if err != nil {
 		return "", nil, err
 	}

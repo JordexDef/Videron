@@ -13,16 +13,17 @@ import (
 
 // Manifest describes one server snapshot and its immutable records.
 type Manifest struct {
-	Cursor      string            `json:"cursor"`
-	Main        string            `json:"main"`
-	Lineage     string            `json:"lineage"`
-	Files       map[string]string `json:"files"`
-	ProjectName *string           `json:"projectName,omitempty"`
-	IndexCursor string            `json:"indexCursor,omitempty"`
-	Base        string            `json:"base,omitempty"`
-	Summary     bool              `json:"summary,omitempty"`
-	PageTotal   int               `json:"pageTotal,omitempty"`
-	Offset      int               `json:"offset,omitempty"`
+	Cursor          string            `json:"cursor"`
+	Main            string            `json:"main"`
+	Lineage         string            `json:"lineage"`
+	PreviousLineage string            `json:"previousLineage,omitempty"`
+	Files           map[string]string `json:"files"`
+	ProjectName     *string           `json:"projectName,omitempty"`
+	IndexCursor     string            `json:"indexCursor,omitempty"`
+	Base            string            `json:"base,omitempty"`
+	Summary         bool              `json:"summary,omitempty"`
+	PageTotal       int               `json:"pageTotal,omitempty"`
+	Offset          int               `json:"offset,omitempty"`
 }
 
 // IndexCache retains record digests and the cursor for one open folder. The caller
@@ -140,6 +141,9 @@ func (p *Profile) indexPage(ctx context.Context, c *http.Client, q url.Values) (
 		if !ValidProjectName(*m.ProjectName) && !(p.ProjectID == "" && *m.ProjectName == "") {
 			return m, ErrProtocol
 		}
+	}
+	if m.PreviousLineage != "" && (!ValidID(m.PreviousLineage) || m.Lineage == "" || m.PreviousLineage == m.Lineage) {
+		return m, ErrProtocol
 	}
 	if m.Main == "" && m.Lineage == "" && len(m.Files) == 0 {
 		return m, nil

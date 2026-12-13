@@ -28,7 +28,7 @@ func (a *App) InspectSpaceFolder(folder string) (SpaceFolderInfo, error) {
 func (a *App) OpenFolderSpace(folder, password string) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if !a.library.Loaded() {
+	if !a.library.Loaded() || a.sessionLockInProgress() {
 		return "", errLocked
 	}
 	return a.folderSessions.Open(workspaceStore, folder, password)
@@ -37,7 +37,7 @@ func (a *App) OpenFolderSpace(folder, password string) (string, error) {
 func (a *App) ResumeFolderSpace(folder string) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if !a.library.Loaded() {
+	if !a.library.Loaded() || a.sessionLockInProgress() {
 		return "", errLocked
 	}
 	return a.folderSessions.Resume(workspaceStore, folder)
@@ -105,6 +105,9 @@ func (a *App) DeleteFolderSpace(folder string) error {
 	a.folderSessions.Close(dir)
 	// The document is already deleted. Credential cleanup does not roll it back.
 	_ = syncworkspace.RemoveProfile(dir)
+	a.deviceUnlockGeneration.Add(1)
+	_ = biometricUnlockStore.forget("folder", "", dir)
+	_ = savedKeyUnlockStore.forget("folder", "", dir)
 	return nil
 }
 

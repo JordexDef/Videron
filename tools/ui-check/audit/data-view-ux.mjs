@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const dataViewUXCases = {
@@ -14,7 +15,7 @@ export const dataViewUXCases = {
       await page.setViewportSize({width:1080,height:740});
       await page.emulateMedia({colorScheme:theme});
       await seed({areas:[],notes:[note('Guests',source),note('Ideas',prose),note('Empty','')]});
-      await page.locator('#language-select').selectOption(lang);
+      await selectLanguage(page,lang);
       await openNote('Guests');
       await page.waitForFunction(mode=>document.documentElement.dataset.theme===mode,theme);
 

@@ -5,6 +5,7 @@ import { boardInk } from './board-theme.js';
 import { tr } from './i18n.js';
 import { gridRowSpacing, gridSpacing } from './area-grid.js';
 import { seatedRadius, slotGridBounds } from './map-slots.js';
+import { renderTiles, stepTile, tileAnchor, watchTilePreviews } from './folder-tiles.js';
 
 const svgNS = 'http://www.w3.org/2000/svg';
 function svg(tag, attributes = {}) {
@@ -18,7 +19,7 @@ const limit = (n, min, max) => Math.max(min, Math.min(max, n));
 
 // A folder has its own camera. Its objects keep the same map coordinate
 // system as the main graph, including a drawing's local paint paths.
-export function mountFolderSurface(viewport, { button, onDrop, openNote, openFolder }) {
+export function mountFolderSurface(viewport, { button, onDrop, previewGrid, onSelectionAction, openNote, previewNote, openFolder, changePreferences, onNoteMenu }) {
   const world = document.createElement('div'),
     seats = document.createElement('div'),
     cards = document.createElement('div');
@@ -34,15 +35,50 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
   empty.className = 'map-folder-empty';
   const nav = document.createElement('div');
   nav.className = 'folder-camera';
+  const tiles=document.createElement('div'), totals=document.createElement('span');
+  tiles.className='folder-tiles';
+  tiles.hidden=true;
+  totals.className='folder-totals';
+  totals.setAttribute('role','status');
+  const ghost=document.createElement('div'), ghostLabel=document.createElement('span');
+  ghost.className='area-drag-preview';ghost.setAttribute('aria-hidden','true');
+  ghost.append(ghostLabel);
+  let tiled=false, tileSize=1, tileSort, tileAnchorKey=null, tileSummary='';
   const marquee = document.createElement('div');
   marquee.className = 'folder-marquee';
   marquee.hidden = true;
   marquee.setAttribute('aria-hidden', 'true');
-  const less = button('', 'minus', () => zoomBy(0.8)),
-    more = button('', 'plus', () => zoomBy(1.25)),
+  const less = button('', 'minus', () => changeSize(-1)),
+    more = button('', 'plus', () => changeSize(1)),
     fit = button('', 'fit', () => frame());
-  nav.append(less, more, fit);
-  viewport.append(world, empty, marquee, nav);
+  const size=document.createElement('button');
+  size.type='button';size.className='folder-size';size.onclick=()=>changeSize(0);
+  const revealDrawings=button('','edit',()=>changePreferences({mode:'map'}),'folder-drawings');
+  revealDrawings.append(document.createElement('span'));
+  revealDrawings.hidden=true;
+  const look=button('','preview',()=>{
+    const row=scene.find(r=>r.kind==='note' && selected.has(r.key)) ??
+      scene.find(r=>r.kind==='note' && r.el.parentElement.offsetTop>=tiles.scrollTop) ??
+      scene.find(r=>r.kind==='note');
+    if(row)previewNote?.(row.item.id);
+  },'folder-look');
+  look.append(document.createElement('span'),document.createElement('kbd'));
+  look.hidden=true;
+  let stopPreviews;
+  function changeSize(direction){
+    if(!tiled){zoomBy(direction===0 ? 1/camera.zoom : direction<0 ? 0.8 : 1.25);return}
+    const value=direction===0 ? 1 : limit(tileSize+direction,0,2);
+    if(value===tileSize)return;
+    const anchor=tileAnchor(tiles,scene);
+    changePreferences({size:value});
+    const cell=anchor && byKey.get(anchor.key)?.el.parentElement;
+    if(cell)tiles.scrollTop=cell.offsetTop-anchor.top;
+  }
+  const group = button('', 'layers', () => runSelection(group.dataset.action)),
+    remove = button('', 'trash', () => runSelection('delete'));
+  group.hidden = remove.hidden = true;
+  nav.append(totals,revealDrawings,look,group,remove,less,size,more,fit);
+  viewport.append(world,tiles,empty,marquee,nav);
   viewport.tabIndex = 0;
   const savedCameras = new WeakMap();
   let folder = null,
@@ -66,20 +102,23 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
     };
   }
   function pointAt(x, y, id = folder?.id) {
-    if (!folder || folder.id !== id || !camera || viewport.closest('[hidden]')) return null;
+    if (tiled || !folder || folder.id !== id || !camera || viewport.closest('[hidden]')) return null;
     const rect = viewport.getBoundingClientRect();
     return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom ? point(x, y) : null;
   }
   function paintCamera() {
-    if (!camera) return;
+    if (!camera || tiled) return;
     const { x, y, zoom } = camera,
       ox = viewport.clientWidth / 2 - x * zoom,
       oy = viewport.clientHeight / 2 - y * zoom;
     world.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + zoom + ')';
-    viewport.style.backgroundSize = 22 * zoom + 'px ' + 22 * zoom + 'px';
+    const spacing=22*zoom*(zoom<0.25?4:zoom<0.7?2:1);
+    viewport.style.backgroundSize = spacing+'px '+spacing+'px';
+    world.style.setProperty('--folder-label-size',limit(10/zoom,12,16)+'px');
     viewport.style.backgroundPosition = ox + 'px ' + oy + 'px';
     less.disabled = zoom <= 0.08;
     more.disabled = zoom >= 4;
+    size.textContent=Math.round(zoom*100)+'%';
   }
   function zoomBy(factor, x, y) {
     if (!camera) return;
@@ -89,11 +128,13 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
     camera.x = pivot.x + (camera.x - pivot.x) * ratio;
     camera.y = pivot.y + (camera.y - pivot.y) * ratio;
     camera.zoom = z;
+    camera.autoFit = false;
     fitFirst = false;
     paintCamera();
   }
   function frame() {
-    if (!camera || !viewport.clientWidth || !viewport.clientHeight) return;
+    if (tiled || !camera || !viewport.clientWidth || !viewport.clientHeight) return;
+    camera.autoFit = true;
     if (scene.length || folder?.grid) {
       let left = Infinity,
         top = Infinity,
@@ -133,13 +174,13 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
     paintCamera();
   }
   const resize = new ResizeObserver(() => {
-    if (fitFirst) frame();
+    if (fitFirst || camera?.autoFit && !gesture) frame();
     else paintCamera();
   });
   resize.observe(viewport);
   function freePoint(id, space) {
     if (!id || !space) return null;
-    const active = folder?.id === id && camera;
+    const active = !tiled && folder?.id === id && camera;
     let occupied = scene,
       center;
     if (active) center = { x: camera.x, y: camera.y };
@@ -307,12 +348,53 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
     for (const key of selected) if (!keys.has(key)) byKey.get(key)?.el.classList.remove('is-selected');
     for (const key of keys) if (!selected.has(key)) byKey.get(key)?.el.classList.add('is-selected');
     selected = keys;
+    if(!keys.size)tileAnchorKey=null;
+    if(tiled){
+      const label=keys.size?tr('Выбрано: {count}','Selected: {count}',{count:keys.size}):tileSummary;
+      if(totals.textContent!==label)totals.textContent=label;
+    }
+    const selection = selectionOf(keys);
+    group.hidden = tiled || !!folder?.grid || !!selection.childIds.length || keys.size < 2;
+    group.dataset.action = selection.groupId ? 'ungroup' : 'group';
+    group.title = selection.groupId ? tr('Разгруппировать','Ungroup') : tr('Сгруппировать','Group');
+    group.setAttribute('aria-label', group.title);
+    remove.hidden = !keys.size || !!(selection.inkIds.length && (selection.noteIds.length || selection.childIds.length));
+    remove.title = tr('Удалить','Delete');
+    remove.setAttribute('aria-label', remove.title);
+    return selection;
+  }
+  function selectionOf(keys) {
+    const ids={note:[],ink:[],child:[]};
+    let groupId;
+    for (const key of keys) {
+      const row = byKey.get(key);
+      if (!row) continue;
+      ids[row.kind].push(row.item.id);
+      if (groupId === undefined) groupId = row.groupId ?? null;
+      else if (groupId !== row.groupId) groupId = null;
+    }
+    return {noteIds:ids.note,inkIds:ids.ink,childIds:ids.child,groupId};
+  }
+  function runSelection(action) {
+    if (!selected.size || gesture || !folder) return;
+    if (action !== 'delete' && (group.hidden || group.dataset.action !== action)) return;
+    viewport.focus({preventScroll:true});
+    onSelectionAction?.({action,folderId:folder.id,...selectionOf(selected)});
   }
   function groupOf(row) {
     const id = row.groupId;
     return row.kind === 'child' || !id
       ? [row.key]
       : scene.filter((r) => r.kind !== 'child' && r.groupId === id).map((r) => r.key);
+  }
+  // Tile order is the visible, sorted order, independent of stored map positions.
+  function selectTileRange(row,add,previous){
+    const anchor=byKey.get(tileAnchorKey) ?? previous ?? row;
+    tileAnchorKey=anchor.key;
+    const a=scene.indexOf(anchor), b=scene.indexOf(row);
+    const keys=add?new Set(selected):new Set();
+    for(let i=Math.min(a,b);i<=Math.max(a,b);i++)keys.add(scene[i].key);
+    setSelected(keys);
   }
   function previewMarquee(g, x, y) {
     const worldEnd = point(x, y);
@@ -338,7 +420,7 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
   }
   function rowOf(element) {
     const el = element?.closest('[data-ink-id],[data-note-id],[data-drag-area]');
-    if (!el || !world.contains(el)) return null;
+    if (!el || !(tiled ? tiles : world).contains(el)) return null;
     const key = el.dataset.inkId
       ? 'ink:' + el.dataset.inkId
       : el.dataset.noteId
@@ -365,11 +447,23 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
       const moving = g?.keys.has(row.key);
       row.el.classList.toggle('is-moving', !!moving);
       row.el.classList.toggle('is-selected', selected.has(row.key));
-      setAt(row, moving ? g.dx : 0, moving ? g.dy : 0);
+      if(!tiled)setAt(row, moving ? g.dx : 0, moving ? g.dy : 0);
     }
     for (const edge of edges) positionEdge(edge, g);
   }
   function previewDrag(g, moving = true) {
+    if(tiled){
+      for(const key of g.keys)byKey.get(key)?.el.classList.toggle('is-moving',moving);
+      if(moving){
+        if(!ghost.isConnected){
+          ghostLabel.textContent=g.keys.size===1 ? g.row.label : tr('Выбрано: {count}','Selected: {count}',{count:g.keys.size});
+          document.body.append(ghost);
+        }
+        ghost.style.transform='translate('+Math.max(4,Math.min(innerWidth-ghost.offsetWidth-8,g.x+g.dx+14))+'px,'+
+          Math.max(4,Math.min(innerHeight-ghost.offsetHeight-8,g.y+g.dy+16))+'px)';
+      }else{ghost.remove();ghostLabel.textContent=''}
+      return;
+    }
     const nearby = new Set();
     for (const key of g.keys) {
       const row = byKey.get(key);
@@ -385,12 +479,18 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
   }
   function destination(x, y) {
     const hit = document.elementFromPoint(x, y);
+    if (hit?.id === 'graph' && gesture.gridNotes) {
+      const id = previewGrid?.({clientX:x,clientY:y},gesture.gridNotes);
+      return {id:id ?? null,el:null,point:null};
+    }
+    previewGrid?.(null);
     if (!hit) return null;
     if (viewport.contains(hit)) {
       const child = hit.closest('[data-drag-area]')?.dataset.dragArea;
+      if(tiled && !child)return null;
       return child && !gesture.withFolderSelection && !gesture.keys.has('child:' + child)
         ? { id: child, el: hit.closest('[data-drag-area]'), point: null }
-        : { id: folder.id, el: null, point: point(x, y) };
+        : tiled ? null : { id: folder.id, el: null, point: point(x, y) };
     }
     if (gesture.withFolderSelection) return null;
     const target = hit.closest('[data-folder-target],.area-tree-row[data-area-id],#sidebar .area-label');
@@ -406,6 +506,7 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
     gesture = null;
     if (g && viewport.hasPointerCapture(g.id)) viewport.releasePointerCapture(g.id);
     clearHover();
+    previewGrid?.(null);
     marquee.hidden = true;
     if (g?.kind === 'marquee' && !keepSelection) setSelected(g.keys);
     viewport.classList.remove('is-panning', 'is-dragging');
@@ -415,13 +516,10 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
     }
   }
   function commit(keys, sourcePoint, targetId, targetPoint, clientX = null, clientY = null) {
-    const rows = [...keys].map((key) => byKey.get(key)).filter(Boolean);
-    if (!rows.length) return;
+    if (!keys.size) return;
     onDrop?.({
       fromId: folder.id,
-      noteIds: rows.filter((r) => r.kind === 'note').map((r) => r.item.id),
-      inkIds: rows.filter((r) => r.kind === 'ink').map((r) => r.item.id),
-      childIds: rows.filter((r) => r.kind === 'child').map((r) => r.item.id),
+      ...selectionOf(keys),
       sourcePoint,
       targetId,
       targetPoint,
@@ -434,6 +532,10 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
     e.stopPropagation();
     skipClick = false;
     const row = e.button === 1 ? null : rowOf(e.target);
+    if(tiled && !row){
+      if(e.button===0)setSelected(new Set());
+      return;
+    }
     const selecting = !row && e.button === 0 && e.shiftKey;
     const keys = row && !selected.has(row.key) ? new Set(groupOf(row)) : new Set(row || selecting ? selected : []);
     gesture = {
@@ -444,7 +546,7 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
       row,
       keys,
       withFolderSelection: keys.size > 1 && [...keys].some((key) => key.startsWith('child:')),
-      from: point(e.clientX, e.clientY),
+      from: tiled ? {x:row.x,y:row.y} : point(e.clientX, e.clientY),
       startX: camera.x,
       startY: camera.y,
       dx: 0,
@@ -467,13 +569,17 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
       skipClick = true;
       viewport.setPointerCapture(e.pointerId);
       viewport.focus({ preventScroll: true });
-      if (g.kind === 'items') setSelected(g.keys);
+      if (g.kind === 'items') {
+        const {noteIds,inkIds,childIds}=setSelected(g.keys);
+        if(!inkIds.length && !childIds.length)g.gridNotes=noteIds;
+      }
       if (g.kind !== 'marquee') viewport.classList.add(g.kind === 'pan' ? 'is-panning' : 'is-dragging');
     }
     e.preventDefault();
     if (g.kind === 'pan') {
       fitFirst = false;
       camera.x = g.startX - dx / camera.zoom;
+      camera.autoFit = false;
       camera.y = g.startY - dy / camera.zoom;
       paintCamera();
       return;
@@ -482,8 +588,8 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
       previewMarquee(g, e.clientX, e.clientY);
       return;
     }
-    g.dx = dx / camera.zoom;
-    g.dy = dy / camera.zoom;
+    g.dx = tiled ? dx : dx / camera.zoom;
+    g.dy = tiled ? dy : dy / camera.zoom;
     previewDrag(g);
     const target = destination(e.clientX, e.clientY)?.el;
     if (target !== hover) {
@@ -513,6 +619,19 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
   window.addEventListener('blur', () => {
     if (gesture) clearGesture();
   });
+  viewport.addEventListener('contextmenu',e=>{
+    const row=rowOf(e.target);
+    if(!onNoteMenu || row?.kind!=='note' || gesture)return;
+    e.preventDefault();e.stopPropagation();
+    if(!selected.has(row.key)){
+      tileAnchorKey=row.key;
+      setSelected(new Set(groupOf(row)));
+    }
+    const {noteIds,inkIds,childIds}=selectionOf(selected);
+    const box=row.el.getBoundingClientRect();
+    onNoteMenu(row.item.id,e.clientX||box.left,e.clientY||box.bottom,
+      inkIds.length||childIds.length?[row.item.id]:noteIds,folder.id);
+  });
   viewport.addEventListener(
     'click',
     (e) => {
@@ -528,12 +647,19 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
       if (e.ctrlKey || e.metaKey || e.shiftKey) {
         e.preventDefault();
         e.stopImmediatePropagation();
+        if(tiled && e.shiftKey){
+          selectTileRange(row,e.ctrlKey||e.metaKey);
+          row.el.focus({preventScroll:true});
+          return;
+        }
+        if(tiled)tileAnchorKey=row.key;
         const next = new Set(selected);
         const plus = !next.has(row.key);
         for (const key of groupOf(row))
           if (plus) next.add(key);
           else next.delete(key);
         setSelected(next);
+        (tiled?row.el:viewport).focus({ preventScroll: true });
       }
     },
     true
@@ -542,6 +668,10 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
     'wheel',
     (e) => {
       if (!camera) return;
+      if(tiled){
+        e.stopPropagation();
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       if (!gesture)
@@ -549,29 +679,44 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
     },
     { passive: false }
   );
-  viewport.addEventListener('keydown', (e) => {
-    if (!folder || e.altKey || nav.contains(e.target)) return;
+  // The panel receives focus on open, before a card has been selected.
+  // Keep camera and selection commands here even when a toolbar button has focus.
+  viewport.parentElement.addEventListener('keydown', (e) => {
+    if (!folder || e.defaultPrevented || e.altKey || e.isComposing || e.keyCode===229 || e.target.closest('input,textarea,select,[contenteditable]')) return;
     const cmd = e.ctrlKey || e.metaKey;
-    if (cmd && e.code === 'KeyA') setSelected(new Set(scene.map((r) => r.key)));
-    else if (e.key === 'Escape' && gesture) {
+    if (!cmd && ['+','=','-','0'].includes(e.key)) {
+      if (!gesture) changeSize(e.key==='0'?0:e.key==='-'?-1:1);
+    } else if (!cmd && !e.shiftKey && e.code === 'KeyF') {
+      if (!gesture) frame();
+    } else if (cmd && !e.shiftKey && e.code === 'KeyA') {
+      if (!gesture) setSelected(new Set(scene.map((r) => r.key)));
+    } else if (e.key === 'Escape' && gesture) {
       skipClick = true;
       clearGesture();
     } else if (e.key === 'Escape' && selected.size) setSelected(new Set());
     else if ((e.key === 'Enter' || e.key === ' ') && rowOf(e.target)?.kind === 'ink')
       setSelected(new Set(groupOf(rowOf(e.target))));
-    else if ((cmd && e.code === 'KeyG') || e.key === 'Delete' || e.key === 'Backspace') {
-      /* leave the background map untouched */
-    } else if (!cmd && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+    else if (cmd && e.code === 'KeyG') {
+      if (!e.repeat) runSelection(e.shiftKey ? 'ungroup' : 'group');
+    } else if (!cmd && !e.shiftKey && (e.key === 'Delete' || e.key === 'Backspace')) {
+      if (!e.repeat) runSelection('delete');
+    } else if (!cmd && !gesture && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
       const row = rowOf(e.target),
         keys = selected.size ? selected : row ? new Set(groupOf(row)) : null;
       const d = e.shiftKey ? 30 : 8,
         dx = e.key === 'ArrowRight' ? d : e.key === 'ArrowLeft' ? -d : 0,
         dy = e.key === 'ArrowDown' ? d : e.key === 'ArrowUp' ? -d : 0;
-      if (keys) {
+      if(tiled){
+        stepTile(tiles,scene,row,e.key);
+        const next=rowOf(document.activeElement);
+        if(e.shiftKey && next)selectTileRange(next,false,row);
+      }
+      else if (keys) {
         const origin = { x: camera.x, y: camera.y };
         commit(keys, origin, folder.id, { x: origin.x + dx, y: origin.y + dy });
       } else {
         camera.x += dx / camera.zoom;
+        camera.autoFit = false;
         camera.y += dy / camera.zoom;
         fitFirst = false;
         paintCamera();
@@ -581,13 +726,14 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
     e.stopPropagation();
   });
   viewport.addEventListener('focusin', (e) => {
-    if (!camera || !e.target.matches(':focus-visible')) return;
+    if (tiled || !camera || !e.target.matches(':focus-visible')) return;
     const row = rowOf(e.target);
     if (!row) return;
     const target = row.el.getBoundingClientRect(),
       box = viewport.getBoundingClientRect();
     if (target.right < box.left || target.left > box.right || target.bottom < box.top || target.top > box.bottom) {
       camera.x = row.x + (row.kind === 'ink' ? row.w / 2 : 0);
+      camera.autoFit = false;
       camera.y = row.y + (row.kind === 'ink' ? row.h / 2 : 0);
       fitFirst = false;
       paintCamera();
@@ -598,25 +744,36 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
       if (row.kind === 'ink') row.el.style.color = boardInk(row.item).stroke || 'currentColor';
   });
   function close() {
+    stopPreviews?.();
+    stopPreviews=null;
     if (gesture) clearGesture();
+    if(camera && tiled)camera.scroll=tiles.scrollTop;
     folder = null;
     camera = null;
     scene = [];
     edges = [];
     byKey.clear();
     selected.clear();
+    tileAnchorKey=null;
     lines.replaceChildren();
     drawings.replaceChildren();
     cards.replaceChildren();
+    tiles.replaceChildren();
+    totals.textContent='';
     empty.hidden = true;
   }
-  function show(next, area, children, noteLabel, noteIcon) {
+  function show(next, area, children, noteLabel, noteIcon, preferences) {
     let cameras = savedCameras.get(next);
     if (!cameras) {
       cameras = new Map();
       savedCameras.set(next, cameras);
     }
     const changed = folder?.id !== area.id || cameras.get(area.id) !== camera;
+    const nextTiles = !area.grid && preferences.mode==='tiles';
+    const switching=nextTiles!==tiled;
+    const focused = rowOf(document.activeElement)?.key;
+    if(gesture && (switching || tiled && tileSort!==preferences.sort))clearGesture();
+    if(tiled && camera && !viewport.closest('[hidden]'))camera.scroll=tiles.scrollTop;
     if (changed) {
       close();
       folder = area;
@@ -625,11 +782,26 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
       camera = cameras.get(area.id);
       if (!camera) {
         const anchor = finitePoint(area.anchor) ? area.anchor : { x: 0, y: 0 };
-        camera = { ...anchor, zoom: 1 };
+        camera = { ...anchor, zoom: 1, autoFit:true };
         cameras.set(area.id, camera);
         fitFirst = true;
-      } else fitFirst = false;
+      } else fitFirst = !!camera.autoFit;
     }
+    if(switching){
+      if(!nextTiles)fitFirst=!!camera.autoFit;
+      selected.clear();
+      tileAnchorKey=null;
+      skipClick=false;
+    }
+    if(!changed && tileSort!==preferences.sort)camera.scroll=0;
+    tiled=nextTiles;
+    tileSize=preferences.size;
+    tileSort=preferences.sort;
+    viewport.classList.toggle('is-tiles',tiled);
+    tiles.hidden=!tiled;
+    world.hidden=tiled;
+    fit.hidden=tiled;
+    totals.hidden=!tiled;
     seats.hidden = !area.grid;
     if (area.grid) {
       const {grid}=area,x=gridSpacing(grid),y=gridRowSpacing(grid);
@@ -638,13 +810,13 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
         height:y*grid.rows+'px',backgroundSize:x+'px '+y+'px'
       });
     }
-    const focused = rowOf(document.activeElement)?.key,
-      rows = [];
+    const rows = [];
     const cardBatch = document.createDocumentFragment(),
       inkBatch = document.createDocumentFragment(),
       linkBatch = document.createDocumentFragment();
     for (const child of children) {
       const el = button(child.label, child.icon, () => openFolder(child.item.id), 'map-folder-card folder-child');
+      el.style.setProperty('--folder-tint',child.item.color);
       el.dataset.dragArea = child.item.id;
       el.dataset.folderTarget = child.item.id;
       el.append(Object.assign(document.createElement('span'), { textContent: child.label }));
@@ -652,6 +824,7 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
       const p = finitePoint(location) ? location : { x: 0, y: 0 };
       rows.push({
         kind: 'child',
+        label:child.label,
         key: 'child:' + child.item.id,
         item: child.item,
         x: p.x,
@@ -660,21 +833,23 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
         h: 44,
         el
       });
-      cardBatch.append(el);
+      if(!tiled)cardBatch.append(el);
     }
     const notes = next.notes.filter((n) => n.areaId === area.id);
     for (const [index, item] of notes.entries()) {
       const position = finitePoint(item) ? item : { x: (index % 8) * 90, y: Math.floor(index / 8) * 90 };
       const style = appearanceOf(item), radius = style.radius ?? contentRadius(item),
         diameter = 2 * (area.grid ? seatedRadius(radius,area.grid) : radius);
-      const el = button(noteLabel(item), noteIcon(item), () => openNote(item.id), 'map-folder-card folder-note');
+      const label=noteLabel(item);
+      const el = button(label, noteIcon(item), () => openNote(item.id), 'map-folder-card folder-note');
       el.dataset.noteId = item.id;
-      el.style.width = el.style.height = diameter + 'px';
+      if(!tiled)el.style.width = el.style.height = diameter + 'px';
       el.style.setProperty('--folder-tint', mapNoteColor(style, area.color, item.color));
       el.prepend(shapeSvg(style.shape));
-      el.append(Object.assign(document.createElement('span'), { textContent: noteLabel(item) }));
+      el.append(Object.assign(document.createElement('span'), { textContent: label }));
       rows.push({
         kind: 'note',
+        label,
         key: 'note:' + item.id,
         item,
         groupId: item.mapGroupId,
@@ -684,9 +859,9 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
         h: diameter,
         el
       });
-      cardBatch.append(el);
+      if(!tiled)cardBatch.append(el);
     }
-    for (const item of next.mapInk || [])
+    if(!tiled)for (const item of next.mapInk || [])
       if (item?.areaId === area.id && finitePoint(item) && item.w > 0 && item.h > 0) {
         const el = strokeElement(item);
         rows.push({
@@ -714,10 +889,38 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
       if (changed || rows.some((r) => groups.has(r.groupId) && !gesture.keys.has(r.key))) clearGesture();
     }
     byKey = nextByKey;
-    scene = rows;
+    revealDrawings.hidden=!tiled || !next.mapInk?.some(item=>item.areaId===area.id);
+    if(!revealDrawings.hidden){
+      const label=tr('Рисунки на карте','Drawings on map');
+      revealDrawings.lastElementChild.textContent=label;
+      revealDrawings.title=label;
+      revealDrawings.setAttribute('aria-label',label);
+    }
+    stopPreviews?.();
+    scene = tiled ? renderTiles(tiles,next,rows,preferences) : rows;
+    stopPreviews = tiled && tileSize===2 ? watchTilePreviews(tiles,scene) : null;
+    look.hidden=!tiled || !notes.length;
+    if(tiled){
+      const label=tr('Быстрый просмотр','Quick Look');
+      look.querySelector('span').textContent=label;
+      look.lastElementChild.textContent=tr('Пробел','Space');
+      look.title=label+' · '+look.lastElementChild.textContent;
+      look.setAttribute('aria-label',label);
+      const counts=[];
+      if(children.length)counts.push(tr('Папок: {count}','Folders: {count}',{count:children.length}));
+      counts.push(tr('Заметок: {count}','Notes: {count}',{count:notes.length}));
+      tileSummary=counts.join(' · ');
+      tiles.scrollTop=camera.scroll || 0;
+      less.disabled=tileSize===0;
+      more.disabled=tileSize===2;
+      size.textContent=[tr('Мелкие','Small'),tr('Средние','Medium'),tr('Крупные','Large')][tileSize];
+    }else{
+      tiles.replaceChildren();
+      totals.textContent='';
+    }
     edges = [];
     const seen = new Set();
-    for (const item of notes)
+    if(!tiled)for (const item of notes)
       for (const id of item.links || []) {
         const a = byKey.get('note:' + item.id),
           b = byKey.get('note:' + id);
@@ -736,17 +939,21 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
     cards.replaceChildren(cardBatch);
     drawings.replaceChildren(inkBatch);
     lines.replaceChildren(linkBatch);
-    empty.textContent = tr('Перетащите сюда заметки или файлы', 'Drop notes or files here');
+    empty.textContent = revealDrawings.hidden
+      ? tr('Перетащите сюда заметки или файлы', 'Drop notes or files here')
+      : tr('В этой папке только рисунки. Откройте «Карту», чтобы их увидеть.', 'This folder only contains drawings. Open Map to see them.');
     empty.hidden = !!scene.length || !!area.grid;
-    viewport.setAttribute('aria-label', tr('Карта папки', 'Folder map'));
+    viewport.setAttribute('aria-label', tiled ? tr('Плитки папки','Folder tiles') : tr('Карта папки', 'Folder map'));
     for (const [el, label] of [
-      [less, tr('Отдалить', 'Zoom out')],
-      [more, tr('Приблизить', 'Zoom in')],
+      [less, tiled ? tr('Уменьшить значки','Decrease icon size') : tr('Отдалить', 'Zoom out')],
+      [more, tiled ? tr('Увеличить значки','Increase icon size') : tr('Приблизить', 'Zoom in')],
+      [size, tiled ? tr('Средний размер значков','Reset icon size') : tr('Масштаб 100%','Zoom to 100%')],
       [fit, tr('Показать содержимое целиком', 'Fit folder contents')]
     ]) {
       el.title = label;
       el.setAttribute('aria-label', label);
     }
+    if(tiled && notes.length && tileSize===1)more.title=tr('Крупные плитки с миниатюрами','Large tiles with previews');
     applyPreview();
     if (fitFirst) frame();
     else paintCamera();
@@ -757,9 +964,29 @@ export function mountFolderSurface(viewport, { button, onDrop, openNote, openFol
       if (kind !== 'ink')
         el.classList.toggle('is-match', kind === 'child' ? areas.has(item.id) : !!found?.has(item.id));
   }
+  function revealNote(id){
+    const row=byKey.get('note:'+id);
+    if(!row || !camera || viewport.closest('[hidden]'))return null;
+    if(tiled){
+      const cell=row.el.parentElement;
+      if(cell.offsetTop<tiles.scrollTop || cell.offsetTop+cell.offsetHeight>tiles.scrollTop+tiles.clientHeight)
+        tiles.scrollTop=cell.offsetTop-(tiles.clientHeight-cell.offsetHeight)/2;
+    }else{
+      camera.x=row.x;camera.y=row.y;camera.zoom=Math.max(.85,camera.zoom);
+      camera.autoFit=false;fitFirst=false;paintCamera();
+    }
+    // Keep the search result recognizable until the user moves focus.
+    row.el.classList.add('is-located');
+    row.el.addEventListener('blur',()=>row.el.classList.remove('is-located'),{once:true});
+    row.el.focus({preventScroll:true});
+    return row.el;
+  }
   return {
     show,
     close,
+    revealNote,
+    card:(kind,id)=>byKey.get((kind==='area'?'child':'note')+':'+id)?.el,
+    get busy(){return !!gesture},
     pointAt,
     freePoint,
     highlight,

@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const quickMapUXCases = {
@@ -9,7 +10,7 @@ export const quickMapUXCases = {
       await seed({areas:[],notes:[{id:'ideas',title:'Ideas',type:'quick',x:0,y:0,pinned:true,body:[
         {id:'older',type:'paragraph',created:1,runs:[{text:'Existing entry'}]}
       ],plain:'Existing entry',tags:[],links:[]}]});
-      await page.locator('#language-select').selectOption(language);
+      await selectLanguage(page,language);
       await page.waitForFunction(mode=>document.documentElement.dataset.theme===mode,theme);
       await page.evaluate(()=>{
         window.micRequests=0;
@@ -73,7 +74,7 @@ export const quickMapUXCases = {
       assert.deepEqual(await page.locator('.ve-quick-entry-text').allTextContents(),['New entry 360','New entry 980','Existing entry']);
 
       await seed({areas:[],notes:[]});
-      await page.locator('#language-select').selectOption(language);
+      await selectLanguage(page,language);
       await page.getByRole('button',{name:ru?'Добавить':'Add',exact:true}).click();
       await page.getByRole('menuitem',{name:ru?'Быстрая заметка':'Quick note',exact:true}).click();
       assert.equal(await input.inputValue(),'');

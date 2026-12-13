@@ -184,6 +184,9 @@ func TestForgetSuspendedRevokesKeysAndAllowsFinalSave(t *testing.T) {
 		t.Fatal("missing cached key")
 	}
 	sessions.SetRevoking(true)
+	if payload, err := sessions.Open(store, active, folderPassword); payload != "" || !errors.Is(err, vault.ErrLocked) {
+		t.Fatal("password reopen accepted while keys were being revoked", err)
+	}
 	if got, err := sessions.Resume(store, away); got != "" || !errors.Is(err, vault.ErrLocked) {
 		t.Fatal("resume accepted while keys were being revoked", err)
 	}

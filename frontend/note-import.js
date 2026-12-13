@@ -4,6 +4,7 @@ import { appearanceOf, contentRadius } from './icons/node-art.js';
 import { measureContour } from './map-contours.js';
 import { slotGridBounds } from './map-slots.js';
 import { sameWorkspaceValue } from './workspace-merge.js';
+import { clearLayoutPosition } from './folder-layout.js';
 
 // Leave room under the bubbles and between typical one-line bookmark titles.
 const placementGap = 44;
@@ -120,19 +121,6 @@ export function planNoteImport(space, files, {name, bounds, center}) {
   return {...batch, root};
 }
 
-// For one axis find the nearest translation outside all forbidden open intervals.
-// Touching the end of an interval already provides the space reserved for captions.
-function clearOffset(intervals) {
-  intervals.sort((a, b) => a[0] - b[0]);
-  let left = 0, right = 0;
-  for (const [lo, hi] of intervals) if (lo < right && right < hi) right = hi;
-  for (let i = intervals.length - 1; i >= 0; i--) {
-    const [lo, hi] = intervals[i];
-    if (lo < left && left < hi) left = lo;
-  }
-  return -left < right ? left : right;
-}
-
 export function planImportedAreaLayout(space, areaId) {
   const root = space.areas.find(area => area.id === areaId);
   if (!root || !isMapFolder(root)) return null;
@@ -167,7 +155,7 @@ export function planImportedAreaLayout(space, areaId) {
     if (!Number.isFinite(note.x) || !Number.isFinite(note.y)) continue;
     if (grids.has(note.areaId)) continue; // The complete grid already reserves its space.
     const folder = folders.get(note.areaId);
-    if (folder && !note.pinned && !note.mapGroupId) {
+    if (folder && !note.pinned && !note.mapGroupId && !Number.isInteger(note.slot)) {
       folder.notes.push(note);
     } else {
       const r = radiusOf(note);
@@ -186,19 +174,10 @@ export function planImportedAreaLayout(space, areaId) {
   // Keep the centre of the movable notes in place, unless that would cover an existing item.
   offsetX /= positions.length;
   offsetY /= positions.length;
-  const horizontal = [], vertical = [];
-  for (const {left, right, top, bottom} of obstacles) {
-    if (offsetY < bottom + placementGap && offsetY + layout.height > top - placementGap)
-      horizontal.push([left - layout.width - offsetX - placementGap, right - offsetX + placementGap]);
-    if (offsetX < right + placementGap && offsetX + layout.width > left - placementGap)
-      vertical.push([top - layout.height - offsetY - placementGap, bottom - offsetY + placementGap]);
-  }
-  const dx = clearOffset(horizontal), dy = clearOffset(vertical);
-  if (Math.abs(dx) <= Math.abs(dy)) offsetX += dx;
-  else offsetY += dy;
+  const origin = clearLayoutPosition(layout, offsetX, offsetY, obstacles, placementGap);
   const before = [], after = [];
   for (const {note, x, y} of positions) {
-    const nextX = x + offsetX, nextY = y + offsetY;
+    const nextX = x + origin.x, nextY = y + origin.y;
     if (Math.abs(note.x - nextX) < 1e-6 && Math.abs(note.y - nextY) < 1e-6) continue;
     before.push({id:note.id, x:note.x, y:note.y});
     after.push({id:note.id, x:nextX, y:nextY});

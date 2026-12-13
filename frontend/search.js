@@ -73,7 +73,7 @@ export function watchSearchMap(options) {
   }
   return watch
 }
-export function openSearch({notes, areas=[], spaceName, onOpen, onShowOnMap, initialQuery='', initialState={}, onDismiss, onClose, signal}) {
+export function openSearch({notes, areas=[], spaceName, onOpen, onShowOnMap, onReveal, inFolder, onCreate, defaultArea=null, initialQuery='', initialState={}, onDismiss, onClose, signal}) {
   if(signal?.aborted)return
   const previous=document.activeElement
   const selection=previous?.isContentEditable?window.getSelection():null
@@ -117,6 +117,12 @@ export function openSearch({notes, areas=[], spaceName, onOpen, onShowOnMap, ini
   mapAction.setAttribute('aria-keyshortcuts',shortcutAria('Control+Enter'))
   summaryText.append(status,recovery);summaryRow.append(summaryText)
   if(onShowOnMap)summaryRow.append(mapAction)
+  const create=el('button','button secondary vs-create'),createLabel=el('span'),destination=el('small')
+  create.type='button';create.hidden=true
+  create.innerHTML=icon('plus')
+  const details=el('span','vs-create-details')
+  details.append(createLabel,destination)
+  create.append(details)
   const announcement=el('div','vs-announcement')
   announcement.setAttribute('role','status')
   status.setAttribute('aria-hidden','true')
@@ -124,7 +130,7 @@ export function openSearch({notes, areas=[], spaceName, onOpen, onShowOnMap, ini
   results.setAttribute('aria-label',tr('Результаты поиска','Search results'))
   const rows=el('div','vs-rows')
   rows.setAttribute('role','presentation');results.append(rows)
-  panel.append(heading,queryRow,filters.element,summaryRow,results,announcement);shade.append(panel);document.body.append(shade)
+  panel.append(heading,queryRow,filters.element,summaryRow,create,results,announcement);shade.append(panel);document.body.append(shade)
   const background=document.querySelector('.vd-editor')||document.getElementById('shell')
   const wasInert=background?.inert
   if(background)background.inert=true
@@ -241,6 +247,23 @@ export function openSearch({notes, areas=[], spaceName, onOpen, onShowOnMap, ini
     const target=(note.modified||0)===result.modified?searchTarget(note,result.position||tagPosition(byId.get(id).entry,result.tag)):null
     close();onOpen?.(id,saved,target)
   }
+  function offerCreation(){
+    const title=query.value.trim()
+    // A missing tag, regular expression or body match isn't a suggested note title.
+    if(!onCreate || !title || title.startsWith('#') || flags.regex || flags.pinned ||
+       (type.value && type.value!=='text') || (field.value && field.value!=='title'))return
+    const areaId=area.value==='_none'?null:area.value || defaultArea
+    const place=areaId?filters.areaLabels.get(areaId):tr('Основная карта','Main map')
+    if(!place)return
+    createLabel.textContent=tr('Создать «{name}»','Create “{name}”',{name:title})
+    destination.textContent=place
+    create.title=createLabel.textContent+' · '+place
+    create.hidden=false
+    create.onclick=()=>{
+      if(closed || create.hidden || displayed!==serial || list.length)return
+      close();onCreate(title,areaId)
+    }
+  }
   mapAction.onclick=()=>{
     if(closed || mapAction.disabled || displayed!==serial)return
     const hits=[]
@@ -303,22 +326,40 @@ export function openSearch({notes, areas=[], spaceName, onOpen, onShowOnMap, ini
     const row=mounted.get(i)
     if(row && list[i]){
       row.replaceChildren(...createRow(i).childNodes)
-      const count=row.nextElementSibling?.querySelector('.vs-hit-count')
+      const count=rowContainer(row).querySelector('.vs-hit-count')
       if(count)count.textContent=occurrences.quantity(list[i].id)
     }
   }
   function rowContainer(row){return row.parentElement?.classList.contains('vs-hit-row')?row.parentElement:row}
   function wrapRow(i,row){
-    if(!list[i].multiple)return row
-    const shell=el('div','vs-hit-row'),browse=el('button','vs-browse-hits')
+    if(!list[i].multiple && !onReveal)return row
+    const shell=el('div','vs-hit-row')
     shell.setAttribute('role','presentation');shell.style.top=row.style.top
+    shell.append(row)
+    if(onReveal){
+      const {id}=list[i], {entry}=byId.get(id)
+      const folder=inFolder?.(entry.areaId)
+      const locate=el('button','vs-locate')
+      locate.type='button';locate.tabIndex=i===active?0:-1
+      locate.title=folder?tr('Показать в папке','Show in folder'):tr('Показать на карте','Show on map')
+      locate.setAttribute('aria-label',locate.title+' · '+entry.title)
+      locate.innerHTML=icon(folder?'folder':'map')
+      locate.onfocus=()=>mark(i)
+      locate.onclick=()=>{
+        if(closed || results.inert || displayed!==serial || !byId.has(id))return
+        close();onReveal(id)
+      }
+      shell.append(locate)
+    }
+    if(!list[i].multiple)return shell
+    const browse=el('button','vs-browse-hits')
     browse.type='button';browse.tabIndex=-1
     browse.title=tr('Совпадения в «{title}»','Matches in “{title}”',{title:byId.get(list[i].id).entry.title})
     browse.setAttribute('aria-label',browse.title)
     browse.append(el('span','vs-hit-count',occurrences.quantity(list[i].id)))
     browse.insertAdjacentHTML('beforeend',icon('chevron'))
     browse.onclick=()=>{mark(i,true);occurrences.browse();query.focus({preventScroll:true})}
-    shell.append(row,browse)
+    shell.append(browse)
     return shell
   }
   function paint(){
@@ -345,7 +386,11 @@ export function openSearch({notes, areas=[], spaceName, onOpen, onShowOnMap, ini
   function mark(index,reveal=false){
     const oldIndex=active
     const previous=mounted.get(active)
-    if(previous){previous.classList.remove('vs-active');previous.tabIndex=-1;previous.setAttribute('aria-selected','false')}
+    if(previous){
+      previous.classList.remove('vs-active');previous.tabIndex=-1;previous.setAttribute('aria-selected','false')
+      const locate=rowContainer(previous).querySelector('.vs-locate')
+      if(locate)locate.tabIndex=-1
+    }
     active=index
     occurrences.select(list[index])
     if(oldIndex!==index)redrawAt(oldIndex)
@@ -358,6 +403,8 @@ export function openSearch({notes, areas=[], spaceName, onOpen, onShowOnMap, ini
     const current=mounted.get(index)
     if(current){
       current.classList.add('vs-active');current.tabIndex=0;current.setAttribute('aria-selected','true')
+      const locate=rowContainer(current).querySelector('.vs-locate')
+      if(locate)locate.tabIndex=0
       query.setAttribute('aria-activedescendant',current.id)
     }else query.removeAttribute('aria-activedescendant')
   }
@@ -400,6 +447,7 @@ export function openSearch({notes, areas=[], spaceName, onOpen, onShowOnMap, ini
     else if(noteCount)summary=tr('Заметки с отдельным паролем скрыты из общего поиска.','Notes with their own password are excluded from workspace search.')
     else summary=tr('В этом пространстве пока нет заметок','This workspace has no notes yet')
     showStatus(summary,'ready')
+    if(!list.length)offerCreation()
     if(list.length){
       const index=restoreId?list.findIndex(match=>match.id===restoreId):-1
       results.scrollTop=index<0?0:index*rowHeight
@@ -488,7 +536,8 @@ export function openSearch({notes, areas=[], spaceName, onOpen, onShowOnMap, ini
   function schedule(delay){
     clearTimeout(timer);clearTimeout(fallbackTimer);serial++;pendingAction=null
     mapAction.disabled=true
-    if(document.activeElement===recovery)query.focus({preventScroll:true})
+    if(document.activeElement===recovery || document.activeElement===create)query.focus({preventScroll:true})
+    create.hidden=true;create.onclick=null
     recovery.hidden=true;query.removeAttribute('aria-invalid');query.removeAttribute('aria-describedby')
     // Reuse the worker's copy of the workspace for ordinary queries. A regex
     // can run indefinitely, so still interrupt it immediately when superseded.

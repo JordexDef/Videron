@@ -57,7 +57,7 @@ export function openQuickNoteCapture({spaceId, noteId, rememberDraft = false, ti
   if (noteId && active?.noteId === noteId && active.spaceId === spaceId) {
     active.focus();
     if (startDictation) active.dictate();
-    return active.suspend;
+    return active;
   }
   dismissQuickNoteCapture();
   const events = new AbortController(), {signal} = events;
@@ -119,11 +119,51 @@ export function openQuickNoteCapture({spaceId, noteId, rememberDraft = false, ti
   refreshSave();
   actions.append(save);
 
+  // Protected drafts may only live in this input. Escape must not park them
+  // in the workspace cache or silently erase them. Locking still calls close().
+  let decision;
+  function resumeEditing() {
+    if (!decision) return;
+    decision.remove();
+    decision = null;
+    actions.hidden = false;
+  }
+  function askDiscard() {
+    const question = tr('Отбросить черновик?', 'Discard draft?');
+    decision = node('div', 'quick-capture-decision');
+    decision.setAttribute('role', 'group');
+    decision.setAttribute('aria-label', question);
+    const resume = node('button', 'button secondary', tr('Продолжить', 'Continue editing'));
+    const discard = node('button', 'button quick-capture-discard', tr('Отбросить', 'Discard'));
+    resume.type = discard.type = 'button';
+    resume.onclick = focus;
+    discard.onclick = () => close();
+    decision.append(node('span', '', question), resume, discard);
+    actions.hidden = true;
+    panel.append(decision);
+    resume.focus({preventScroll:true});
+  }
+
   const size = new ResizeObserver(measure);
   function focus() { input.focus({preventScroll:true}); }
   function suspend() { close(false, true); }
+  function escape() {
+    if (busy || closed) return;
+    if (voice?.busy()) voice.cancel(true);
+    else if (decision) focus();
+    else if (!rememberDraft && input.value.trim()) askDiscard();
+    else close(true, true);
+  }
+  function canLeave() {
+    if (closed || rememberDraft) return true;
+    if (busy || voice?.busy()) { focus(); return false; }
+    if (!input.value.trim()) return true;
+    if (!decision) askDiscard();
+    else decision.querySelector('button').focus({preventScroll:true});
+    return false;
+  }
   function dictate() {if (!closed && !voice?.busy()) void voice?.start();}
-  active = {spaceId, noteId, rememberDraft, close, suspend, position, focus, dictate};
+  active = {spaceId, noteId, rememberDraft, close, suspend, escape, canLeave, position, focus, dictate};
   document.body.append(panel);
   size.observe(panel);
   measure();
@@ -172,7 +212,9 @@ export function openQuickNoteCapture({spaceId, noteId, rememberDraft = false, ti
     if (restoreFocus) (focusTarget || (typeof anchor?.focus === 'function' ? anchor : null))?.focus({preventScroll:true});
   }
 
+  input.addEventListener('focus', resumeEditing, {signal});
   input.addEventListener('input', () => {
+    resumeEditing();
     error.hidden = true;
     refreshSave();
   }, {signal});
@@ -189,9 +231,7 @@ export function openQuickNoteCapture({spaceId, noteId, rememberDraft = false, ti
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      if (busy) return;
-      if (voice?.busy()) voice.cancel(true);
-      else close(true, true);
+      if (!event.repeat) escape();
     } else if (event.key === 'Enter' && primaryCommand(event) && !event.shiftKey) {
       event.preventDefault();
       event.stopPropagation();
@@ -225,5 +265,5 @@ export function openQuickNoteCapture({spaceId, noteId, rememberDraft = false, ti
     }
   }, {signal});
   if (startDictation) dictate();
-  return suspend;
+  return active;
 }

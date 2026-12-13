@@ -4,13 +4,13 @@ import {folderLabel} from './folder-links.js';
 import {createWorkspaceActivity} from './workspace-activity.js';
 import {createPasswordField} from './vault-password-field.js';
 
-function element(tag,className,text){
+export function element(tag,className,text){
   const node=document.createElement(tag);
   if(className)node.className=className;
   if(text!==undefined)node.textContent=text;
   return node;
 }
-function button(text,className,action){
+export function button(text,className,action){
   const b=element('button',className,text);
   b.type='button';b.onclick=action;
   return b;
@@ -43,7 +43,12 @@ export function checkLabel(label){
   return {row,input};
 }
 
-export function spaceEncryptionFields(projectProtected,required=false){
+export function unencryptedSyncHint(){
+  return tr('Сервер сможет читать заметки без отдельного пароля и их историю.',
+    'The server will be able to read notes without a separate password and their history.');
+}
+
+export function spaceEncryptionFields(projectProtected,required=false,{sync=false}={}){
   const row=element('div'),choice=checkLabel(tr('Зашифровать пространство','Encrypt space'));
   const fields=element('div','space-passphrase'),error=element('div','vault-error');
   error.setAttribute('role','alert');
@@ -58,6 +63,8 @@ export function spaceEncryptionFields(projectProtected,required=false){
   const password=field(tr('Пароль (от 8 символов)','Password (8+ characters)'),'space-password');
   const confirm=field(tr('Повторите пароль','Confirm password'),'space-confirm');
   fields.append(error);row.append(choice.row,fields);
+  const notice=sync?element('p','space-hint',unencryptedSyncHint()):null;
+  if(notice)row.append(notice);
   function clearError(){
     error.textContent='';password.removeAttribute('aria-invalid');confirm.removeAttribute('aria-invalid');
   }
@@ -67,6 +74,7 @@ export function spaceEncryptionFields(projectProtected,required=false){
   }
   function setAvailable(available){
     row.hidden=!available;fields.hidden=!available || !choice.input.checked;
+    if(notice)notice.hidden=!available || choice.input.checked;
     password.disabled=confirm.disabled=fields.hidden;
     if(fields.hidden)clear();
   }

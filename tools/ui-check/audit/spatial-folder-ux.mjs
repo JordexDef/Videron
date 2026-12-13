@@ -81,6 +81,7 @@ export async function exerciseSpatialFolder({page:p,primary,readSpace,reopen}){
   });
   await marker.click();
   await desk.evaluate(el=>Promise.all(el.getAnimations().map(anim=>anim.finished.catch(()=>{}))));
+  await desk.locator('[data-folder-view="map"]').click();
   const surface=desk.locator('.map-folder-items'), vb=await box(surface);
   const destination={x:vb.x+vb.width*.49,y:vb.y+vb.height*.48};
   // Use an exposed point on the frame even when the folder covers the right

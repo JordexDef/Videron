@@ -6,6 +6,7 @@ import {
   indentOnInput, StreamLanguage, tags, json, javascript, python, sql, html, css
 } from './vendor/codemirror/editor-core.js'
 import { tr, getLanguage } from './i18n.js'
+import {fieldView,restoreFieldView} from './editor-view.js'
 import { isLightTheme } from './theme.js'
 import { historyDirection, isMacPlatform, primaryCommand, shortcutAria, shortcutLabel } from './shortcuts.js'
 import { editorButton, noteRelations, noteDetails, notePrivacyButton, noteSearchButton,
@@ -16,7 +17,8 @@ import { transformDataLines } from './data-transform.js'
 import { lineEndingSupport, sourceSlice, insertedEndings, tableTransformEndings, editorOffset } from './data-line-endings.js'
 import { textDocument, buildDataDocument } from './data-document.js'
 import { dataExtensions as extensions, dataFileLanguage, readTextFile } from './data-files.js'
-import { captureDataHistory, restoreDataHistory, dataTitle, dataTitleSupport, changeDataTitle } from './data-editor-history.js'
+import { captureDataHistory, restoreDataHistory, dataTitle, dataTitleSupport, changeDataTitle,
+  dataDetailsChange, changeDataDetails } from './data-editor-history.js'
 import { mountDelimitedGrid } from './delimited-grid.js'
 import { detectDelimitedFormat, delimiterSampleLimit } from './delimited-format.js'
 import { mountAgentTaskList } from './agent-task-list.js'
@@ -138,7 +140,16 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
   let hasHeader = note.dataHasHeader !== false, docRevision = 0, lastTableView, gridFormat
   const languageSlot = new Compartment(), themeSlot = new Compartment(), historySlot = new Compartment()
   const tagNav = createTagNavigator({root,notes,noteId:note.id,onOpenNote:onOpenNote && navigateTo})
-  const details = noteDetails({root,note,notes,areas,current:() => relations,update(patch,point) {
+  const details = noteDetails({root,note,notes,areas,current:() => relations,update(patch,point,replaying) {
+    if (!replaying) {
+      commitTitle()
+      const before=details.snapshot()
+      const after={relations:{...relations,...patch},point:point ?? before.point}
+      const spec={effects:changeDataDetails(before,after),annotations:isolateHistory.of('full')}
+      if (tableState) applyTableTransaction(tableState.update(spec))
+      else view.dispatch(spec)
+      return
+    }
     relations = {...relations,...patch}; onChange?.({...patch,...point}); details.sync()
   },openNote:onOpenNote && navigateTo,openTag:onOpenNote && tagNav.open})
   header.append(editorButton(backLabel,'back',goBack,true),element('span','ve-head-divider'),title,saveIndicator ?? element('span','ve-spacer'))
@@ -307,6 +318,8 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
     EditorView.contentAttributes.of({'aria-label':tr('Содержимое заметки данных','Data note contents'), spellcheck:'false'}),
     placeholder(tr('Введите данные или вставьте файл…','Type data or insert a file…')),
     EditorView.updateListener.of(update => {
+      const changes=update.transactions.map(dataDetailsChange).filter(Boolean)
+      for (const change of changes) details.replay(change)
       reflectTitle(update.startState,update.state)
       if (update.docChanged) {
         docRevision++
@@ -314,7 +327,7 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
           transaction.isUserEvent('input.transform') || transaction.isUserEvent('input.import'))) running?.abort()
         scheduleFlush()
       }
-      if (update.docChanged || update.selectionSet || dataTitle(update.startState)!==dataTitle(update.state)) status(update.state)
+      if (update.docChanged || update.selectionSet || changes.length || dataTitle(update.startState)!==dataTitle(update.state)) status(update.state)
     })
   ]
   const restored = restoreDataHistory(historySession?.take(),source,title.value)
@@ -358,6 +371,7 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
   function focusContent() { if (grid) grid.focus(); else view.focus() }
   function releaseTable() {
     if (grid) {
+      grid.finishCell()
       lastTableView = {format:gridFormat, revision:docRevision, state:grid.snapshot()}
       grid.destroy(); grid = null
     }
@@ -380,6 +394,8 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
     field?.select()
   }
   function applyTableTransaction(transaction) {
+    const change=dataDetailsChange(transaction)
+    if (change) details.replay(change)
     reflectTitle(tableState,transaction.state)
     tableState = transaction.state
     if (transaction.docChanged) { textScroll = undefined; docRevision++; scheduleFlush() }
@@ -387,7 +403,8 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
   }
   function applyHistory(command,focus=true) {
     if (grid) {
-      if (command({state:tableState,dispatch:applyTableTransaction})) {
+      const previous=tableState.doc
+      if (command({state:tableState,dispatch:applyTableTransaction}) && previous!==tableState.doc) {
         flush()
         grid.refresh(source)
       }
@@ -448,6 +465,16 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
       onHeaderChange(enabled) {
         hasHeader = enabled
         onChange?.({dataHasHeader:enabled})
+      },
+      onCellChange({from,to,insert}) {
+        const start=editorOffset(tableState,source,from), end=editorOffset(tableState,source,to)
+        const inserted=textDocument(insert)
+        applyTableTransaction(tableState.update({changes:{from:start,to:end,insert:inserted},
+          effects:insertedEndings(tableState,start,end,insert,inserted),
+          annotations:[Transaction.userEvent.of('input.cell'),isolateHistory.of('full')]}))
+        source=source.slice(0,from)+insert+source.slice(to)
+        sourceDoc=tableState.doc
+        return source
       },
       async onChange(text,signal) {
         const current = grid, original = tableState.doc
@@ -527,12 +554,58 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
       taskEnded(task,label)
     }
   }
+  function receiveDrop({text},x,y,commit) {
+    if (finished || running || !text || !view || !view.scrollDOM.contains(document.elementFromPoint(x,y))) return
+    const pos=view.posAtCoords({x,y},false)
+    if (pos==null) return
+    if (!commit) {
+      const rect=view.coordsAtPos(pos)
+      if (rect) return {left:rect.left,top:rect.top,height:rect.bottom-rect.top}
+      return
+    }
+    const insert=view.state.toText(text)
+    view.dispatch({changes:{from:pos,insert},selection:{anchor:pos+insert.length},
+      effects:insertedEndings(view.state,pos,pos,text,insert),
+      annotations:[Transaction.userEvent.of('input.drop'),isolateHistory.of('full')]})
+    view.focus()
+    return true
+  }
   function focus() {if (!title.value) title.focus(); else focusContent()}
+  function captureView() {
+    // The CodeMirror snapshot contains a position and pixel offsets, not the
+    // document. Keeping EditorState here would retain the entire file.
+    const {anchor,head}=(tableState ?? view.state).selection.main
+    return {kind:'data',title:fieldView(title),anchor,head,
+      scroll:view?.scrollSnapshot() ?? textScroll,
+      table:grid && {format:gridFormat,header:hasHeader,position:grid.captureView()}}
+  }
+  function restoreView(saved) {
+    if (finished || saved?.kind!=='data' || !view) return
+    const {anchor,head,scroll,table}=saved
+    if (anchor<=view.state.doc.length && head<=view.state.doc.length) {
+      view.dispatch({selection:{anchor,head},effects:scroll,annotations:Transaction.addToHistory.of(false)})
+    }
+    if (table && table.format===format.value && table.header===hasHeader) {
+      lastTableView={format:table.format,revision:docRevision,state:table.position}
+      showTable()
+      // showTable takes its own snapshot before the new editor can lay out.
+      // Retain the original for a subsequent switch back to text.
+      textScroll=scroll
+    }
+    restoreFieldView(title,saved.title)
+  }
+  function commitDraft() {
+    grid?.finishCell()
+    commitTitle()
+    flush()
+  }
+  window.addEventListener('pagehide',commitDraft,true)
   function close(reason) {
     if (finished) return Promise.resolve(true)
     if (closePending) return closePending
     closePending = (async () => {
-      running?.abort(); commitTitle(); grid?.cancelOperation(); flush()
+      running?.abort(); grid?.cancelOperation(); commitDraft()
+      const saved=captureView()
       const remember = historySession && (() =>
         historySession.save(captureDataHistory(tableState ?? view.state,source)))
       if (!await finishNoteSession(root,beforeClose,remember,reason)) return false
@@ -540,8 +613,9 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
       releaseTable()
       finished = true; clearTimeout(flashTimer)
       window.removeEventListener('videron:themechange',applyTheme)
+      window.removeEventListener('pagehide',commitDraft,true)
       titleReveal.clear(); tagNav.destroy(); view?.destroy(); tableState = null; root.remove()
-      previousFocus?.focus?.({preventScroll:true}); onClose?.(reason)
+      previousFocus?.focus?.({preventScroll:true}); onClose?.(reason,saved)
       return true
     })().finally(() => {closePending = null})
     return closePending
@@ -574,7 +648,7 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
   root.addEventListener('keydown',event => {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return
     if (primaryCommand(event)) {
-      const direction=grid && historyDirection(event)
+      const direction=historyDirection(event)
       if (direction && !event.target.closest('input:not([type=checkbox]),textarea,[contenteditable=true]')) {
         event.preventDefault(); applyHistory(direction==='redo' ? redo : undo); return
       }
@@ -602,5 +676,5 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
     clearTimeout(flashTimer); flashTimer = setTimeout(() => view.dispatch({effects:flash.of(Decoration.none)}),2200)
   }
   focus()
-  return {element:root,focus,close,prepareClose:close,flush,clearHistory,revealSearchMatch,refreshAgentTasks:tasks.refresh}
+  return {element:root,focus,close,captureView,restoreView,receiveDrop,prepareClose:close,flush,commitDraft,clearHistory,revealSearchMatch,refreshDetails:details.refresh,refreshAgentTasks:tasks.refresh}
 }

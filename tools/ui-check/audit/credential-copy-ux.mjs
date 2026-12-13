@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const credentialCopyUXCases = {
@@ -7,7 +8,7 @@ export const credentialCopyUXCases = {
       const ru=language==='ru';
       await page.setViewportSize({width:1024,height:740});
       await page.emulateMedia({colorScheme:theme});
-      await page.locator('#language-select').selectOption(language);
+      await selectLanguage(page,language);
       await page.waitForFunction(t=>document.documentElement.dataset.theme===t,theme);
       await page.evaluate(async entry=>{
         const {openEditor}=await import('/editor.js');

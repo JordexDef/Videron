@@ -118,7 +118,27 @@ func (tickets *Tickets) Resolve(input string) (syncclient.Profile, error) {
 }
 
 func (tickets *Tickets) Verify(ctx context.Context, generation uint64, address, password string) (VerifiedSyncServer, error) {
-	p, err := syncclient.VerifyCredentialsWithServerPolicy(ctx, address, password, requiresPostQuantum)
+	// A repeated password check can precede the creation of the first
+	// working copy. Retain the same device while a verified ticket is live.
+	login := syncclient.WithDeviceLookup(ctx, func(pin string) (string, error) {
+		tickets.mu.Lock()
+		if generation != tickets.generation {
+			tickets.mu.Unlock()
+			return "", ErrTicket
+		}
+		var latest ticketEntry
+		for _, entry := range tickets.entries {
+			if entry.profile.Pin == pin && entry.profile.DeviceID != "" && entry.expires.After(latest.expires) {
+				latest = entry
+			}
+		}
+		tickets.mu.Unlock()
+		if latest.expires.After(time.Now()) {
+			return latest.profile.Token, nil
+		}
+		return localDevice(ctx, pin)
+	})
+	p, err := syncclient.VerifyCredentialsWithServerPolicy(login, address, password, requiresPostQuantum)
 	if err != nil {
 		return VerifiedSyncServer{}, err
 	}

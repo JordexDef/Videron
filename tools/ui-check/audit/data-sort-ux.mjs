@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const sortUXCases = {
@@ -9,7 +10,7 @@ export const sortUXCases = {
       await seed({areas:[],notes:[{id:'sort',type:'data',title:'Inventory',
         dataLanguage:format,dataText:records.map(row=>row.join(separator)).join('\n'),
         body:[],tags:[],links:[],x:0,y:0}]});
-      await page.locator('#language-select').selectOption(lang);
+      await selectLanguage(page,lang);
       await openNote('sort');
       await page.getByRole('button',{name:ru?'Таблица':'Table',exact:true}).click();
       const grid=page.getByRole('grid',{name:ru?'Таблица данных':'Data table'});

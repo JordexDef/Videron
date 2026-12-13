@@ -308,6 +308,8 @@ for (const engine of [chromium, webkit]) {
       await enter('Encrypted note');
       await input.fill('Only while unlocked');
       await back.click();
+      await page.locator('.quick-capture-decision').getByRole('button',{name:'Discard',exact:true}).click();
+      await back.click();
       await enter('Encrypted note');
       assert.equal(await input.inputValue(),'');
       assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(localStorage)),/Parked before locking|Open while locking|Only while unlocked/);

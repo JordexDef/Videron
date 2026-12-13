@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"time"
 
 	"videron/internal/syncauth"
@@ -21,8 +22,10 @@ var (
 )
 
 type loginMessage struct {
-	Session string `json:"session,omitempty"`
-	Message []byte `json:"message"`
+	Session       string `json:"session,omitempty"`
+	Message       []byte `json:"message"`
+	DeviceName    string `json:"deviceName,omitempty"`
+	PreviousToken string `json:"previousToken,omitempty"`
 }
 
 // Only KE1, the blinded OPAQUE request, may use the provisional TLS
@@ -95,19 +98,26 @@ func verifyServerEndpoint(ctx context.Context, endpoint serverEndpoint, password
 		return empty, ErrAuth
 	}
 	defer clear(last)
-	secured := syncHTTPClient(PinnedTLS(pin), mode, roots, requirePostQuantum)
-	defer secured.CloseIdleConnections()
-	var credentials struct {
-		Token string `json:"token"`
-	}
-	originTLS, err := postLogin(ctx, secured, endpoint.address, "/v1/auth/finish", loginMessage{Session: reply.Session, Message: last}, &credentials)
+	previous, err := lookupDevice(ctx, pin)
 	if err != nil {
 		return empty, err
 	}
-	if !serverHex.MatchString(credentials.Token) {
+	hostname, _ := os.Hostname()
+	secured := syncHTTPClient(PinnedTLS(pin), mode, roots, requirePostQuantum)
+	defer secured.CloseIdleConnections()
+	var credentials struct {
+		Token    string `json:"token"`
+		DeviceID string `json:"deviceId"`
+	}
+	finish := loginMessage{Session: reply.Session, Message: last, DeviceName: hostname, PreviousToken: previous}
+	originTLS, err := postLogin(ctx, secured, endpoint.address, "/v1/auth/finish", finish, &credentials)
+	if err != nil {
+		return empty, err
+	}
+	if !serverHex.MatchString(credentials.Token) || (credentials.DeviceID != "" && !ValidID(credentials.DeviceID)) {
 		return empty, ErrProtocol
 	}
-	p := Profile{Address: endpoint.address, Pin: pin, Token: credentials.Token, Transport: endpoint.transport, RequirePostQuantum: requirePostQuantum}
+	p := Profile{Address: endpoint.address, Pin: pin, Token: credentials.Token, DeviceID: credentials.DeviceID, Transport: endpoint.transport, RequirePostQuantum: requirePostQuantum}
 	p.observeOrigin(originTLS)
 	manifest, err := p.ManifestSummary(ctx, secured)
 	if errors.Is(err, ErrProjectDeleted) {
@@ -119,7 +129,7 @@ func verifyServerEndpoint(ctx context.Context, endpoint serverEndpoint, password
 	if err != nil {
 		return empty, err
 	}
-	p.Lineage = manifest.Lineage
+	p.Lineage, p.PreviousLineage = manifest.Lineage, manifest.PreviousLineage
 	return p, nil
 }
 

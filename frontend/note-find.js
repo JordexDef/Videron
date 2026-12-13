@@ -178,6 +178,7 @@ export function mountNoteFind(root,adapter,{inlineAfter}={}) {
       selectionRanges=sel?.ranges?.length?sel.ranges.map(r=>({...r})):sel?.to>sel?.from?[{id:sel.id,from:sel.from,to:sel.to}]:null;
       selectionRecords=null;inputLocation=null;
       if (sel?.text && !/[\r\n]/.test(sel.text)) search.value=sel.text;
+      scope.title=selectionRanges && sel.scopeLabel || scope.getAttribute('aria-label');
       scoped=false;scope.disabled=!selectionRanges;scope.setAttribute('aria-pressed','false');
     }
     if (withReplace) showReplace(true);
@@ -250,7 +251,7 @@ export function mountNoteFind(root,adapter,{inlineAfter}={}) {
     matches=[];current=-1;
     records=search.value || selectionRanges?.length?adapter.records().map(({id,text,readOnly})=>({id,text,readOnly:!!readOnly})):[];
     if (selectionRanges?.length) {
-      selectionRanges=trackFindSelection(selectionRanges,selectionRecords,records,inputLocation);
+      selectionRanges=trackFindSelection(selectionRanges,selectionRecords,records,inputLocation,adapter.stableIds);
       selectionRecords=selectionRanges.length?records:null;
     }
     inputLocation=null;

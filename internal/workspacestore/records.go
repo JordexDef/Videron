@@ -161,37 +161,13 @@ func (s *Session) refreshObjectCache(dir string) error {
 }
 
 func (s *Session) manifest(data string, parents []string) (spaceRevision, error) {
-	r := spaceRevision{Parents: parents, Values: map[string]string{}, Lists: map[string][]string{}}
-	if !s.store.ValidPayload([]byte(data)) {
-		return r, errInvalid
-	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal([]byte(data), &fields) != nil || fields[SyncProperty] != nil {
-		return r, errInvalid
-	}
 	dir := filepath.Join(s.graphPath(), "objects")
 	if err := s.refreshObjectCache(dir); err != nil {
-		return r, err
+		return spaceRevision{}, err
 	}
-	for k, v := range fields {
-		var cells []json.RawMessage
-		if workspacemerge.CollectionKind(k) != "" && json.Unmarshal(v, &cells) == nil && cells != nil {
-			ids := make([]string, 0, len(cells))
-			for _, cell := range cells {
-				id, err := s.storeValue(cell)
-				if err != nil {
-					return r, err
-				}
-				ids = append(ids, id)
-			}
-			r.Lists[k] = ids
-		} else {
-			id, err := s.storeValue(v)
-			if err != nil {
-				return r, err
-			}
-			r.Values[k] = id
-		}
+	r, err := s.store.buildManifest(data, parents, s.putRecord)
+	if err != nil {
+		return r, err
 	}
 	// Remember our own writes so an ordinary edit needn't enumerate all
 	// archived objects on the next save.
@@ -200,6 +176,38 @@ func (s *Session) manifest(data string, parents []string) (spaceRevision, error)
 		return r, err
 	}
 	s.sync.objectDirTime = info.ModTime()
+	return r, nil
+}
+
+func (store *Store) buildManifest(data string, parents []string, put recordWriter) (spaceRevision, error) {
+	r := spaceRevision{Parents: parents, Values: map[string]string{}, Lists: map[string][]string{}}
+	if !store.ValidPayload([]byte(data)) {
+		return r, errInvalid
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal([]byte(data), &fields) != nil || fields[SyncProperty] != nil {
+		return r, errInvalid
+	}
+	for k, v := range fields {
+		var cells []json.RawMessage
+		if workspacemerge.CollectionKind(k) != "" && json.Unmarshal(v, &cells) == nil && cells != nil {
+			ids := make([]string, 0, len(cells))
+			for _, cell := range cells {
+				id, err := put.storeValue(cell)
+				if err != nil {
+					return r, err
+				}
+				ids = append(ids, id)
+			}
+			r.Lists[k] = ids
+		} else {
+			id, err := put.storeValue(v)
+			if err != nil {
+				return r, err
+			}
+			r.Values[k] = id
+		}
+	}
 	return r, nil
 }
 func (s *Session) putRevision(r spaceRevision) (spaceSyncMeta, error) {
@@ -218,8 +226,16 @@ func (s *Session) putRevision(r spaceRevision) (spaceSyncMeta, error) {
 	return spaceSyncMeta{s.sync.meta.Lineage, id, r.Parents}, nil
 }
 func (s *Session) readRevision(id string) (spaceRevision, error) {
+	return recordReader(s.readRecord).readRevision(id)
+}
+
+// recordReader lets history rewrites read authenticated records from the
+// workspace or an encrypted scratch file without publishing a temporary graph.
+type recordReader func(kind, id string) ([]byte, error)
+
+func (read recordReader) readRevision(id string) (spaceRevision, error) {
 	var r spaceRevision
-	raw, err := s.readRecord("revisions", id)
+	raw, err := read("revisions", id)
 	if err != nil {
 		return r, err
 	}

@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const quickFindUXCases = {
@@ -12,7 +13,7 @@ export const quickFindUXCases = {
       await page.emulateMedia({colorScheme:theme});
       await seed({areas:[],notes:[{id:'journal',type:'quick',title:'Journal',body,
         plain:body.map(b=>b.runs.map(r=>r.text).join('')).join('\n'),x:0,y:0,tags:[],links:[]}]});
-      await page.locator('#language-select').selectOption(language);
+      await selectLanguage(page,language);
       await openNote('journal');
       await page.setViewportSize({width,height:640});
       await page.waitForFunction(t=>document.documentElement.dataset.theme===t,theme);

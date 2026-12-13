@@ -1,11 +1,70 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { newLibrary, readLibrary, serializeLibrary } from '../frontend/data.js'
 import { CatalogRecords } from '../frontend/catalog-records.js'
-import { catalogWithStartupFolder, folderEntry, localFallback, readSpaceFolder, saveSpaceFolder } from '../frontend/workspace-storage.js'
+import { catalogWithStartupFolder, folderEntry, localFallback, readSpaceFolder, saveSpaceFolder, recoverProtectedPatch } from '../frontend/workspace-storage.js'
 
 const link={name:'Studio',folder:'D:/Cloud/Studio',encrypted:true}
 const data={name:'Studio',notes:[],areas:[],routes:[]}
+
+for (const accepted of [false,true]) test('cancelled password removal never retries a plaintext patch after '+(accepted?'a lost reply':'a failed write'),async()=>{
+  const record={id:'n',title:'',plain:'',tags:[],links:[],body:[],sealed:'original-envelope'}
+  const writes=[]
+  const bridge={
+    OpenFolderSpace:async()=>JSON.stringify({...data,notes:[record]}),
+    FolderPatchRevision:async()=>'first',
+    SaveFolderPatch:async(_folder,head,raw)=>{
+      writes.push([head,raw])
+      if(writes.length===1)throw Error('VD_WRITE')
+      return 'restored'
+    },
+    AcceptedPatchRevision:async(folder,head,digest)=>{
+      assert.equal(folder,link.folder)
+      assert.equal(head,'first')
+      assert.equal(digest,createHash('sha256').update(writes[0][1]).digest('hex'))
+      return accepted?'second':''
+    }
+  }
+  const session=await readSpaceFolder(bridge,{...link,encrypted:false,exists:true})
+  const live=session.data.notes[0]
+  delete live.sealed
+  live.title='приватно'
+  session.records.mark({notes:[live]})
+  await assert.rejects(saveSpaceFolder(bridge,session),/VD_WRITE/)
+  Object.assign(live,record)
+  session.records.mark({notes:[live]})
+  assert.equal(await saveSpaceFolder(bridge,session),accepted)
+  assert.equal(writes.length,accepted?2:1)
+  if(accepted){
+    assert.equal(writes[1][0],'second')
+    assert.doesNotMatch(writes[1][1],/приватно/)
+    assert.equal(JSON.parse(writes[1][1]).notes.edit[0].set.sealed,record.sealed)
+  }
+  assert.equal(session.pendingPatch,null)
+})
+
+test('a failed catalog edit is not replayed after its note becomes protected',async()=>{
+  const note={id:'n',title:'original',plain:'',tags:[],links:[],body:[]}
+  const catalog={version:1,active:'personal',spaces:{personal:{notes:[note],areas:[]}}}
+  const records=new CatalogRecords(catalog,catalog)
+  note.title='private draft'
+  records.markSpace('personal',{notes:[note]})
+  const pending=records.prepare(catalog)
+  note.title=''
+  note.sealed='ciphertext'
+  records.markSpace('personal',{notes:[note]})
+  const bridge={AcceptedPatchRevision:async(folder,head,digest)=>{
+    assert.equal(folder,'')
+    assert.equal(head,'before')
+    assert.equal(digest,createHash('sha256').update(JSON.stringify(pending.patch)).digest('hex'))
+    return ''
+  }}
+  assert.equal(await recoverProtectedPatch(bridge,pending,'before',catalog),'before')
+  const next=records.prepare(catalog)
+  assert.doesNotMatch(JSON.stringify(next.patch),/private draft/)
+  assert.equal(next.patch.spaces.personal.notes.edit[0].set.sealed,'ciphertext')
+})
 
 test('folder autosave retries the identical request before sending edits made since a lost reply',async()=>{
   const record={id:'note',title:'original',tags:[],links:[],body:[]};

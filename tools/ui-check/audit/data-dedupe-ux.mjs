@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const dataDedupeUXCases = {
@@ -11,7 +12,7 @@ export const dataDedupeUXCases = {
       ];
       await seed({areas:[],notes:[{id:'records',title:'Records',type:'data',body:[],
         dataLanguage:format,dataText:records.map(row=>row.join(separator)).join('\n'),x:0,y:0,tags:[],links:[]}]});
-      await page.locator('#language-select').selectOption(language);
+      await selectLanguage(page,language);
       await openNote('records');
       await page.waitForFunction(mode=>document.documentElement.dataset.theme===mode,theme);
       const btn = name=>page.getByRole('button',{name,exact:true});

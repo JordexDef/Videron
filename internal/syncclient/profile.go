@@ -27,9 +27,12 @@ func ValidID(s string) bool { return serverHex.MatchString(s) }
 // working copy. Only a redacted connection summary may cross the desktop UI boundary.
 type Profile struct {
 	Address, Pin, Token, Lineage string
+	DeviceID                     string `json:",omitempty"`
 	Transport                    string `json:",omitempty"`
 	LastSync                     int64  `json:",omitempty"`
 	SyncedHead                   string `json:",omitempty"` // Local revision covered by the last successful upload.
+	PendingProtection            string `json:",omitempty"` // New lineage while replacing the local main.
+	PreviousLineage              string `json:"-"`          // A fresh server ticket can recognize pre-encryption copies.
 	ProjectID                    string `json:",omitempty"`
 	ProjectName                  string `json:",omitempty"`
 	ManualConnect                bool   `json:",omitempty"` // Absent in older profiles, which reconnect automatically.

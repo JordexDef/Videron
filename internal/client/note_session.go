@@ -10,7 +10,7 @@ type UnlockedNote = notesession.UnlockedNote
 // Workspace readiness can change while the key is being derived. Keep the
 // callback live so note access rechecks the Windows lock before granting it.
 func (a *App) canUnlockNote() bool {
-	return a.library.Loaded() && !a.sessionLockPending.Load() && !a.folderSessions.Revoking()
+	return a.library.Loaded() && !a.sessionLockInProgress()
 }
 
 func (a *App) UnlockNoteFor(spaceID, id, sealed, password string, minutes int) (UnlockedNote, error) {
@@ -83,6 +83,11 @@ func (a *App) editorHistoryKey(r EditorHistoryRef) (*vault.Key, error) {
 		return nil, errInvalid
 	}
 	var key *vault.Key
+	if r.Folder != "" && (r.Protection == "plain" || r.Protection == "project") {
+		if s := a.folderSessions.At(r.Folder); s != nil && s.Key() != nil {
+			return nil, errLocked
+		}
+	}
 	switch r.Protection {
 	case "note":
 		key = a.noteSession.EditorKey(r.Note)

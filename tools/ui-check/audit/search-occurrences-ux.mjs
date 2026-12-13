@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const occurrenceUXCases = {
@@ -28,7 +29,7 @@ export const occurrenceUXCases = {
         {...base,id:'b',title:'Journal',body,plain:'Orbit one\nOrbit two\n'+code},
         {...base,id:'many',title:'Long log',type:'data',dataText:many,dataLanguage:'text',plain:many,body:[]},
       ]});
-      await page.locator('#language-select').selectOption(locale);
+      await selectLanguage(page,locale);
       await page.setViewportSize({width,height:700});
       await page.locator('#search').click();
       const dialog=page.locator('.vs-panel'),q=dialog.locator('.query');

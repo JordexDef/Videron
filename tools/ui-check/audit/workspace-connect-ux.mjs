@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict'
 import {scriptedPeer} from './workspace-sync.mjs'
 
@@ -30,7 +31,7 @@ export const workspaceConnectUXCases={
     for(const [theme,lang,width] of [['light','en',1000],['dark','ru',360]]){
       created=false;acceptUpload=false;calls.length=0
       await page.setViewportSize({width:1000,height:740})
-      await page.locator('#language-select').selectOption(lang)
+      await selectLanguage(page,lang)
       await page.emulateMedia({colorScheme:theme})
       const ru=lang==='ru',panel=page.locator('.space-server-dialog')
       const button=name=>panel.getByRole('button',{name,exact:true})
@@ -61,8 +62,21 @@ export const workspaceConnectUXCases={
       await cancel.press('Escape');assert.ok(await remove.evaluate(el=>el===document.activeElement))
       await remove.press('Escape');assert.ok(await manage.evaluate(el=>el===document.activeElement))
       await publish.press('Enter');assert.equal(await name.inputValue(),'Shared')
+      const notice=panel.getByText(ru?/Сервер сможет читать/:/The server will be able to read/).filter({visible:true})
+      assert.ok(await notice.isVisible(),'An unencrypted upload must explain what the server can read')
       await button(ru?'Назад':'Back').press('Enter');assert.ok(await open.isVisible());assert.ok(await name.isHidden())
-      await publish.press('Enter')
+      assert.ok(await notice.isHidden(),'Opening an existing server project must not suggest a local upload')
+      await panel.getByLabel(ru?'Проект на сервере':'Server project',{exact:true}).selectOption('new-project')
+      const encrypt=panel.getByRole('checkbox',{name:ru?'Зашифровать пространство':'Encrypt space'})
+      assert.ok(await notice.isVisible())
+      await encrypt.check()
+      assert.ok(await notice.isHidden())
+      const secret=panel.locator('[name=space-password]:visible')
+      await secret.fill('sample password')
+      await encrypt.uncheck()
+      assert.ok(await notice.isVisible())
+      await encrypt.check()
+      assert.equal(await secret.inputValue(),'','Disabling space encryption must clear the password')
       await name.press('Escape');await panel.waitFor({state:'hidden'})
       assert.deepEqual(calls,[],'Closing the preview must leave the server and local files untouched')
       await page.setViewportSize({width:1000,height:740})

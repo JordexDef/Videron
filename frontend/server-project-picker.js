@@ -1,7 +1,7 @@
 import { validSpaceName } from './data.js'
 import { folderLabel } from './folder-links.js'
 import { tr } from './i18n.js'
-import { spaceEncryptionFields } from './workspace-ui.js'
+import { spaceEncryptionFields, unencryptedSyncHint } from './workspace-ui.js'
 import { icon } from './art.js'
 
 const newProject = 'new-project', chooseProject = 'choose-project', browse = 'browse', custom = 'custom'
@@ -47,7 +47,7 @@ export function mountServerProjectPicker(host,params) {
   details.append(summary);settings.append(details)
   const path=field(tr('Рабочая папка на этом компьютере','Working folder on this computer'),'select',details)
   const content=field(tr('Что сохранить в выбранной папке','Contents of the selected folder'),'select',details)
-  const encryption=spaceEncryptionFields(projectProtected)
+  const encryption=spaceEncryptionFields(projectProtected,false,{sync:true})
   const hint=document.createElement('p')
   hint.className='space-hint server-project-hint';hint.setAttribute('aria-live','polite')
   const actions=document.createElement('div'),apply=document.createElement('button')
@@ -97,8 +97,8 @@ export function mountServerProjectPicker(host,params) {
     detail.className='space-hint';detail.id='server-project-change-details'
     panel.setAttribute('aria-describedby',detail.id)
     detail.textContent=isRename?tr('Новое имя появится в списке проектов на всех устройствах.','The new name will appear in the project list on every device.'):
-      tr('С сервера будут удалены заметки и история проекта. Синхронизация прекратится на всех устройствах. Скачанные рабочие копии останутся в своих папках.',
-         'The server will delete this project’s notes and history. Sync will stop on every device. Downloaded working copies will stay in their folders.')
+      tr('Сервер удалит заметки, историю проекта и его автоматические и ручные резервные копии. Синхронизация прекратится на всех устройствах. Архивы обслуживания и рабочие копии на компьютерах сохранятся.',
+         'The server will delete the notes, project history, and automatic and manual backups. Sync will stop on every device. Maintenance archives and local working copies will remain available.')
     panel.append(summary,detail)
     const input=isRename?field(tr('Новое название на сервере','New server project name'),'input',panel).input:null
     const buttons=document.createElement('div');buttons.className='server-change-buttons'
@@ -217,6 +217,8 @@ export function mountServerProjectPicker(host,params) {
     else if(has && !same)hint.textContent=tr('«{name}» откроется на этом компьютере как отдельное пространство.',
       '“{name}” will open as a separate space on this computer.',{name:projectTitle(selectedProject())})
     else hint.textContent=''
+    const uploadsCurrent=publishing || (!fresh && !needsChoice && !has && !same && !connection)
+    if(uploadsCurrent && folder && params.folderEncrypted===false)hint.textContent+=' '+unencryptedSyncHint()
     hint.hidden=!hint.textContent
   }
   function resetLocation() {

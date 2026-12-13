@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict'
 
 // Exercise the real chooser with a batch containing both edits and a deletion.
@@ -9,7 +10,7 @@ export const conflictChoiceUXCases={
     const second={key:'note:two',kind:'note',id:'two',local:note('two','Estimate','New amount'),remote:null}
     for (const [theme,language,width] of [['light','en',1050],['dark','ru',360]]) {
       await page.setViewportSize({width:1050,height:740})
-      await page.locator('#language-select').selectOption(language)
+      await selectLanguage(page,language)
       await page.emulateMedia({colorScheme:theme})
       await page.setViewportSize({width,height:700})
       const ru=language==='ru'

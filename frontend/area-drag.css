@@ -51,7 +51,7 @@
 .area-drag-preview .ico { width:14px; height:14px; flex:none; }
 .area-drag-preview span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .map-drop-hint {
-  position:absolute;z-index:3;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;
+  position:absolute;z-index:6;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;
   min-height:0;max-width:min(360px,calc(50% - 18px));
   overflow:hidden;overflow-wrap:anywhere;line-height:1.35;color:var(--text);
 }

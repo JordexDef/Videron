@@ -29,6 +29,10 @@ func StoreProfile(folder string, p syncclient.Profile) error {
 	if err != nil {
 		return err
 	}
+	return writeProfile(path, p)
+}
+
+func writeProfile(path string, p syncclient.Profile) error {
 	raw, err := syncclient.EncodeProfile(p)
 	if err != nil {
 		return err
@@ -49,6 +53,17 @@ func LoadProfile(folder string) (*syncclient.Profile, error) {
 	if err != nil {
 		return nil, err
 	}
+	p, err := readProfile(path)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	if err := applyTransportPolicy(p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+func readProfile(path string) (*syncclient.Profile, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -62,14 +77,7 @@ func LoadProfile(folder string) (*syncclient.Profile, error) {
 		return nil, err
 	}
 	defer clear(data)
-	p, err := syncclient.DecodeProfile(data)
-	if err != nil {
-		return nil, err
-	}
-	if err := applyTransportPolicy(p); err != nil {
-		return nil, err
-	}
-	return p, nil
+	return syncclient.DecodeProfile(data)
 }
 
 // BindWorkingCopy verifies the selected project and keeps the local copy's

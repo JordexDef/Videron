@@ -39,8 +39,8 @@ func DecodeProfile(data []byte) (*Profile, error) {
 	} else if json.Unmarshal(data, &p) != nil {
 		return nil, ErrCode
 	}
-	if !ValidID(p.Lineage) ||
-		(p.ProjectID != "" && !ValidID(p.ProjectID)) {
+	if !ValidID(p.Lineage) || (p.PendingProtection != "" && !ValidID(p.PendingProtection)) ||
+		(p.DeviceID != "" && !ValidID(p.DeviceID)) || (p.ProjectID != "" && !ValidID(p.ProjectID)) {
 		return nil, ErrCode
 	}
 	parsed, err := ParsePairCode(strings.Replace(p.Address, "https://", "videron-sync://", 1) + "#" + p.Pin + "." + p.Token)

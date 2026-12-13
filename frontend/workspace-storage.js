@@ -1,6 +1,6 @@
 import { checkWorkspace, isFolderSpace, spaceNames, validSpaceName } from './data.js';
 import { WorkspaceRecords } from './workspace-records.js';
-import { touchIDUnlock } from './touch-id.js';
+import { deviceUnlocks } from './device-unlock.js';
 
 export function spaceTitle(id,space){
   return space?.name || spaceNames[id];
@@ -43,18 +43,41 @@ async function session(bridge,folder,encrypted,data,raw,opening){
   return result;
 }
 
+// Native open and backup restore both return a payload with its folder already unlocked.
+async function openFolderPayload(bridge,info,raw,knownLink){
+  try{
+    const data=JSON.parse(raw);
+    if(isFolderSpace(data) || !validSpaceName(data?.name))throw new Error('VD_INVALID');
+    const result=await session(bridge,info.folder,info.encrypted,data,raw,true);
+    if(bridge.ServerConnection && knownLink?.name)result.link.name=knownLink.name;
+    return result;
+  }catch(error){await bridge.CloseFolderSpace(info.folder);throw error}
+}
+
+export async function restoreSpaceCopy(bridge,spaces,source,item,name,current){
+  if(!current())throw Error('VD_CHANGED');
+  const info=await bridge.RestoreServerBackup(source.folder,item.id,name);
+  // Never close or repoint an existing space, even on a malformed bridge response.
+  if(typeof info?.folder!=='string' || !info.folder.trim() || folderEntry(spaces,info.folder))throw Error('VD_BACKUP_INVALID');
+  if(!current() || info.encrypted!==source.encrypted || info.encrypted!==item.encrypted){
+    await bridge.CloseFolderSpace(info.folder);
+    throw Error(current()?'VD_BACKUP_INVALID':'VD_CHANGED');
+  }
+  const copy=await openFolderPayload(bridge,info,info.raw).catch(error=>{
+    if(error instanceof SyntaxError)throw Error('VD_BACKUP_INVALID');
+    throw error;
+  });
+  if(!current() || copy.link.name!==name){
+    await bridge.CloseFolderSpace(info.folder);
+    throw Error(current()?'VD_BACKUP_INVALID':'VD_CHANGED');
+  }
+  return copy;
+}
+
 export async function readSpaceFolder(bridge,info,prompt,knownLink){
   if(!info.exists)throw new Error('VD_SPACE_MISSING');
   if(knownLink?.encrypted && !info.encrypted)throw new Error('VD_ENCRYPTION_CHANGED');
-  async function opened(raw){
-    try{
-      const data=JSON.parse(raw);
-      if(isFolderSpace(data) || !validSpaceName(data?.name))throw new Error('VD_INVALID');
-      const result=await session(bridge,info.folder,info.encrypted,data,raw,true);
-      if(bridge.ServerConnection && knownLink?.name)result.link.name=knownLink.name;
-      return result;
-    }catch(error){await bridge.CloseFolderSpace(info.folder);throw error}
-  }
+  const opened=raw=>openFolderPayload(bridge,info,raw,knownLink);
   if(!info.encrypted)return opened(await bridge.OpenFolderSpace(info.folder,''));
   if(info.canResume && bridge.ResumeFolderSpace){
     let raw;
@@ -67,11 +90,15 @@ export async function readSpaceFolder(bridge,info,prompt,knownLink){
     if(raw!==undefined)return opened(raw);
   }
   let result;
-  const touchID=touchIDUnlock(bridge,{scope:'folder',target:info.folder},
-    bridge.OpenFolderSpaceWithTouchID && (async()=>{
+  const deviceAccess=deviceUnlocks(bridge,{scope:'folder',target:info.folder},{
+    touchID:bridge.OpenFolderSpaceWithTouchID && (async()=>{
       result=await opened(await bridge.OpenFolderSpaceWithTouchID(info.folder));
-    }));
-  const ok=await prompt({mode:'unlock',scope:'space',touchID,onSubmit:async({password})=>{
+    }),
+    savedUnlock:bridge.OpenFolderSpaceWithSavedKey && (async()=>{
+      result=await opened(await bridge.OpenFolderSpaceWithSavedKey(info.folder));
+    })
+  });
+  const ok=await prompt({mode:'unlock',scope:'space',...deviceAccess,onSubmit:async({password})=>{
     result=await opened(await bridge.OpenFolderSpace(info.folder,password));
   }});
   if(!ok){
@@ -88,12 +115,41 @@ export async function createSpaceFolder(bridge,info,data,password){
   return session(bridge,info.folder,!!password,data,raw,false);
 }
 
+// Ordinary retries resend the exact patch. A rejected password removal or a
+// newly protected draft can make that same patch unsafe to write. Consult
+// only its receipt, then rebuild the next write from the current records.
+export async function recoverProtectedPatch(bridge,pending,head,live,folder=''){
+  function needsReceipt(patch,space){
+    const {edit=[],put=[]}=patch.notes??{};
+    if(edit.some(change=>change.unset?.includes('sealed')))return true;
+    if(!edit.length && !put.length)return false;
+    const protectedIds=new Set(space?.notes?.filter(note=>note.sealed).map(note=>note.id));
+    return edit.some(change=>!change.set?.sealed && protectedIds.has(change.id)) ||
+      put.some(note=>!note.sealed && protectedIds.has(note.id));
+  }
+  const check=folder?needsReceipt(pending.patch,live):
+    Object.entries(pending.patch.spaces??{}).some(([id,patch])=>needsReceipt(patch,live.spaces[id]));
+  if(!check)return null;
+  const bytes=new TextEncoder().encode(JSON.stringify(pending.patch));
+  let digest;
+  try {digest=await crypto.subtle.digest('SHA-256',bytes)}
+  finally {bytes.fill(0)}
+  const hex=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+  const accepted=await bridge.AcceptedPatchRevision(folder,head,hex);
+  if(accepted)pending.commit();
+  return accepted||head;
+}
+
 export async function saveSpaceFolder(bridge,session){
   if(!session)return;
   if(session.records){
     let wrote=false;
     // Retry an unacknowledged request before submitting edits made during the write.
     for(;;){
+      if(session.pendingPatch){
+        const head=await recoverProtectedPatch(bridge,session.pendingPatch,session.head,session.data,session.folder);
+        if(head!==null){session.head=head;session.pendingPatch=null}
+      }
       const tx=session.pendingPatch??session.records.prepare(session.data);
       if(!tx.patch){tx.commit();return wrote}
       session.pendingPatch=tx;

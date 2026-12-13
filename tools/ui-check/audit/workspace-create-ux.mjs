@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const spaceCreateUXCases={
@@ -28,7 +29,7 @@ export const spaceCreateUXCases={
 
     for(const [language,theme,width] of [['en','light',1000],['ru','dark',360]]){
       await page.setViewportSize({width:1000,height:720});
-      await page.locator('#language-select').selectOption(language);
+      await selectLanguage(page,language);
       await page.emulateMedia({colorScheme:theme});await page.setViewportSize({width,height:720});
       const ru=language==='ru',button=(panel,name)=>panel.getByRole('button',{name,exact:true});
       const start=page.locator('#workspace-create'),menu=page.locator('#workspace-switch');

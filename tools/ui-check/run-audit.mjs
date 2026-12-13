@@ -7,10 +7,12 @@ import {chromium,webkit} from 'playwright-core';
 import {serveFrontend} from './serve-frontend.mjs';
 
 const {values:args}=parseArgs({options:{
-  area:{type:'string'}, engine:{type:'string'}, case:{type:'string'}, report:{type:'string'},frontend:{type:'string'}
+  area:{type:'string'}, engine:{type:'string'}, case:{type:'string'}, report:{type:'string'},frontend:{type:'string'},
+  theme:{type:'string',default:'light'}
 }});
 const areas=['map','editor','board','workspace','search'];
 const engines={chromium,webkit};
+if (!['light','dark'].includes(args.theme)) throw Error('Unknown theme: '+args.theme);
 if (args.area && !areas.includes(args.area)) throw Error('Unknown area: '+args.area);
 if (args.engine && !Object.hasOwn(engines,args.engine)) throw Error('Unknown engine: '+args.engine);
 const repo=fileURLToPath(new URL('../../',import.meta.url));
@@ -39,7 +41,7 @@ if (!runs.length) throw Error('No matching scenario');
 
 const sample={id:'sample',title:'Sample note',body:[{type:'paragraph',runs:[{text:'Sample text'}]}],plain:'Sample text',x:0,y:0,tags:[],links:[],pinned:true};
 async function session(browser,origin) {
-  const context=await browser.newContext({viewport:{width:1280,height:820},reducedMotion:'reduce',colorScheme:'light'});
+  const context=await browser.newContext({viewport:{width:1280,height:820},reducedMotion:'reduce',colorScheme:args.theme});
   const errors=[];
   try {
     const page=await context.newPage();
@@ -74,7 +76,7 @@ async function runEngine(name, engine) {
   const browser=await engine.launch();
   try {
     for (const {id,area,run,requires} of runs) {
-      const result={id,area,engine:name};
+      const result={id,area,engine:name,theme:args.theme};
       if (!run) { results.push({...result,status:'not-run',reason:requires??'No automated browser scenario'});continue; }
       let s;
       try {

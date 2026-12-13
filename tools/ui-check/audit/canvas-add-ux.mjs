@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict';
 
 export const addUXCases = {
@@ -7,7 +8,7 @@ export const addUXCases = {
       await page.emulateMedia({colorScheme:theme});
       await seed({areas:[], notes:[{id:'empty',title:'Sketch',type:'canvas',body:[],
         board:{version:2,elements:[]},x:0,y:0,tags:[],links:[]}]});
-      await page.locator('#language-select').selectOption(lang);
+      await selectLanguage(page,lang);
       await openNote('empty');
       const ru = lang === 'ru';
       const tools = page.getByRole('group',{name:ru?'Инструменты холста':'Canvas tools',exact:true});

@@ -1,3 +1,4 @@
+import { selectLanguage } from '../interface-settings.mjs';
 import assert from 'node:assert/strict'
 
 export const vaultSpaceUXCases={
@@ -38,7 +39,7 @@ export const vaultSpaceUXCases={
       files=new Map([[source,{data:{name:'Field',notes:[structuredClone(note)],areas:[]},password:''}]])
       await page.reload();await page.locator('#space-name').filter({hasText:'Desk'}).waitFor()
       await page.setViewportSize({width:1040,height:760})
-      await page.locator('#language-select').selectOption(lang)
+      await selectLanguage(page,lang)
       await page.emulateMedia({colorScheme:theme});await page.setViewportSize({width,height:760})
       await page.waitForFunction(t=>document.documentElement.dataset.theme===t,theme)
       const ru=lang==='ru',settings=page.locator('.vault-dialog'),area=settings.locator('.space-protection')

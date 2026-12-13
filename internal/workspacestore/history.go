@@ -621,43 +621,51 @@ func ancestorOf(older, newer string, parents map[string][]string) bool {
 }
 
 func (s *Session) deleteReplica() error {
+	if err := s.retireArchive(nil); err != nil {
+		return err
+	}
+	if p, err := s.cursorPath(); err == nil {
+		_ = os.Remove(p)
+	}
+	return nil
+}
+
+func (s *Session) retireArchive(allowed map[string]bool) error {
 	if s.sync.meta.Lineage == "" {
 		return nil
 	}
 	graph := s.graphPath()
-	if err := s.graphDirs(false); errors.Is(err, os.ErrNotExist) {
-		return nil
-	} else if err != nil {
+	names, err := projectRecords(s)
+	if err != nil {
 		return err
 	}
 	// Verify the entire archive before deleting anything. Do not truncate a
 	// healthy history just because an unrelated or damaged file was found later.
 	var records []Session
-	for _, kind := range []string{"revisions", "objects"} {
-		dir := filepath.Join(graph, kind)
-		entries, err := os.ReadDir(dir)
+	if allowed != nil {
+		records, err = s.interruptedRetirements(allowed)
 		if err != nil {
 			return err
 		}
-		for _, entry := range entries {
-			id, ok := strings.CutSuffix(entry.Name(), ".json")
-			if !ok || !validSyncID(id) {
-				continue
-			}
-			path := filepath.Join(dir, entry.Name())
-			raw, info, e := ReadFile(path)
-			if e != nil {
-				return e
-			}
-			record := Session{path: path, info: info, digest: sha256.Sum256(raw)}
-			plain, e := s.decodeRecord(kind, id, raw)
-			clear(plain)
-			clear(raw)
-			if e != nil {
-				return e
-			}
-			records = append(records, record)
+	}
+	for _, name := range names {
+		if allowed != nil && !allowed[name] {
+			return errChanged
 		}
+		kind, id := recordParts(name)
+		path := filepath.Join(graph, name)
+		raw, info, e := ReadFile(path)
+		if e != nil {
+			return e
+		}
+		record := Session{path: path, info: info, digest: sha256.Sum256(raw)}
+		plain, e := s.decodeRecord(kind, id, raw)
+		clear(plain)
+		clear(raw)
+		if e != nil {
+			return e
+		}
+		records = append(records, record)
 	}
 	for i := range records {
 		if err := deleteSpaceFile(&records[i]); err != nil {
@@ -678,9 +686,6 @@ func (s *Session) deleteReplica() error {
 				return err
 			}
 		}
-	}
-	if p, err := s.cursorPath(); err == nil {
-		_ = os.Remove(p)
 	}
 	return nil
 }

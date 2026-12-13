@@ -6,22 +6,24 @@ Videron is a local-first desktop app for keeping notes on a map. The size of eac
 
 ![Videron's demo map and note tabs in a single view, with the dark theme on the left and the light theme on the right](docs/media/videron-map.png)
 
-## Download Videron 0.55.0
+## Download Videron 0.56.0
 
 Download the desktop app to work with your notes. Choose Videron Sync if you want to host your own server.
 
 | System | Desktop app | Videron Sync server |
 | --- | --- | --- |
-| Windows | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.55.0/Videron-0.55.0.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.55.0/Videron-0.55.0-windows-arm64.exe) | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.55.0/Videron-Sync-0.55.0-windows-amd64.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.55.0/Videron-Sync-0.55.0-windows-arm64.exe) |
-| macOS | [DMG for Apple silicon and Intel](https://github.com/JordexDef/Videron/releases/download/v0.55.0/Videron-0.55.0-macOS.dmg) | [Archive for Apple silicon and Intel](https://github.com/JordexDef/Videron/releases/download/v0.55.0/Videron-Sync-0.55.0-macOS-universal.tar.gz) |
-| Linux | [x64](https://github.com/JordexDef/Videron/releases/download/v0.55.0/Videron-0.55.0-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.55.0/Videron-0.55.0-linux-arm64.tar.gz) | [x64](https://github.com/JordexDef/Videron/releases/download/v0.55.0/Videron-Sync-0.55.0-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.55.0/Videron-Sync-0.55.0-linux-arm64.tar.gz) |
+| Windows | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.56.0/Videron-0.56.0.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.56.0/Videron-0.56.0-windows-arm64.exe) | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.56.0/Videron-Sync-0.56.0-windows-amd64.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.56.0/Videron-Sync-0.56.0-windows-arm64.exe) |
+| macOS | [DMG for Apple silicon and Intel](https://github.com/JordexDef/Videron/releases/download/v0.56.0/Videron-0.56.0-macOS.dmg) | [Archive for Apple silicon and Intel](https://github.com/JordexDef/Videron/releases/download/v0.56.0/Videron-Sync-0.56.0-macOS-universal.tar.gz) |
+| Linux | [x64](https://github.com/JordexDef/Videron/releases/download/v0.56.0/Videron-0.56.0-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.56.0/Videron-0.56.0-linux-arm64.tar.gz) | [x64](https://github.com/JordexDef/Videron/releases/download/v0.56.0/Videron-Sync-0.56.0-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.56.0/Videron-Sync-0.56.0-linux-arm64.tar.gz) |
 
 On Windows, run the desktop EXE. On macOS, open the DMG and drag Videron into Applications. On Linux, extract the desktop archive and run `./Videron` from that folder. The Linux builds target Ubuntu 24.04 with GTK 3 and WebKitGTK 4.1. If WebKitGTK is missing, install the runtime with `sudo apt install libwebkit2gtk-4.1-0`.
 
-[Server setup](docs/server-setup.md) · [Release notes and checksums](https://github.com/JordexDef/Videron/releases/tag/v0.55.0)
+[Server setup](docs/server-setup.md) · [Release notes and checksums](https://github.com/JordexDef/Videron/releases/tag/v0.56.0)
 
 ## Working with notes
 
+- **Pick up where you left off.** Tabs remember your cursor, scroll position and selected table cell during the session. Press **Ctrl+Shift+T** (**⌘⇧T** on Mac) to reopen a closed tab, or **F8** to hide the toolbars. [Tabs and navigation](docs/guide.md#tabs-and-navigation)
+- **Find a note in context.** Press **Space** to preview a note. In search results, use the folder or map button to locate a note without opening it. If there are no matches, you can create a note with the search text as its title.
 - **Arrange your map.** Open a folder as a small map or drag its window onto the tab strip. Move folders and notes together on the map, or switch between a folder's map and list views. [Folders on the map](docs/guide.md#folders-on-the-map)
 - **Write and draw.** Embed a sketch, image, code block, or table with formulas in a text note. Use a canvas note when you want to arrange those elements freely.
 - **Keep track of tasks.** Choose **Library → Open tasks** to see unfinished checklist items and open tasks linked to ideas. Select a row to jump to the original item, or choose **New checklist** to start one.
@@ -32,17 +34,19 @@ On Windows, run the desktop EXE. On macOS, open the DMG and drag Videron into Ap
 
 **AI → Copy for AI** copies a note with its drawings and table formulas. Register a local MCP client once in **Settings → External agents**, then choose which idea it may read or manage tasks for. You can also launch an installed ACP agent from the note and track its tasks on the map. [AI agents and notes](docs/guide.md#ai-agents-and-notes)
 
-On first launch, choose **English** from the language selector at the bottom of the sidebar. Select **Explore the demo** to open the example map in its own space. To use another language, install a translation through **Extensions** or create one from the bundled template. [Language packs](docs/guide.md#language-packs)
+On first launch, open **Настройки → Язык** (Settings → Language) and choose **English**. Select **Explore the demo** to open the example map in its own space. To use another language, install a translation through **Settings → Extensions** or create one from the bundled template. [Language packs](docs/guide.md#language-packs)
 
 ## Encryption
 
 - **One note.** Click the lock in the note editor to set a password. It protects the title, text, tags and attachments. The node's position, folder, manual links, shape, icon and color remain visible. While the note is locked, a pattern of dots hides its title on the map, in the sidebar and in tabs. Unlock it to see the title you set in the editor. Workspace search excludes the note even while you have it open.
-- **Local library.** Choose **Settings → Library encryption → Set password** to protect the library file on this computer. Each space stored in a separate folder has its own encryption setting.
-- **A folder or synced project.** Select **Encrypt space** when creating the space. Videron encrypts the notes, attachments and revision history on your device before syncing. If the space started unencrypted, protecting a note later leaves its earlier plaintext revisions readable in the folder, on the server and in backups.
+- **Local library.** In **Settings → Space protection**, choose **Set library password** to protect the spaces stored together on this computer. Spaces in separate folders have their own passwords.
+- **One space.** Choose **Encrypt space** at creation or **Settings → Space protection → Encrypt space…** later. Videron encrypts the map, notes, attachments and full revision history locally and on the connected server. It also encrypts this project in earlier server backups and any configured [maintenance archives](docs/server-setup.md#managed-backups). External copies stay unchanged.
 
-Videron uses AES-256-GCM with a key derived from your password using Argon2id. Unlock the space to search its contents locally. Under **Settings → Auto-lock**, choose an idle timeout or require the password only in a new session. Locking Windows also locks open protected content after saving your edits. [Encryption guide](docs/guide.md#encryption)
+Videron uses AES-256-GCM with a key derived from your password using Argon2id. Unlock the space to search its contents locally. Under **Settings → Auto-lock**, choose an idle timeout or **No idle timer**. Locking Windows also locks open protected content after saving your edits. [Encryption guide](docs/guide.md#encryption)
 
 On a Mac with Touch ID, select **Use Touch ID on this Mac** when unlocking a protected note, space or library with its password. The Secure Enclave protects the saved unlock key on that Mac. [Set up Touch ID](docs/guide.md#touch-id-on-macos)
+
+You can also opt into [saved access on macOS](docs/guide.md#saved-access-on-macos) for individual items. Anyone using your unlocked Mac account can open those items in Videron.
 
 ### Post-quantum protection for sync
 
@@ -57,7 +61,11 @@ Click the connection status at the bottom of the sidebar to see the negotiated g
 
 You can edit offline with either method. Videron merges changes to different notes automatically. If both computers change the same note, or one deletes a note the other edited, Videron shows both versions and lets you choose what to keep. Connected clients receive change notifications from Videron Sync and exchange missing revisions when they reconnect.
 
-The server password grants access to the projects on that server. In an unencrypted space, ordinary notes are readable in server storage. An encrypted project requires its own space password on each computer. The server stores its contents and history as ciphertext and can see project names, file sizes and upload times. [Connect two computers](docs/server-setup.md#connect-two-computers)
+The server password grants access to all projects on that server. The server can read ordinary notes in unencrypted spaces. For an encrypted project, enter the separate space password on each computer to protect its local copy and resume sync. Project names, file sizes and upload times remain visible to the server.
+
+Open **Sync settings… → Server devices…** to see recent access and revoke a device’s access to all projects. Its local copies remain on that device. [Manage devices](docs/server-setup.md#manage-devices)
+
+Under **Settings → Space protection → Server backups…**, you can [restore a backup](docs/guide.md#server-backups) as a separate local space with sync off. The server keeps the latest **3** automatic and manual backups per project by default. You can set the limit from **1 to 30**.
 
 ## Build the desktop app
 
