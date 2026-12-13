@@ -143,6 +143,13 @@ func (m *Manager) Current(folder string) (*Session, error) {
 // At looks up an already canonical path or its session ID without disk access.
 func (m *Manager) At(dir string) *Session { return m.active[workspacestore.SessionID(dir)] }
 
+// ResolveActive returns the registry ID and session together so callers use the
+// same identity for a folder and its symlink aliases. A known ID works offline.
+func (m *Manager) ResolveActive(folder string) (string, *Session) {
+	id := m.keyID(folder)
+	return id, m.active[id]
+}
+
 func (m *Manager) Install(dir string, opened *workspacestore.Session) *Session {
 	if m.active == nil {
 		m.active = make(map[string]*Session)

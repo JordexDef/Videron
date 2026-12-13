@@ -75,16 +75,24 @@ func (a *App) ForgetRememberedNotes() {
 
 type EditorHistoryRef = notesession.EditorHistoryRef
 
-func (a *App) editorHistoryKey(r EditorHistoryRef) (*vault.Key, error) {
+// Resolve the reference before both access checks and checkpoint lookup.
+// Protection upgrades re-seal checkpoints under the canonical folder ID.
+func (a *App) prepareEditorHistory(r *EditorHistoryRef) (*vault.Key, error) {
 	if !a.library.Loaded() {
 		return nil, errLocked
 	}
 	if r.Space == "" || r.Note == "" || (r.Kind != "text" && r.Kind != "canvas" && r.Kind != "data" && r.Kind != "quick") {
 		return nil, errInvalid
 	}
-	var key *vault.Key
-	if r.Folder != "" && (r.Protection == "plain" || r.Protection == "project") {
-		if s := a.folderSessions.At(r.Folder); s != nil && s.Key() != nil {
+	var key, folderKey *vault.Key
+	if r.Folder != "" {
+		id, s := a.folderSessions.ResolveActive(r.Folder)
+		if s == nil {
+			return nil, errLocked
+		}
+		r.Folder = id
+		folderKey = s.Key()
+		if folderKey != nil && (r.Protection == "plain" || r.Protection == "project") {
 			return nil, errLocked
 		}
 	}
@@ -92,9 +100,7 @@ func (a *App) editorHistoryKey(r EditorHistoryRef) (*vault.Key, error) {
 	case "note":
 		key = a.noteSession.EditorKey(r.Note)
 	case "folder":
-		if s := a.folderSessions.At(r.FolderID()); s != nil {
-			key = s.Key()
-		}
+		key = folderKey
 	case "project":
 		key = a.library.Key()
 	case "plain":
@@ -114,7 +120,7 @@ func (a *App) editorHistoryKey(r EditorHistoryRef) (*vault.Key, error) {
 func (a *App) StoreEditorHistory(r EditorHistoryRef, snapshot string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	key, err := a.editorHistoryKey(r)
+	key, err := a.prepareEditorHistory(&r)
 	if err != nil {
 		return err
 	}
@@ -127,7 +133,7 @@ func (a *App) ReadEditorHistory(r EditorHistoryRef) (string, error) {
 	if !a.canUnlockNote() {
 		return "", errLocked
 	}
-	key, err := a.editorHistoryKey(r)
+	key, err := a.prepareEditorHistory(&r)
 	if err != nil {
 		return "", err
 	}

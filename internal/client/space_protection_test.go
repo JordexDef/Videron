@@ -2,12 +2,58 @@ package client
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"videron/internal/syncclient"
 	"videron/internal/syncworkspace"
 )
+
+func TestEditorHistoryFollowsFolderAliasThroughProtection(t *testing.T) {
+	a, _ := testStore(t)
+	dir := t.TempDir()
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(dir, alias); err != nil {
+		if runtime.GOOS == "windows" && errors.Is(err, os.ErrPermission) {
+			t.Skip("creating directory symlinks requires permission")
+		}
+		t.Fatal(err)
+	}
+	if err := a.CreateFolderSpace(dir, spaceFixture, ""); err != nil {
+		t.Fatal(err)
+	}
+	info, err := a.InspectSpaceFolder(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := EditorHistoryRef{Space: "space", Folder: alias, Note: "old", Kind: "text", Protection: "plain"}
+	if err := a.StoreEditorHistory(ref, "undo edit"); err != nil {
+		t.Fatal(err)
+	}
+	head, err := a.FolderPatchRevision(info.Folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.ProtectFolderSpace(info.Folder, testPass, head, false, false, syncclient.BackupPolicy{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{alias, info.Folder} {
+		ref.Folder, ref.Protection = path, "plain"
+		if _, err := a.ReadEditorHistory(ref); !errors.Is(err, errLocked) {
+			t.Fatal("stale plaintext undo access", err)
+		}
+		if err := a.StoreEditorHistory(ref, "overwrite"); !errors.Is(err, errLocked) {
+			t.Fatal("stale plaintext undo write", err)
+		}
+		ref.Protection = "folder"
+		if got, err := a.ReadEditorHistory(ref); err != nil || got != "undo edit" {
+			t.Fatal("missing protected history", err)
+		}
+	}
+}
 
 func TestDeviceUpgradeAndDisconnectedCopyRejoinAfterProtection(t *testing.T) {
 	a, _ := testStore(t)
