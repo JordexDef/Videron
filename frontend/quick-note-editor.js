@@ -4,7 +4,7 @@ import {tr, getLanguage} from './i18n.js'
 import {appendRuns, readRuns, marksForElement, setCaret, safeLink, editorDialog, editorButton, noteRelations,
   noteDetails, notePrivacyButton, noteSearchButton, finishNoteSession, keepTabInEditor} from './editor.js'
 import {createQuickEntry, isQuickEntryTime, quickNotePatch} from './quick-note.js'
-import {openQuickNoteCapture} from './quick-note-capture.js'
+import {openQuickNoteCapture,hasQuickDraft,quickDraftChanges} from './quick-note-capture.js'
 import {readClipboardParagraphs} from './clipboard-runs.js'
 import {sliceRuns} from './editor-text-range.js'
 import {packEditorHistory, restoreEditorHistory} from './editor-history.js'
@@ -112,6 +112,20 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
     blockAt:index=>views[index] && {node:views[index].field}})
   const add = quickButton(tr('Добавить запись','Add entry'),'plus',()=>openCapture(add))
   caption(add,tr('Запись','Entry'))
+  function showDraftState(){
+    const parked=hasQuickDraft(spaceId,note.id)
+    const label=parked?tr('Продолжить черновик','Resume draft'):tr('Добавить запись','Add entry')
+    add.title=label
+    add.setAttribute('aria-label',label)
+    add.firstElementChild.innerHTML=icon(parked?'edit':'plus')
+    add.querySelector('.ve-quick-caption').textContent=label
+    add.querySelector('.ve-quick-compact').textContent=parked?tr('Черновик','Draft'):tr('Запись','Entry')
+    const emptyLabel=parked?tr('Открыть несохранённую запись','Open unsaved entry'):tr('Добавить первую запись','Add the first entry')
+    empty.title=empty.textContent=emptyLabel
+    empty.setAttribute('aria-label',emptyLabel)
+  }
+  quickDraftChanges.addEventListener('change',showDraftState)
+  showDraftState()
   const bold = editorButton(tr('Жирный','Bold'),'bold',()=>format('bold'))
   const italic = editorButton(tr('Курсив','Italic'),'italic',()=>format('italic'))
   const link = editorButton(tr('Вставить ссылку','Insert link'),'link',addLink)
@@ -544,6 +558,7 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
       flush()
       if (!await finishNoteSession(root,beforeClose,()=>historySession?.save(packEditorHistory(state(),past,future)),reason)) return false
       finished=true; find.destroy(); searchReveal.clear(); tagNav.destroy()
+      quickDraftChanges.removeEventListener('change',showDraftState)
       document.removeEventListener('selectionchange',syncTools)
       root.remove();previousFocus?.focus?.({preventScroll:true});onClose?.(reason,saved)
       return true
@@ -577,5 +592,6 @@ export function openQuickNoteEditor({spaceId, note, notes=[], areas=[], onChange
     if (target?.kind==='body') details.uncoverNote()
     revealMatch(target)
   }
-  return {element:root,focus,close,captureView,restoreView,receiveDrop,canLeave,prepareClose:close,flush,commitDraft:flush,clearHistory,revealSearchMatch,refreshAgentTasks:tasks.refresh,refreshDetails:details.refresh}
+  return {element:root,focus,close,captureView,restoreView,receiveDrop,canLeave,prepareClose:close,flush,commitDraft:flush,clearHistory,revealSearchMatch,refreshAgentTasks:tasks.refresh,refreshDetails:details.refresh,
+    resumeDraft:()=>openCapture(add)}
 }

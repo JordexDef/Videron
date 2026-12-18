@@ -39,7 +39,7 @@
   flex: 1;
   min-width: 0;
 }
-.vt-formula-frame:not(:has(> input)) {
+.vt-formula-frame:not(:has(> .vt-editor)) {
   display: none;
 }
 .vt-formula-frame .vt-editor,
@@ -60,8 +60,14 @@
   user-select: none;
 }
 .vt-formula-ink [data-vt-color] {
-  text-decoration: underline var(--vt-ref) 2px;
+  text-decoration-line: underline;
+  text-decoration-color: var(--vt-ref);
+  text-decoration-thickness: 2px;
   text-underline-offset: 2px;
+}
+.vt-formula-frame.vt-picking .vt-formula-ink {
+  color: var(--vt-ink);
+  background: var(--vt-base);
 }
 @media (forced-colors: active) {
   .vt-formula-ink {

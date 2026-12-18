@@ -69,6 +69,27 @@ export function updateFolderPath(page, areas, folderId, open) {
   state.open = open;
   if (state.key === key) return;
   state.key = key;
+  renderPath(state, entries, page, navLabel);
+}
+
+// Lists can be several screens long. Keep the current folder and the closest
+// parents in view, with the same ancestor picker as the map.
+export function listFolderPath(areas, folderId, open) {
+  const nav = document.createElement('nav');
+  nav.className = 'area-breadcrumbs';
+  const space = document.createElement('span');
+  space.textContent = tr('Все заметки', 'All notes');
+  const separator = document.createElement('i');
+  separator.innerHTML = icon('chevron');
+  const page = document.createElement('strong');
+  const entries = areaPath(areas, folderId).map(area => ({id:area.id, name:areaDisplayName(area)}));
+  page.textContent = entries.at(-1).name;
+  page.setAttribute('aria-current', 'page');
+  renderPath({nav, space, separator, open}, entries, page, tr('Путь к папке', 'Folder path'));
+  return nav;
+}
+
+function renderPath(state, entries, page, navLabel) {
   const { nav, space } = state;
   nav.setAttribute('aria-label', navLabel);
   page.title = [space.textContent, ...entries.map(item => item.name)].join(' › ');

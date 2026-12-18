@@ -11,10 +11,10 @@
 .area-tree-row .icon-button { flex:none; width:23px; height:27px; color:var(--dim); }
 .area-tree-row .icon-button:hover { color:var(--text); }
 .area-tree-row .area-disclosure,.area-disclosure-space { width:16px; flex:none; }
-#areas { position:relative; }
+#areas { position:relative; container-type:inline-size; }
 .sidebar-tree-row {
   position:absolute; left:0; right:0; height:var(--tree-row-height); margin:0;
-  --tree-indent:14px;
+  --tree-indent:clamp(7px,calc((100cqi - 135px) / 7),14px);
   display:flex; align-items:center; min-width:0; padding-inline-start:calc(var(--depth) * var(--tree-indent));
 }
 .tree-connector {
@@ -103,22 +103,28 @@
 .area-tree-row .area-more { opacity:0; margin-inline-end:3px; }
 .area-tree-row:is(:hover,:focus-within,.is-active) .area-more { opacity:1; }
 .area-breadcrumbs {
-  display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin:4px 0 12px;
-  padding:0; min-height:0; overflow:visible; font-size:12px; color:var(--muted);
+  position:sticky; top:0; z-index:1; container:folder-path / inline-size;
+  display:flex; align-items:center; min-height:0; height:36px; margin-block:0 6px;
+  padding:0; overflow:hidden; background:var(--canvas); border-bottom:1px solid var(--border);
+  font-size:12px; color:var(--muted);
 }
-.area-breadcrumbs .button { padding:4px 3px; height:auto; min-height:0; color:var(--muted); }
-.area-breadcrumbs .button:hover { color:var(--text); }
-.area-breadcrumbs .ico { width:12px; height:12px; }
-.area-breadcrumbs strong,.child-area strong { font-weight:500; }
-.area-breadcrumbs .button,.area-breadcrumbs strong,.child-area strong {
+.area-breadcrumbs strong,.child-area strong {
   display:block; min-width:0; max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
 }
 .child-area > i { flex:none; }
 .child-area { gap:13px; font-size:14px; padding-inline:10px; }
 .child-area > i:last-child { margin-inline-start:auto; color:var(--dim); }
 .list-stage.folder-list>*{width:100%;max-width:880px;margin-inline:auto}
-.folder-list .area-breadcrumbs{min-height:28px;margin-block:0 10px;gap:4px}
-.folder-list .area-breadcrumbs strong{color:var(--text);font-size:14px;font-weight:600}
+.list-stage.folder-list{scroll-padding-top:40px}
+.folder-list .area-breadcrumbs strong{min-width:min(36%,160px);color:var(--text);font-size:14px;font-weight:600}
+@container folder-path (max-width:520px){
+  .area-breadcrumbs .folder-grandparent{display:none}
+  .area-breadcrumbs.has-grandparent>.folder-overflow{display:flex}
+}
+@container folder-path (max-width:380px){
+  .area-breadcrumbs.has-parent>.folder-home{display:none}
+  .area-breadcrumbs.has-parent>.folder-overflow{display:flex}
+}
 .folder-list .note-row{padding-block:7px;min-height:40px}
 .folder-list .note-list-entry:not(:has(.note-stage-choice)) .note-row{padding-inline:11px 8px;gap:11px}
 .folder-list .note-list-entry:not(:has(.note-stage-choice)) .note-check{order:1;margin-inline:8px 12px}
@@ -128,7 +134,10 @@
 .folder-list .note-summary{gap:2px}
 .folder-list .note-summary strong,.folder-list .child-area strong{font-size:13px;font-weight:500}
 .folder-list .note-summary small{font-size:11px}
-.folder-list .note-list-entry .note-row:focus-visible,.folder-list .child-area:focus-visible{outline-offset:-2px}
+.note-list-entry .note-row:focus-visible,.folder-list .child-area:focus-visible{
+  outline-color:color-mix(in srgb,var(--accent) 25%,var(--focus-border,#838383));
+  outline-offset:-2px; border-radius:4px;
+}
 .folder-list .list-empty{height:auto;min-height:160px}
 .folder-list .list-empty h2{margin:0;font-size:15px}
 .note-list-entry { display:flex; align-items:center; border-bottom:1px solid var(--border); }
@@ -156,9 +165,10 @@
 .note-list-entry:hover,.note-list-entry:focus-within { background:var(--control-hover,#242424); }
 .note-list-entry.is-selected { background:var(--control-selected,#2c2c2c); }
 .note-list-entry:is(:hover,:focus-within) .note-check,.selecting-notes .note-check { opacity:1; }
-.list-stage.selecting-notes { padding-bottom:80px; }
+.note-summary .note-draft-label+small { display:none; }
+.list-stage.selecting-notes { padding-bottom:8px; }
 .list-selection {
-  position:absolute; bottom:18px; left:50%; transform:translateX(-50%); z-index:3;
+  flex:none; align-self:center; margin:8px auto 12px; max-width:calc(100% - 12px); flex-wrap:wrap;
   display:flex; align-items:center; gap:9px; padding:5px 6px 5px 12px;
   background:var(--control-bg,#252525); border:1px solid var(--control-line,#494949); border-radius:9px; box-shadow:0 5px 18px var(--shadow-floating,#0004);
   font-size:12px; white-space:nowrap;

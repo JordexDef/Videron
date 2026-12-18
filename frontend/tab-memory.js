@@ -71,6 +71,9 @@ export function distinguishTabs(records,parents,rootLabel){
   }
   for(const group of groups.values()){
     if(group.length<2)continue;
+    // Number siblings by identity, not by their current position in the strip.
+    // Only the duplicate group is sorted. The visual order stays untouched.
+    group.sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0);
     const paths=group.map(tab=>[rootLabel,...parents(tab)]);
     const counts=new Map(), locations=new Map();
     const suffixes=paths.map(path=>{
@@ -92,7 +95,8 @@ export function distinguishTabs(records,parents,rootLabel){
     for(let i=0;i<group.length;i++){
       const entry=suffixes[i];
       const suffix=entry.suffixes.find(key=>counts.get(key)===1) ?? entry.suffixes.at(-1);
-      group[i].context=entry.count>1 ? suffix+' '+(++entry.index) : suffix;
+      group[i].context=suffix;
+      if(entry.count>1)group[i].ordinal=++entry.index;
     }
   }
   return records;

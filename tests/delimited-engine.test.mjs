@@ -11,11 +11,16 @@ test('quoted fields, multiline records, escaped quotes and ragged rows have raw 
   assert.deepEqual([table.rowCount,table.columnCount],[3,3]);
   assert.deepEqual(table.read(0,3,0,3),[['name','details','🧪'],['alpha','one, two\r\n"three"','x'],['last','','']]);
   assert.deepEqual(table.read(1,100,1,1),[['one, two\r\n"three"'],['']]);
-  for(const [row,col,raw] of [[0,0,'name'],[0,2,'🧪'],[1,1,'"one, two\r\n""three"""'],[2,1,''],[2,2,'']]){
+  for(const [row,col,raw] of [[0,0,'name'],[0,2,'🧪'],[1,1,'"one, two\r\n""three"""'],[2,1,'']]){
     const {from,to}=table.cellRange(row,col);
     assert.equal(source.slice(from,to),raw);
+    for(let offset=from;offset<=to;offset++)assert.deepEqual(table.cellAt(offset),{row,col});
   }
+  // An omitted field shares the end of the last real field.
   assert.deepEqual(table.cellRange(2,2),{from:source.length-1,to:source.length-1});
+  assert.deepEqual(table.cellAt(0),{row:0,col:0});
+  assert.deepEqual(table.cellAt(source.length),{row:2,col:1});
+  assert.equal(createDelimitedIndex('',',').cellAt(0),null);
 });
 
 test('empty documents, blank records, trailing fields and malformed quotes remain distinct', () => {

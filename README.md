@@ -2,39 +2,38 @@
 
 **English** · [Русский](README.ru.md) · [Documentation](docs/README.md)
 
-Videron is a local-first desktop app for keeping notes on a map. The size of each circle reflects how much it holds, and its glow shows how often you open it. Give two notes the same tag to link them. Zoom in to read a preview, or save a route through several notes to revisit them in order.
+Videron is a local-first desktop app for keeping notes on a map. Give two notes the same tag to link them. Zoom in to read a preview, open a folder as a smaller map, or save a route through several notes. You can write, draw and search offline.
 
 ![Videron's demo map and note tabs in a single view, with the dark theme on the left and the light theme on the right](docs/media/videron-map.png)
 
-## Download Videron 0.56.1
+## Download Videron 0.56.2
 
-Download the desktop app to work with your notes. Choose Videron Sync if you want to host your own server.
+The desktop app works on its own. Download Videron Sync only if you want to host a server.
 
 | System | Desktop app | Videron Sync server |
 | --- | --- | --- |
-| Windows | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.56.1/Videron-0.56.1.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.56.1/Videron-0.56.1-windows-arm64.exe) | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.56.1/Videron-Sync-0.56.1-windows-amd64.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.56.1/Videron-Sync-0.56.1-windows-arm64.exe) |
-| macOS | [DMG for Apple silicon and Intel](https://github.com/JordexDef/Videron/releases/download/v0.56.1/Videron-0.56.1-macOS.dmg) | [Archive for Apple silicon and Intel](https://github.com/JordexDef/Videron/releases/download/v0.56.1/Videron-Sync-0.56.1-macOS-universal.tar.gz) |
-| Linux | [x64](https://github.com/JordexDef/Videron/releases/download/v0.56.1/Videron-0.56.1-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.56.1/Videron-0.56.1-linux-arm64.tar.gz) | [x64](https://github.com/JordexDef/Videron/releases/download/v0.56.1/Videron-Sync-0.56.1-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.56.1/Videron-Sync-0.56.1-linux-arm64.tar.gz) |
+| Windows | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.56.2/Videron-0.56.2.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.56.2/Videron-0.56.2-windows-arm64.exe) | [x64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.56.2/Videron-Sync-0.56.2-windows-amd64.exe) · [ARM64 EXE](https://github.com/JordexDef/Videron/releases/download/v0.56.2/Videron-Sync-0.56.2-windows-arm64.exe) |
+| macOS | [DMG for Apple silicon and Intel](https://github.com/JordexDef/Videron/releases/download/v0.56.2/Videron-0.56.2-macOS.dmg) | [Archive for Apple silicon and Intel](https://github.com/JordexDef/Videron/releases/download/v0.56.2/Videron-Sync-0.56.2-macOS-universal.tar.gz) |
+| Linux | [x64](https://github.com/JordexDef/Videron/releases/download/v0.56.2/Videron-0.56.2-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.56.2/Videron-0.56.2-linux-arm64.tar.gz) | [x64](https://github.com/JordexDef/Videron/releases/download/v0.56.2/Videron-Sync-0.56.2-linux-amd64.tar.gz) · [ARM64](https://github.com/JordexDef/Videron/releases/download/v0.56.2/Videron-Sync-0.56.2-linux-arm64.tar.gz) |
 
 On Windows, run the desktop EXE. On macOS, open the DMG and drag Videron into Applications. On Linux, extract the desktop archive and run `./Videron` from that folder. The Linux builds target Ubuntu 24.04 with GTK 3 and WebKitGTK 4.1. If WebKitGTK is missing, install the runtime with `sudo apt install libwebkit2gtk-4.1-0`.
 
-[Server setup](docs/server-setup.md) · [Release notes and checksums](https://github.com/JordexDef/Videron/releases/tag/v0.56.1)
+[Latest release and SHA-256 checksums](https://github.com/JordexDef/Videron/releases/latest) · [Server setup](docs/server-setup.md)
+
+**First launch.** The app starts in Russian. Open **Настройки → Язык** (Settings → Language) and choose **English**. On the empty map, choose **Explore the demo** to try Videron in a separate space. You can install more languages in **Settings → Extensions**. [Language packs](docs/guide.md#language-packs)
 
 ## Working with notes
 
-- **Pick up where you left off.** Tabs remember your cursor, scroll position and selected table cell during the session. Press **Ctrl+Shift+T** (**⌘⇧T** on Mac) to reopen a closed tab, or **F8** to hide the toolbars. [Tabs and navigation](docs/guide.md#tabs-and-navigation)
-- **Find a note in context.** Press **Space** to preview a note. In search results, use the folder or map button to locate a note without opening it. If there are no matches, you can create a note with the search text as its title.
-- **Arrange your map.** Open a folder as a small map or drag its window onto the tab strip. Move folders and notes together on the map, or switch between a folder's map and list views. [Folders on the map](docs/guide.md#folders-on-the-map)
-- **Write and draw.** Embed a sketch, image, code block, or table with formulas in a text note. Use a canvas note when you want to arrange those elements freely.
-- **Keep track of tasks.** Choose **Library → Open tasks** to see unfinished checklist items and open tasks linked to ideas. Select a row to jump to the original item, or choose **New checklist** to start one.
-- **Capture a quick note.** Add an entry directly on the map. New entries appear at the top, and you can format and reorder them in the editor. [Quick notes](docs/guide.md#quick-notes)
-- **Work with data and scripts.** Open JSON, CSV, or TSV in a data note. Sort and deduplicate tabular data, or run a Python script using your installed Python 3 and view its input and output in Videron.
+- **Capture a thought.** Type or dictate a quick entry directly on the map. Press **Esc** to put it aside, then choose **Drafts** on the map or in the list to resume. Drafts stay in memory, so save them before locking or quitting. [Quick notes](docs/guide.md#quick-notes)
+- **Find a note in context.** Press **Ctrl+Shift+F** (**⌘⇧F** on Mac) to search the space. Press **Enter** to jump to a match or choose **Highlight on map** to see where the results are. [Search and filters](docs/guide.md#routes-charts-and-search)
+- **Pick up where you left off.** Tabs remember your cursor and scroll position during the session. When titles match, tabs show the folder and, if needed, a number. Press **Ctrl+Shift+T** (**⌘⇧T** on Mac) to reopen a closed tab. [Tabs and navigation](docs/guide.md#tabs-and-navigation)
+- **Organize notes.** Drag a folder window onto the tab strip. Switch between **Map** and **List** for the same folder. In the list, hold **Shift** and click to select a range, then use **Shift+↑/↓** to adjust it. [Folders and notes](docs/guide.md#folders-and-notes)
+- **Write and draw.** Embed sketches, images, code blocks and tables in a text note or arrange them freely on a canvas. In a formula, drag across cells to insert a range. One undo removes the whole insertion. [Formulas and charts](docs/guide.md#formulas-and-charts)
+- **Keep track of tasks.** Choose **Open tasks** in the sidebar to see unfinished checklist items and tasks linked to ideas. Select a row to jump to the original item, or choose **New checklist** to start one.
+- **Work with data and scripts.** Open JSON, CSV or TSV in a data note. Sort by column, remove duplicates or select a cell and choose **Open in text** to edit the source. Run scripts with your installed Python 3. [Data notes](docs/guide.md#data-notes)
 - **Move notes between apps.** Import an Obsidian vault, a ZIP archive or an Excalidraw file. Export a workspace as a Markdown folder or ZIP with its folders, relative links and images. [Import](docs/guide.md#import-notes) · [Export](docs/guide.md#export-to-markdown-or-obsidian)
-- **Work offline.** Create, edit and search your notes locally. You can sync a space when you want to use it on another computer.
 
 **AI → Copy for AI** copies a note with its drawings and table formulas. Register a local MCP client once in **Settings → External agents**, then choose which idea it may read or manage tasks for. You can also launch an installed ACP agent from the note and track its tasks on the map. [AI agents and notes](docs/guide.md#ai-agents-and-notes)
-
-On first launch, open **Настройки → Язык** (Settings → Language) and choose **English**. Select **Explore the demo** to open the example map in its own space. To use another language, install a translation through **Settings → Extensions** or create one from the bundled template. [Language packs](docs/guide.md#language-packs)
 
 ## Encryption
 

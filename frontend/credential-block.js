@@ -113,7 +113,7 @@ export function createCredentialBlock({block, onChange, onRemove}) {
     if (!entries.length) search.value = ''
     const query = search.value.trim().toLowerCase()
     const words = query ? query.split(/\s+/) : []
-    searchWrap.hidden = entries.length < 2 && !search.value
+    searchWrap.hidden = entries.length < 2 && !search.value && document.activeElement !== search
     row.classList.toggle('ve-credential-searchable', !searchWrap.hidden)
     row.classList.toggle('ve-credential-empty-block', !entries.length)
     let matches = 0
@@ -132,14 +132,13 @@ export function createCredentialBlock({block, onChange, onRemove}) {
     empty.textContent = !entries.length ? tr('Пока нет записей', 'No entries yet') : tr('Записи не найдены', 'No matching entries')
   }
   search.oninput = filter
+  search.onblur = () => {
+    if (entries.length < 2 && !search.value) filter()
+  }
   search.onkeydown = event => {
     if (historyDirection(event)) event.stopPropagation()
     if (event.isComposing || event.keyCode === 229) return
-    if (event.key === 'Escape' && search.value) {
-      event.preventDefault()
-      event.stopPropagation()
-      resetSearch()
-    } else if (event.key === 'Enter' && search.value.trim() && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+    if (event.key === 'Enter' && search.value.trim() && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
       const first = fields.querySelector('.ve-credential-entry:not([hidden]) input')
       if (first) {
         event.preventDefault()
@@ -163,8 +162,19 @@ export function createCredentialBlock({block, onChange, onRemove}) {
   row.addEventListener('pointerenter', placeTools)
   row.addEventListener('focusin', placeTools)
   row.addEventListener('pointerdown', () => row.classList.add('ve-credential-pointer'))
+  // Do not blur an edited row before a click. Refiltering can move the
+  // intended action out from under the pointer. WebKit also blurs inputs
+  // on button presses without focusing the button.
+  row.addEventListener('mousedown', event => {
+    if (event.button === 0 && event.target.closest('button')) event.preventDefault()
+  })
   row.addEventListener('keydown', event => {
     if (event.key === 'Tab') row.classList.remove('ve-credential-pointer')
+    if (event.key === 'Escape' && search.value && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229) {
+      event.preventDefault()
+      event.stopPropagation()
+      resetSearch()
+    }
   })
   row.addEventListener('focusout', event => {
     if (!row.contains(event.relatedTarget)) row.classList.remove('ve-credential-pointer')
@@ -180,6 +190,7 @@ export function createCredentialBlock({block, onChange, onRemove}) {
   })
   function copyAction(label, confirmation, readValue) {
     const button = action(label, 'copy', async () => {
+      button.focus({preventScroll:true})
       const attempt = ++lastCopy
       clearTimeout(resetCopyTimer)
       fields.querySelector('.ve-credential-copy.is-copied')?.classList.remove('is-copied')
@@ -265,8 +276,6 @@ export function createCredentialBlock({block, onChange, onRemove}) {
             toggle.setAttribute('aria-pressed', String(visible))
           }
           toggle.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="ve-credential-eye-slash" d="m3 3 18 18"/></svg>'
-          // WebKit can blur a button on mousedown, concealing the password before its click.
-          toggle.onmousedown = event => { if (event.button === 0) event.preventDefault() }
           toggle.onclick = () => {
             toggle.focus({preventScroll:true})
             input.type = input.type === 'password' ? 'text' : 'password'
@@ -274,6 +283,12 @@ export function createCredentialBlock({block, onChange, onRemove}) {
           }
           const conceal = () => { if (input.type === 'text') { input.type = 'password'; eye() } }
           cell.addEventListener('focusout', event => { if (!cell.contains(event.relatedTarget)) conceal() })
+          cell.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || input.type !== 'text' || event.isComposing || event.keyCode === 229) return
+            event.preventDefault()
+            event.stopPropagation()
+            conceal()
+          })
           input.addEventListener('input', () => {
             toggle.disabled = !input.value
             if (!input.value) conceal()
@@ -291,17 +306,19 @@ export function createCredentialBlock({block, onChange, onRemove}) {
         }
         group.append(cell)
       }
-      group.onfocusout = event => {
+      group.addEventListener('focusout', event => {
         if (group.contains(event.relatedTarget)) return
         if (search.value && group.isConnected && fields.children.length === entries.length) filter()
-      }
+      })
       const actions = element('div', 've-credential-row-actions')
       actions.append(pair,action(tr('Удалить запись','Remove entry'), 'minus', () => {
         update(entries.filter((_, i) => i !== index))
         renderEntries()
         const rows = [...fields.children]
         const next = rows.find((el,i) => i >= index && !el.hidden) || rows.reverse().find(el => !el.hidden)
-        const focusTarget = next?.querySelector('input') || (search.value ? search : add)
+        // The search input owns its own undo stack. Keep Ctrl+Z with the
+        // editor when removing the last match and offer to clear the filter.
+        const focusTarget = next?.querySelector('input') || (search.value ? clearSearch : add)
         focusTarget.focus()
       }))
       group.append(actions)

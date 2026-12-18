@@ -17,7 +17,7 @@ import { noteLinkPicker } from './note-link-picker.js';
 import { mountAreaDrag } from './area-drag.js';
 import { mountMapFolders } from './map-folders.js';
 import { mountLinkedHover } from './linked-hover.js';
-import { updateFolderPath } from './folder-path.js';
+import { listFolderPath,updateFolderPath } from './folder-path.js';
 import { mountQuickLook } from './quick-look.js';
 import { forgetFolderPreferences } from './folder-preferences.js';
 import { areaMoveKeepsGroups, projectMapFolders } from './map-folder-model.js';
@@ -62,7 +62,8 @@ import { mapNoteColor } from './map-palette.js';
 import { noteImportAction, planNoteImport } from './note-import.js';
 import { openWorkspaceNoteExport, dismissWorkspaceNoteExport } from './workspace-note-export.js';
 import { createQuickEntry, quickNotePatch } from './quick-note.js';
-import { openQuickNoteCapture, dismissQuickNoteCapture, forgetQuickNoteDrafts, updateQuickNoteCapturePosition } from './quick-note-capture.js';
+import { openQuickNoteCapture, dismissQuickNoteCapture, confirmQuickNoteExit, forgetQuickNoteDrafts,
+  quickDraftChanges, quickDraftIds, hasQuickDraft, updateQuickNoteCapturePosition } from './quick-note-capture.js';
 import { mountMapQuickEntry } from './map-quick-entry.js';
 import { openVaultSettings, openVaultPassword, showVaultUnlock, interruptVaultDialogs } from './vault-ui.js';
 import { deviceUnlocks } from './device-unlock.js';
@@ -371,10 +372,13 @@ async function changeNoteTab(key,close=false,keepTabFocus=false){
         await openWorkspaceTab(next);
         if(keepTabFocus && activeTabKey()===next)noteTabs.focus(next);
       }
-      else if(next)noteTabs.focus(next);
+      // A click on a background close button must leave the caret in the
+      // current editor. Keyboard navigation still follows the adjacent tab.
+      else if(next && (keepTabFocus || !editor))noteTabs.focus(next);
       else if(active || keepTabFocus){
         if(page==='tasks')openTasks.focusReturn();
-        else (showingMap()?$('graph'):listNoteRow(id)||$('new-note')).focus({preventScroll:true});
+        else if(showingMap())$('graph').focus({preventScroll:true});
+        else focusListNote(id);
       }
     }else await openWorkspaceTab(key);
   }catch(error){reportWriteError(error)}
@@ -542,7 +546,10 @@ const collapsedAreas=new Set(), listSelection=new Set();
 const openTasks=mountWorkspaceTasks($('list-stage'),{
   open:(id,target)=>edit(id,null,target),create:()=>addNote(graph.worldCenter(),'checklist')
 });
-let lastListId=null;
+let lastListId=null,listRangeBase=null;
+function clearListSelection(){
+  listSelection.clear();lastListId=null;listRangeBase=null;
+}
 const translateStatic=bindStaticTranslations(document);
 const spaceActivity=createWorkspaceActivity();
 spaceActivity.classList.add('workspace-transition');
@@ -796,6 +803,10 @@ function reconcileQuickNoteDrafts(){
     return record?.type!=='quick';
   });
 }
+function draftProtectionWarning(){
+  return tr('После включения защиты несохранённые черновики быстрых заметок будут удалены. Чтобы вернуться к ним, нажмите «Отмена».',
+    'Turning on protection will discard unsaved quick note drafts. Choose Cancel to go back to them.');
+}
 function forgetRemovedNoteAccess(){
   reconcileQuickNoteDrafts();
   for(const [id,entry] of rememberedTitles)if(byId(id)?.sealed!==entry.sealed)rememberedTitles.delete(id);
@@ -955,7 +966,8 @@ async function protectSpace(){
         :session?tr('Карта, заметки и история «{name}» будут зашифрованы в текущей папке. Резервные копии и отключённые серверы не изменятся.','The map, notes and history of “{name}” will be encrypted in this folder. Backups and disconnected servers stay unchanged.',{name})
         :tr('«{name}» будет храниться в отдельной зашифрованной папке Videron на этом устройстве. Остальные пространства сохранят свои настройки.','“{name}” will be stored in its own encrypted Videron folder on this device. Other spaces keep their settings.',{name});
     let warning=false;
-    const done=await promptForVault({mode:adopt?'unlock':'set',scope:'space',detail,
+    const done=await promptForVault({mode:adopt?'unlock':'set',scope:'space',
+      detail:quickDraftIds(id).length?detail+' '+draftProtectionWarning():detail,
       describeError:error=>{
         const code=String(error?.message||error).split('|')[0];
         if(code==='VD_CHANGED')return connected
@@ -1063,6 +1075,7 @@ function settings(focusProtection=false){
   closeMenu();
   openVaultSettings({
     native,agentSession:agents,
+    draftWarning:()=>Object.keys(library.spaces).some(id=>quickDraftIds(id).length)?draftProtectionWarning():undefined,
     onLanguage:chooseLanguage,onExtensions:()=>launchExtensions(),
     focusProtection:focusProtection===true,spaceName:library.active?spaceTitle(library.active,folderSession?.link??workspace()):'',
     folderProtection:folderSession?!!folderSession.encrypted:null,
@@ -1403,7 +1416,7 @@ function placeNotes(ids,id,created=false,slot=null,positions=[]){
   if(count)rememberMapAction(space,{kind:'placement',before:change.before,after:change.after});
   dirty({notes:change.after.map(p=>byId(p.id)),areas:created?[area]:[]});expandTo(id);
   if(!positions.length){graph.select(null);selected=null}
-  listSelection.clear();lastListId=null;
+  clearListSelection();
   if(!created && showingMap())renderMapPlacement(change.after);
   else render();
   if(showingMap())$('graph').focus({preventScroll:true});
@@ -1457,7 +1470,7 @@ function moveFolderItems({noteIds=[],inkIds=[],targetId=null,sourcePoint,targetP
   }
   if(!created && !change.after.length && !change.inkAfter.length)return true;
   expandTo(targetId);
-  listSelection.clear();lastListId=null;
+  clearListSelection();
   saveFolderTransfer(change,created?area:null);
   if(change.before.some(item=>item.areaId!==targetId) || change.inkBefore.some(item=>(item.areaId??null)!==targetId))
     notify(area?tr('Перемещено в «{name}»','Moved to “{name}”',{name:areaDisplayName(area)}):tr('Перенесено на карту','Moved onto the map'),undoButton());
@@ -1712,8 +1725,8 @@ function showHelp(){
 }
 function changeSpace(work,message){
   if(spaceOperation || !ready || lockScreen || editor || openingNote)return Promise.reject(new Error('VD_LOCKED'));
+  if(!dismissQuickNoteCapture())return Promise.reject(new Error(tr('Завершите диктовку и повторите.','Finish dictation and try again.')));
   quickLook?.close();
-  dismissQuickNoteCapture();
   ink?.flushText();
   $('shell').inert=true;
   cancelTransfers();graph.flushPositions();
@@ -1759,7 +1772,7 @@ async function showSpace(next,session){
   storageIndicator.close();
   routes.reset();reading.hide();cancelTransfers();closeMenu();
   $('toast').hidden=true;$('toast').replaceChildren();$('list-stage').replaceChildren();
-  graph.select(null);graph.setData([],[]);collapsedAreas.clear();listSelection.clear();lastListId=null;
+  graph.select(null);graph.setData([],[]);collapsedAreas.clear();clearListSelection();
   library=next;folderSession=session;
   reconcileQuickNoteDrafts();
   await noteHistories.reconcile(library.active,workspace().notes,historyRef);
@@ -2536,18 +2549,20 @@ function showNoteImport(){
   }
 }
 function navigate(target,area=null,{keepTaskList=false}={}){
+  if(!dismissQuickNoteCapture())return;
   if(!editor && !tabMemory().current?.note)recordSurface();
   quickLook?.close();
   mapFolders?.close();
+  const newList=(target==='area'||target==='list'||target==='pinned') && (page!==target || currentArea!==area);
   if(page!==target && !keepTaskList)openTasks.reset();
   clearMapSearch();
-  dismissQuickNoteCapture();
   ink?.flushText();
   cancelNoteTransition();
   routes?.reset();reading?.hide();
-  cancelTransfers();closeMenu();page=target;currentArea=area;selected=null;listSelection.clear();lastListId=null;
+  cancelTransfers();closeMenu();page=target;currentArea=area;selected=null;clearListSelection();
   if(area)expandTo(areaById(area)?.parentId);
   graph.select(null);chooseTool('select');render();
+  if(newList)$('list-stage').scrollTop=0;
   $('shell').classList.remove('mobile-open');updateSidebarToggle();
   queueMicrotask(recordSurface);
 }
@@ -2568,7 +2583,7 @@ function edit(id,returnToResults=null,searchTarget=null,navigation={}){
   if(editorMerge)return editorMerge.then(()=>edit(id,returnToResults,searchTarget,navigation),()=>{});
   const record=byId(id);if(!record||(editor && editor!==navigation.switchFrom)||openingNote||spaceOperation||lockScreen||closingApp||!ready)return;
   if(!editor && !tabMemory().current?.note)recordSurface();
-  if(!navigation.switchFrom)dismissQuickNoteCapture();
+  if(!navigation.switchFrom && !dismissQuickNoteCapture())return;
   ink?.flushText();
   cancelNoteTransition();
   const origin=navigation.origin,fromMap=origin==='map' && showingMap();
@@ -2611,7 +2626,9 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap,swit
   }
   try{
     if(lockScreen || closingApp)return;
-    session=await openNoteSession({record,bridge:native,prompt:promptForVault,spaceId:library.active,tryResume:unlocks.has(id),
+    session=await openNoteSession({record,bridge:native,spaceId:library.active,tryResume:unlocks.has(id),
+      prompt:options=>promptForVault(options.mode==='set'&&hasQuickDraft(library.active,id)
+        ?{...options,detail:draftProtectionWarning()}:options),
       onRemember(id,expiresAt){
         if(expiresAt===null){unlocks.delete(id);rememberedTitles.delete(id);scheduleRememberedTitles()}
         else unlocks.set(id,expiresAt);
@@ -2711,15 +2728,16 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap,swit
       saveStatus.close();editor=null;noteSession=null;$('shell').inert=!!(editorMerge || tabHandoff);syncIdle();
       if(lockScreen)return;
       render();
-      if(reason==='back' || reason==='lock-note')recordSurface();
       if(reason==='back' && showingMap() && !returnToResults && !closingApp)
         returnToNoteMap(graph,id,visit,library.active);
       const treeNote=visit?.origin==='sidebar' && visit.space===library.active && visit.noteId;
       if(reason!=='tab' && document.activeElement===document.body && !(treeNote && sidebarTree?.focusNote(treeNote))){
         if(mapFolders.id && showingMap())(mapFolders.panel.querySelector('[data-note-id="'+CSS.escape(id)+'"]')||mapFolders.panel).focus({preventScroll:true});
         else if(page==='tasks')openTasks.focusReturn();
-        else (showingMap()?$('graph'):listNoteRow(id)||$('new-note')).focus({preventScroll:true});
+        else if(showingMap())$('graph').focus({preventScroll:true});
+        else focusListNote(id);
       }
+      if(reason==='back' || reason==='lock-note')recordSurface();
       flush().catch(reportWriteError);
       queueSync(100);
     },
@@ -2746,13 +2764,53 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap,swit
   }
   if(source && !lockScreen)playNoteTransition('open',source,editor.element);
 }
+function renderQuickDrafts(){
+  const control=$('quick-drafts'),count=lockScreen?0:quickDraftIds(library.active).length;
+  control.hidden=!count;
+  if(!count)return;
+  const title=tr('Черновики','Drafts');
+  control.querySelector('span').textContent=title;
+  control.querySelector('small').textContent=count;
+  control.setAttribute('aria-label',title+' · '+count);
+  control.title=tr('Продолжить черновик быстрой заметки','Resume a quick note draft');
+  if(count>1)control.setAttribute('aria-haspopup','menu');
+  else control.removeAttribute('aria-haspopup');
+}
+function refreshQuickDrafts(){
+  if(popover?.anchor===$('quick-drafts'))closeMenu();
+  renderQuickDrafts();
+  // A system lock can clear drafts without rebuilding the current list.
+  for(const label of $('list-stage').querySelectorAll('.note-draft-label')){
+    if(!hasQuickDraft(library.active,label.closest('.note-row').dataset.noteId))label.remove();
+  }
+}
+function openQuickDrafts(){
+  const space=library.active;
+  const records=quickDraftIds(space).flatMap(id=>{
+    const record=byId(id);
+    if(record?.type!=='quick' || isProtectedNote(record))return [];
+    return [{key:id,title:noteTitle(record),parent:record.areaId}];
+  });
+  distinguishTabs(records,tab=>areaPath(workspace().areas,tab.parent).map(areaDisplayName),tr('Основная карта','Main map'));
+  const items=records.map(({key:id,title,context,ordinal})=>{
+    const name=context?title+' · '+context+(ordinal?' '+ordinal:''):title;
+    return {name,icon:'newQuick',run:async()=>{
+      if(space!==library.active || !hasQuickDraft(space,id) || editor || lockScreen || activeSearch)return;
+      await edit(id);
+      if(space===library.active && !lockScreen && noteSession?.note.id===id && hasQuickDraft(space,id))
+        editor?.resumeDraft?.();
+    }};
+  });
+  if(items.length===1)void items[0].run();
+  else if(items.length)menu($('quick-drafts'),items,{scrollChoices:true});
+}
 function canQuickCapture(id){
   if(!ready || !showingMap() || tool!=='select' || editor || openingNote || spaceOperation || lockScreen || reviewing || closingApp || routes?.isEditing())return false;
   const record=byId(id);
   return record?.type==='quick' && !isProtectedNote(record);
 }
 function captureOnMap(id,focusTarget=$('graph'),startDictation=false){
-  if(!canQuickCapture(id))return;
+  if(!canQuickCapture(id) || (quickCaptureId!==id && !dismissQuickNoteCapture()))return;
   closeMenu();reading?.suspend(id);
   const scope=library.active;
   quickCaptureId=id;graph.repaint();
@@ -2775,6 +2833,7 @@ function captureOnMap(id,focusTarget=$('graph'),startDictation=false){
 }
 function addNote(pos=graph.worldCenter(),type='text',seat=null,title=''){
   if(!ready || !library.active || editor || openingNote || spaceOperation || lockScreen)return;
+  if(!dismissQuickNoteCapture())return;
   const checklist=type==='checklist';
   const parent=seat?.areaId??(page==='area'?currentArea:null);
   if(seat?.slot==null && parent && mapFolders.owner(parent))pos=mapFolders.freePoint(parent) || pos;
@@ -2810,7 +2869,7 @@ function otherNoteTypes(pos,seat=null){
   ];
 }
 function chooseTool(next){
-  if(next!=='select')dismissQuickNoteCapture();
+  if(next!=='select' && !dismissQuickNoteCapture())return;
   if(tool==='ink' && next!==tool)ink?.flushText();
   if(next!=='select')routes?.reset();
   if(next==='ink' && (!library.active || lockScreen || editor || spaceOperation || !showingMap()))return;
@@ -3024,7 +3083,7 @@ function undoWorkspaceChange(){
   else if(change.kind!=='area-delete' && Array.isArray(change.before))ids=change.before.map(p=>p.id);
   const gridId=change.kind==='area-delete' && change.area.grid && showingMap()?change.id:null;
   if(!showingMap() && change.kind==='deletion'){
-    listSelection.clear();
+    clearListSelection();
     if(ids.length>1)for(const id of ids)listSelection.add(id);
     lastListId=ids[0];
   }
@@ -3036,7 +3095,7 @@ function undoWorkspaceChange(){
   if(showingMap()){
     if(change.kind==='deletion' && !change.folderId && ids.length===1)graph.focus(ids[0]);
     focusMapSurface(change.folderId ?? change.area?.parentId);
-  }else (listNoteRow(ids[0])||$('new-note')).focus({preventScroll:true});
+  }else focusListNote(ids[0]);
   const msg=change.kind==='area-delete'?tr('Восстановлена «{name}»','Restored “{name}”',{name:areaDisplayName(change.area)}):
     change.kind==='deletion'?(ids.length===1?tr('Заметка восстановлена','Note restored'):tr('Восстановлено заметок · ','Notes restored · ')+ids.length):
     change.kind==='stage-insert' && change.releasedCount?tr('Вставка отменена. Новые заметки на карте · {count}',
@@ -3086,8 +3145,10 @@ function removeNotes(ids,areaIds=[],folderId=null){
     for(const id of areaIds)collapsedAreas.delete(id);
     if(folderId)action.folderId=folderId;
     rememberMapAction(space,action);
-    selected=null;graph.select(null);listSelection.clear();lastListId=null;chooseTool('select');dirty();render();
+    const neighbor=!showingMap() && page!=='tasks' && action.ids.length ? survivingListNeighbor(action.ids) : null;
+    selected=null;graph.select(null);clearListSelection();chooseTool('select');dirty();render();
     if(showingMap())focusMapSurface(folderId);
+    else if(neighbor)focusListNote(neighbor);
     else ($('list-stage').querySelector('.note-row')||$('new-note')).focus({preventScroll:true});
     const message=areaIds.length?tr('Удалено папок и сеток · {areas}, заметок · {notes}','Deleted folders and grids · {areas}, notes · {notes}',{areas:areaIds.length,notes:ids.length})
       :single?tr('Удалена «{title}»','Deleted “{title}”',{title}):tr('Удалено заметок · ','Notes deleted · ')+ids.length;
@@ -3101,6 +3162,9 @@ function removeNotes(ids,areaIds=[],folderId=null){
     single?tr('«{title}» и её связи будут удалены из этого пространства.','“{title}” and its links will be removed from this workspace.',{title}):
     tr('Выбрано заметок · ','Selected notes · ')+ids.length+shortcutLabel(tr('. Удаление можно отменить через Ctrl+Z.','. You can undo this with Ctrl+Z.'));
   d.box.append(element('p','',detail));
+  if(ids.some(id=>hasQuickDraft(library.active,id)))d.box.append(element('p','',tr(
+    'В выделении есть несохранённые черновики. При отмене удаления они не восстановятся.',
+    'These notes contain unsaved drafts. Undoing the deletion won’t restore the drafts.')));
   const actions=element('div','dialog-actions');
   actions.append(button(tr('Отмена','Cancel'),d.close),button(tr('Удалить','Delete'),remove));d.box.append(actions);
 }
@@ -3246,6 +3310,12 @@ function renderSelection(){
 function listNoteRow(id){
   return id==null?null:$('list-stage').querySelector('.note-row[data-note-id="'+CSS.escape(id)+'"]');
 }
+function focusListNote(id){
+  const row=listNoteRow(id);
+  (row||$('new-note')).focus({preventScroll:true});
+  // Editing can move a note to the top of a date-sorted list.
+  row?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
 function chooseNoteStage(note,anchor){
   const space=workspace(), area=areaById(note.areaId), grid=area?.grid;
   const stages=grid?.stages;
@@ -3267,21 +3337,42 @@ function chooseNoteStage(note,anchor){
       }};
   }),{scrollChoices:true});
 }
-function selectListNote(id,range,checkbox,control=checkbox){
+function listRows(){return [...$('list-stage').querySelectorAll('.note-row[data-note-id]')]}
+function survivingListNeighbor(ids){
+  const removed=new Set(ids);
+  let before=null,hit=false;
+  for(const {dataset:{noteId}} of listRows()){
+    if(removed.has(noteId))hit=true;
+    else if(hit)return noteId;
+    else before=noteId;
+  }
+  return hit?before:null;
+}
+function selectListNote(id,event,checkbox,control=checkbox){
   // WebKit leaves focus on the page after pointer selection. Keep subsequent
   // list commands attached to the checkbox or row the user actually picked.
   control.focus({preventScroll:true});
-  if(range && lastListId!=null){
-    const rows=[...$('list-stage').querySelectorAll('.note-row[data-note-id]')].map(row=>row.dataset.noteId);
+  if(event.shiftKey && lastListId!=null){
+    const rows=listRows().map(row=>row.dataset.noteId);
     const start=rows.indexOf(lastListId),end=rows.indexOf(id);
     if(start>=0 && end>=0){
+      // Recompute the range from a fixed anchor, like the sidebar tree.
+      // Only Ctrl/Cmd+Shift retains disjoint picks as the range shrinks.
+      if(event.ctrlKey || event.metaKey)listRangeBase??=new Set(listSelection);
+      else listRangeBase=null;
+      listSelection.clear();
+      if(listRangeBase)for(const key of listRangeBase)listSelection.add(key);
       for(const key of rows.slice(Math.min(start,end),Math.max(start,end)+1))listSelection.add(key);
-      renderListSelection();return;
+      renderListSelection();
+      checkbox.parentElement.scrollIntoView({block:'nearest'});
+      return;
     }
   }
+  listRangeBase=null;
   if(listSelection.has(id))listSelection.delete(id);else listSelection.add(id);
-  lastListId=id;
+  lastListId=listSelection.size?id:null;
   renderListSelection(checkbox);
+  checkbox.parentElement.scrollIntoView({block:'nearest'});
 }
 function renderListSelection(changedCheckbox){
   const list=$('list-stage'),bar=$('list-selection');
@@ -3300,7 +3391,7 @@ function renderListSelection(changedCheckbox){
     iconButton('trash',tr('Удалить выбранные заметки','Delete selected notes'),()=>removeNotes([...listSelection])),
     iconButton('x',tr('Снять выделение','Clear selection'),()=>{
       const row=listNoteRow(lastListId??listSelection.values().next().value);
-      listSelection.clear();lastListId=null;renderListSelection();row?.focus();
+      clearListSelection();renderListSelection();row?.focus();
     }));
 }
 function renderList(areas){
@@ -3309,14 +3400,7 @@ function renderList(areas){
   const grid=folder?.grid,children=folder?areas.filter(a=>a.parentId===folder.id):[];
   list.classList.toggle('folder-list',!!folder);
   if(folder){
-    const ancestors=areaPath(areas,currentArea);
-    const path=element('nav','area-breadcrumbs');path.setAttribute('aria-label',tr('Путь к папке','Folder path'));
-    for(const ancestor of ancestors.slice(0,-1)){
-      const back=button(areaDisplayName(ancestor),()=>navigate('area',ancestor.id),'plain');
-      back.title=back.textContent;path.append(back,iconEl('chevron'));
-    }
-    const here=element('strong','',areaDisplayName(folder));here.title=here.textContent;
-    path.append(here);list.append(path);
+    list.append(listFolderPath(areas,currentArea,id=>navigate(id?'area':'list',id)));
     for(const child of children){
       const row=element('button','note-row child-area');row.dataset.areaId=child.id;row.title=areaDisplayName(child);
       const glyph=iconEl(child.grid?.stages?'track':child.grid?'slots':'folder');glyph.style.color=child.color;
@@ -3331,6 +3415,8 @@ function renderList(areas){
   if(listSelection.size){
     const visible=new Set(items.map(item=>item.id));
     for(const id of listSelection)if(!visible.has(id))listSelection.delete(id);
+    if(!visible.has(lastListId)){lastListId=null;listRangeBase=null}
+    if(listRangeBase)for(const id of listRangeBase)if(!visible.has(id))listRangeBase.delete(id);
   }
   if(!items.length && !children.length){
     const empty=element('div','list-empty');
@@ -3350,7 +3436,7 @@ function renderList(areas){
     }
     const entry=element('div','note-list-entry'),check=element('input','note-check');
     check.type='checkbox';check.value=n.id;check.setAttribute('aria-label',tr('Выбрать «{name}»','Select “{name}”',{name:noteTitle(n)}));
-    check.onclick=e=>selectListNote(n.id,e.shiftKey,check);
+    check.onclick=e=>selectListNote(n.id,e,check);
     const row=element('button','note-row'),symbol=element('span','row-symbol'),summary=element('span','note-summary');
     row.dataset.noteId=n.id;
     const canvas=n.type==='canvas',data=n.type==='data',quick=n.type==='quick',locked=isProtectedNote(n);
@@ -3362,6 +3448,8 @@ function renderList(areas){
       typeof content==='string' && content?content:canvas?tr('Холст','Canvas'):tr('Пустая заметка','Empty note');
     const preview=snippet.length>320?snippet.slice(0,320).replace(/[\uD800-\uDBFF]$/u,'')+'…':snippet;
     summary.append(noteTitleElement('strong',n));
+    if(quick&&!locked&&hasQuickDraft(library.active,n.id))
+      summary.append(element('small','note-draft-label',tr('Несохранённый черновик','Unsaved draft')));
     if(!folder || (typeof content==='string' && content.trim() && !locked))summary.append(element('small','',preview));
     row.append(symbol,summary);
     const area=areaIndex.get(n.areaId);
@@ -3376,7 +3464,7 @@ function renderList(areas){
     }
     if(!trackStage && !folder)row.append(iconEl('chevron'));
     row.onclick=e=>{
-      if(e.shiftKey||e.ctrlKey||e.metaKey||listSelection.size)selectListNote(n.id,e.shiftKey,check,row);
+      if(e.shiftKey||e.ctrlKey||e.metaKey||listSelection.size)selectListNote(n.id,e,check,row);
       else edit(n.id);
     };
     row.oncontextmenu=e=>{e.preventDefault();context(n.id,e.clientX,e.clientY)};
@@ -3525,6 +3613,7 @@ function mainMapInk(){
 }
 function render(){
   const {notes}=workspace(),areas=mapAreas();
+  renderQuickDrafts();
   if(page==='area' && !areas.some(a=>a.id===currentArea)){
     const live=new Set(areas.map(a=>a.id));
     currentArea=areaPath(workspace().areas,currentArea).reverse().find(a=>live.has(a.id))?.id ?? null;
@@ -3593,7 +3682,8 @@ function renderSearchHeader(){
   if(state && !label){
     const area=areaById(state.area);
     label=[state.type && searchNoteTypeLabel(state.type),
-      area?areaDisplayName(area):state.area==='_none' && tr('Верхний уровень','Top level'),
+      area?areaDisplayName(area):state.area==='_none'?tr('Верхний уровень','Top level'):
+        state.area && tr('Папка недоступна','Folder unavailable'),
       state.flags.pinned && tr('Закреплённые','Pinned')].filter(Boolean).join(' · ');
   }
   $('map-search-query').textContent=label;
@@ -3959,7 +4049,25 @@ function bindUI(){
       if(e.repeat)return;
       if(mapFolders.id){e.preventDefault();mapFolders.close(true);return}
       if(mapSearch){e.preventDefault();clearMapSearch(true);return}
-      selected=null;graph.select(null);listSelection.clear();lastListId=null;chooseTool('select');renderSelection();renderListSelection();return;
+      selected=null;graph.select(null);clearListSelection();chooseTool('select');renderSelection();renderListSelection();return;
+    }
+    if(!showingMap() && page!=='tasks' && (e.key==='ArrowDown' || e.key==='ArrowUp') &&
+        $('list-stage').contains(e.target) && e.target.matches('.note-check,.note-row[data-note-id]')){
+      const current=e.target.closest('.note-list-entry').querySelector('.note-row');
+      const rows=listRows(),next=rows[rows.indexOf(current)+(e.key==='ArrowUp'?-1:1)];
+      e.preventDefault();
+      if(!next)return;
+      const check=next.parentElement.querySelector('.note-check');
+      const control=e.target===current?next:check;
+      if(e.shiftKey){
+        lastListId??=current.dataset.noteId;
+        selectListNote(next.dataset.noteId,e,check,control);
+      }else{
+        if(!command){clearListSelection();renderListSelection()}
+        control.focus({preventScroll:true});
+      }
+      if(!e.shiftKey)next.parentElement.scrollIntoView({block:'nearest'});
+      return;
     }
     if(command && !e.shiftKey && e.code==='KeyA'){
       if(e.target===$('graph') && showingMap()){
@@ -3971,7 +4079,8 @@ function bindUI(){
       }else if(!showingMap() && page!=='tasks' && $('list-stage').contains(e.target)){
         e.preventDefault();
         if(!e.repeat){
-          for(const row of $('list-stage').querySelectorAll('[data-note-id]'))listSelection.add(row.dataset.noteId);
+          clearListSelection();
+          for(const row of listRows())listSelection.add(row.dataset.noteId);
           renderListSelection();
         }
       }
@@ -4085,6 +4194,8 @@ async function loadDesktopLibrary(){
 }
 async function init(){
   initTheme();
+  $('quick-drafts').onclick=openQuickDrafts;
+  quickDraftChanges.addEventListener('change',refreshQuickDrafts);
   configureTitleSpoilers(document);
   noteTabs=mountNoteTabs($('note-tabs'),{onOpen:id=>changeNoteTab(id),onClose:(id,keyboard)=>changeNoteTab(id,true,keyboard),
     onMove:moveNoteTab,onTravel:travel,onReopen:reopenTab,onFocusMode:()=>readingMode.toggle()});
@@ -4137,6 +4248,7 @@ async function init(){
     window.runtime.EventsOn('videron:close-requested',async()=>{
       if(closing)return;closing=true;
       try{
+        if(!await confirmQuickNoteExit()){closing=false;return}
         ink?.flushText();
         saveMapView();
         closingApp=true;endAgentAccess();dismissWorkspaceConflicts();dismissWorkspaceServer();

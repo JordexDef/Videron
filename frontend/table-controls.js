@@ -239,7 +239,7 @@ export function mountTableControls(v, { interactive, select, anchor, contextAxes
     openMenu(appearance, { x: bounds.right - 180, y: bounds.bottom + 3 });
   };
   root.addEventListener('contextmenu', event => {
-    if (event.target.closest('input, .vt-menu') || !interactive()) return;
+    if (event.target.closest('input, textarea, .vt-menu') || !interactive()) return;
     const cell = event.target.closest('[data-vt-addr]');
     const row = event.target.closest('[data-vt-row]'), col = event.target.closest('[data-vt-col]');
     const keyboard = !event.clientX && !event.clientY;

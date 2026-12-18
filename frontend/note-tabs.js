@@ -106,11 +106,14 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove, onTravel, onReope
   function paintTab(view, tab, active) {
     const locked = !!tab.locked;
     const title = locked ? tr('Зашифрованная заметка', 'Encrypted note') : tab.title || tr('Без названия', 'Untitled');
-    const label = !locked && tab.context ? title+' · '+tab.context : title;
+    const number = tab.ordinal ? ' '+tab.ordinal : '';
+    const label = !locked && tab.context ? title+' · '+tab.context+number : title;
     const closeLabel = tr('Закрыть вкладку', 'Close tab');
-    if (view.label !== label || view.locked !== locked) {
+    if (view.label !== label || view.locked !== locked || view.context !== tab.context || view.ordinal !== tab.ordinal) {
       view.label = label;
       view.locked = locked;
+      view.context = tab.context;
+      view.ordinal = tab.ordinal;
       view.open.title = label;
       view.open.setAttribute('aria-label', label);
       view.option.textContent = label;
@@ -121,11 +124,16 @@ export function mountNoteTabs(root, { onOpen, onClose, onMove, onTravel, onReope
         animateTitleSpoiler(mask);
         view.title.replaceChildren(mask);
       } else {
-        view.title.textContent = title;
+        const name=doc.createElement('span');
+        name.className='note-tab-name';
+        name.textContent=title;
+        view.title.replaceChildren(name);
         if(tab.context){
           const suffix=doc.createElement('span');
           suffix.className='note-tab-context';
-          suffix.textContent=' · '+tab.context;
+          const path=doc.createElement('span');
+          path.textContent=' · '+tab.context;
+          suffix.append(path,number);
           view.title.append(suffix);
         }
       }

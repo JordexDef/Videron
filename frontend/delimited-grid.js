@@ -174,8 +174,12 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
   function paintActive() {
     edit.textContent=onCellChange && activeField()?.missing ? tr('Изменить ячейку','Edit cell') : sourceLabel
     const old=body.querySelector('.vd-grid-active'); if(old){old.classList.remove('vd-grid-active');old.removeAttribute('aria-selected')}
+    headings.querySelector('.vd-grid-current')?.classList.remove('vd-grid-current')
+    numbers.querySelector('.vd-grid-current')?.classList.remove('vd-grid-current')
     scroll.removeAttribute('aria-activedescendant')
-    if(active){
+    if(active && windowData){
+      headings.children[active.col-windowData.col]?.classList.add('vd-grid-current')
+      numbers.children[active.row-windowData.row]?.classList.add('vd-grid-current')
       const el=document.getElementById(id+'-'+active.row+'-'+active.col)
       if(el){el.classList.add('vd-grid-active');el.setAttribute('aria-selected','true');scroll.setAttribute('aria-activedescendant',el.id)}
     }
@@ -274,7 +278,7 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
     source=raw;meta=null;errorOffset=null;clearWindow()
     setState('opening',tr('Открытие таблицы…','Opening table…'))
     edit.textContent=sourceLabel
-    const current=committing?session:openDelimitedSession(raw,separator);session=current
+    const current=committing?session:openDelimitedSession(raw,separator,bookmark?.cursor);session=current
     try {
       // Re-index the already accepted text in the same worker. Sending it
       // back from the editor would copy the entire file a second time.
@@ -295,10 +299,14 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
       if(active && (active.row>=dataRows() || active.col>=meta.columnCount))active=null
       layOut()
       if(bookmark){scroll.scrollTop=bookmark.scrollTop || 0;scroll.scrollLeft=bookmark.scrollLeft || 0;restore=null}
+      if(info.cell && dataRows()){
+        active={row:Math.max(0,info.cell.row-headerOffset()),col:info.cell.col}
+        revealActive()
+      }
       await draw()
       if(session!==current || finished || state==='error')return false
       setState('ready',message)
-      if(!active && document.activeElement===scroll)setActive(0,0)
+      if(!active && document.activeElement===scroll)selectVisible()
       else paintActive()
       return true
     }catch(error){if(!finished && session===current)showError(error);return false}
@@ -384,19 +392,35 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
   }
   cancel.onclick=cancelOperation
   first.onchange=()=>{
-    sort=null;active=null;keyNames.clear();onHeaderChange?.(first.checked);clearWindow();layOut();refreshControls();schedule()
+    // The record stays the same even though its displayed number shifts.
+    // Scrolling can leave the old selection offscreen. Don't jump back to it.
+    const cell=body.querySelector('.vd-grid-active')?.getBoundingClientRect()
+    const clip=bodyClip.getBoundingClientRect()
+    const visible=cell && cell.top<clip.bottom && cell.bottom>clip.top && cell.left<clip.right && cell.right>clip.left
+    const previous=active
+    active=null
+    sort=null;status.textContent='';keyNames.clear();onHeaderChange?.(first.checked)
+    clearWindow();layOut();refreshControls()
+    if(!dataRows())paintActive()
+    else if(previous && visible)setActive(previous.row+(first.checked?-1:1),previous.col,true)
+    else selectVisible()
+    schedule()
+  }
+  function selectVisible(){
+    const g=geometry()
+    setActive(Math.ceil(g.y/rowHeight),Math.ceil(g.x/columnWidth))
+  }
+  function revealActive() {
+    const g=geometry(), x=active.col*columnWidth, y=active.row*rowHeight
+    const left=clamp(g.x,x-Math.max(0,g.width-gutter-columnWidth),x)
+    const top=clamp(g.y,y-Math.max(0,g.height-headerHeight-rowHeight),y)
+    if(g.maxX)scroll.scrollLeft=Math.round(left*g.physicalX/g.maxX)
+    if(g.maxY)scroll.scrollTop=Math.round(top*g.physicalY/g.maxY)
   }
   function setActive(row,col,ensure=false) {
     if(state!=='ready' || !dataRows() || !meta.columnCount)return
     active={row:clamp(row,0,dataRows()-1),col:clamp(col,0,meta.columnCount-1)}
-    if(ensure){
-      const g=geometry(), x=active.col*columnWidth, y=active.row*rowHeight
-      const left=clamp(g.x,x-Math.max(0,g.width-gutter-columnWidth),x)
-      const top=clamp(g.y,y-Math.max(0,g.height-headerHeight-rowHeight),y)
-      if(g.maxX)scroll.scrollLeft=Math.round(left*g.physicalX/g.maxX)
-      if(g.maxY)scroll.scrollTop=Math.round(top*g.physicalY/g.maxY)
-      schedule()
-    }
+    if(ensure){revealActive();schedule()}
     paintActive()
   }
   function activeField(){
@@ -508,7 +532,7 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
       if(!finished && session===current)status.textContent=tr('Не удалось скопировать ячейку','Could not copy cell')
     }
   }
-  scroll.addEventListener('focus',()=>{if(!active)setActive(0,0)})
+  scroll.addEventListener('focus',()=>{if(!active)selectVisible()})
   scroll.addEventListener('paste',event=>{
     if(event.target!==scroll || !onCellChange || !activeField() || state!=='ready' || !event.clipboardData?.types.includes('text/plain'))return
     event.preventDefault();beginCell(event.clipboardData.getData('text/plain'))
@@ -550,7 +574,7 @@ export function mountDelimitedGrid(host, {source,format,header=true,restore,onCh
       // previous position on rapid tab switches, never the column headings.
       const old=!meta && state==='opening' && restore
       return {scrollTop:old ? old.scrollTop : scroll.scrollTop,scrollLeft:old ? old.scrollLeft : scroll.scrollLeft,
-        active:old ? old.active : active && {...active},sort:old ? old.sort : sort && {...sort}}
+        active:old ? old.active : active && {...active},sort:old ? old.sort : sort && {...sort},cursor:old?.cursor}
     },
     snapshot(){
       if(!meta && restore && state==='opening')return restore

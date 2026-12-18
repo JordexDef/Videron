@@ -1,6 +1,15 @@
 import {getLanguage, tr} from './i18n.js';
 import {applyFormulaCompletion, canSkipFormulaClosing, catalogTarget, formulaCompletions, formulaSignature, functionCatalog} from './formula-completion.js';
 
+// Keep an accepted completion or picked range as one native edit alongside typed text.
+export function insertFormulaText(field, start, end, text) {
+  field.setSelectionRange(start, end);
+  if (!field.ownerDocument.execCommand('insertText', false, text)) {
+    field.setRangeText(text, start, end, 'end');
+    field.dispatchEvent(new Event('input', {bubbles:true}));
+  }
+}
+
 export function attachFormulaSuggestions(field, table, id, browseButton) {
   const doc = field.ownerDocument;
   const popup = doc.createElement('div');
@@ -135,12 +144,7 @@ export function attachFormulaSuggestions(field, table, id, browseButton) {
     hide();
     if (result.value !== before) {
       const replacement = result.value.slice(start, result.value.length - (before.length - end));
-      field.setSelectionRange(start, end);
-      // Keep the completion in the input's native undo stack alongside typed text.
-      if (!doc.execCommand('insertText', false, replacement)) {
-        field.value = result.value;
-        field.dispatchEvent(new Event('input', {bubbles:true}));
-      }
+      insertFormulaText(field, start, end, replacement);
     }
     field.setSelectionRange(result.caret, result.caret);
     refresh();

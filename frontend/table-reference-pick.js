@@ -64,5 +64,5 @@ export function referencePickParts(value, start, end, previousPick) {
       else if (after && right.kind === 'ref') end = right.end;
     }
   }
-  return {prefix:value.slice(0, start) + leading, suffix:trailing + value.slice(end)};
+  return {start, end, prefix:value.slice(0, start) + leading, suffix:trailing + value.slice(end)};
 }

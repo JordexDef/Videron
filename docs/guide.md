@@ -16,6 +16,8 @@ On first launch, **Settings → Theme → Use system setting** follows the appea
 
 The sidebar shows notes inside their folders and grids. Click the arrow beside a folder to collapse its branch, or click its name to open it on the map. Use **Map / List** next to search to switch views for that folder. Drag the sidebar's right edge to resize it.
 
+In **List**, tick a note and hold **Shift** while clicking another row to select a range. Move the end of the range with **Shift+↑/↓**. Use **Ctrl+Shift** (**⌘Shift** on Mac) while clicking to keep earlier selections. After deleting notes, **Ctrl+Z** (**⌘Z**) restores the notes and their selection. Save any quick drafts first. Undo cannot recover unsaved drafts.
+
 ### Folders on the map
 
 Choose **Create ▾ → Folder…**, enter a name and click the folder icon to open it over the main map. Drag the window by its title to move it, or drop the title on the tab strip to open the folder as a tab.
@@ -56,9 +58,13 @@ Markdown and ZIP exports are unencrypted. An encrypted workspace requires explic
 
 ### Quick notes
 
-Choose **Create ▾ → Quick note** on the map. To add another entry, hover over the bubble or select it. Click **+ Entry** to type, or the microphone beside it to dictate. Click **Save** or press **Ctrl+Enter** (**⌘Enter** on Mac). The entry appears at the top. Zoom in and hover over the bubble to read the latest entry without opening the note.
+Choose **Create ▾ → Quick note** on the map. To add another entry, hover over the bubble or select it. Click **+ Entry** to type, or the microphone beside it to dictate. Click **Save** or use **Ctrl+Enter** or **Ctrl+S** (**⌘Enter** or **⌘S** on Mac). The entry appears at the top. Zoom in and hover over the bubble to read the latest entry without opening the note.
 
-If you leave a typed draft with **Esc** or click elsewhere, click **+ Entry** to resume it. Use the trash button to discard it. Drafts stay in memory until you lock or quit Videron. Leaving an encrypted space clears its drafts. In a note with its own password, **Esc** offers **Continue editing** or **Discard**. Save the entry before leaving the note or locking the app.
+If you quit with an unsaved entry still open, Videron asks whether to save it, continue editing, or discard it. Finish dictation before quitting.
+
+Press **Esc** or click outside the entry to put a draft aside. Choose **Drafts** on the map or in the list to resume one. The number on the button counts unfinished entries in this space. You can also use **Resume draft** in the quick note. The trash button discards the draft.
+
+Drafts stay in memory. Videron warns you about unfinished entries before quitting. Locking the app clears drafts, and leaving an encrypted space clears its drafts. In a note with its own password, **Esc** offers **Continue editing** or **Discard**. Save the entry before leaving the note or locking the app.
 
 Offline dictation is available on Windows x64, macOS (Intel and Apple silicon), and Linux (x64 and ARM64). Choose a microphone and language under **Settings → Voice input**. **Real time**, the initial mode, previews words as you speak Russian or English. The preview can revise a word as you continue speaking. Click **Stop dictation** to review and edit the text, or **Save** to finish recognition and add the entry in one step.
 

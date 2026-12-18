@@ -68,7 +68,7 @@ export const quickVoiceUXCases = {
       await panel.getByText(ru?'Распознаём речь…':'Transcribing speech…',{exact:true}).waitFor();
       // Saving after manually stopping must join the outstanding final request.
       assert.ok(await save.isEnabled());
-      await input.press(await save.getAttribute('aria-keyshortcuts'));
+      await input.press((await save.getAttribute('aria-keyshortcuts')).split(' ')[0]);
       assert.ok(await save.isDisabled());
       await page.waitForFunction(()=>!!window.quickVoiceProbe.finish);
       await page.evaluate(()=>window.quickVoiceProbe.finish());

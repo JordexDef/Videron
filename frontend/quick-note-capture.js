@@ -6,6 +6,11 @@ import {mountQuickNoteVoice} from './quick-note-voice.js';
 const gap = 9;
 let active = null;
 const drafts = new Map();
+let exitPrompt;
+export const quickDraftChanges = new EventTarget();
+export function quickDraftIds(spaceId) { return [...(drafts.get(spaceId)?.keys() ?? [])]; }
+export function hasQuickDraft(spaceId,noteId) { return !!drafts.get(spaceId)?.has(noteId); }
+function changed() { quickDraftChanges.dispatchEvent(new Event('change')); }
 
 function node(tag, className, text) {
   const el = document.createElement(tag);
@@ -35,16 +40,57 @@ function anchorRect(anchor) {
 }
 
 export function dismissQuickNoteCapture() {
+  if (active && !active.canLeave()) return false;
   active?.suspend();
+  return true;
+}
+
+export async function confirmQuickNoteExit() {
+  if (active && !await active.requestExit()) return false;
+  if (!drafts.size) return true;
+  // Parked drafts can belong to different spaces. Keep their contents and
+  // names out of the quit prompt. A lock always cancels a pending decision.
+  let count=0;
+  for (const space of drafts.values()) count+=space.size;
+  const prompt=node('dialog','dialog quick-draft-exit');
+  const title=tr('Несохранённые черновики · {count}', 'Unsaved drafts · {count}', {count});
+  prompt.setAttribute('aria-label',title);
+  const actions=node('div','dialog-actions');
+  const cancel=node('button','button primary',tr('Вернуться','Go back'));
+  const discard=node('button','button secondary',tr('Выйти без сохранения','Quit without saving'));
+  cancel.onclick=()=>prompt.close();
+  discard.onclick=()=>prompt.close('discard');
+  actions.append(discard,cancel);
+  prompt.append(node('h2','',title),node('p','',tr(
+    'При выходе свёрнутые записи пропадут. Чтобы продолжить, откройте «Черновики» на карте или в списке нужного пространства.',
+    'Quitting will discard your unfinished entries. To continue, open Drafts on the map or in the list in each space.')),actions);
+  document.body.append(prompt);
+  exitPrompt=prompt;
+  return new Promise(resolve=>{
+    prompt.onclose=()=>{
+      const approved=exitPrompt===prompt && prompt.returnValue==='discard';
+      if (exitPrompt===prompt) exitPrompt=null;
+      prompt.remove();
+      resolve(approved);
+    };
+    prompt.showModal();
+    cancel.focus();
+  });
 }
 
 export function forgetQuickNoteDrafts(spaceId, matches = () => true) {
   if (active && (spaceId === undefined || active.spaceId === spaceId) && matches(active.noteId, active.rememberDraft)) active.close(false);
-  if (spaceId === undefined) { drafts.clear(); return; }
+  if (spaceId === undefined) {
+    exitPrompt?.close();exitPrompt=null;
+    if (drafts.size) { drafts.clear();changed(); }
+    return;
+  }
   const space = drafts.get(spaceId);
   if (!space) return;
+  const count=space.size;
   for (const id of space.keys()) if (matches(id, true)) space.delete(id);
   if (!space.size) drafts.delete(spaceId);
+  if (count!==space.size) changed();
 }
 
 globalThis.addEventListener?.('pagehide', () => forgetQuickNoteDrafts());
@@ -59,7 +105,7 @@ export function openQuickNoteCapture({spaceId, noteId, rememberDraft = false, ti
     if (startDictation) active.dictate();
     return active;
   }
-  dismissQuickNoteCapture();
+  if (!dismissQuickNoteCapture()) return null;
   const events = new AbortController(), {signal} = events;
   const panel = node('form', 'quick-capture');
   const label = tr('Новая запись', 'New entry');
@@ -77,7 +123,10 @@ export function openQuickNoteCapture({spaceId, noteId, rememberDraft = false, ti
   const saved = drafts.get(spaceId);
   const resumed = rememberDraft && saved?.has(noteId);
   if (resumed) input.value = saved.get(noteId);
-  if (saved?.delete(noteId) && !saved.size) drafts.delete(spaceId);
+  if (saved?.delete(noteId)) {
+    if (!saved.size) drafts.delete(spaceId);
+    changed();
+  }
   input.rows = 7;
   input.setAttribute('aria-label', label);
   input.placeholder = tr('Что нужно записать?', 'What do you want to capture?');
@@ -90,6 +139,7 @@ export function openQuickNoteCapture({spaceId, noteId, rememberDraft = false, ti
   const addLabel = tr('Сохранить', 'Save');
   const finishLabel = tr('Завершить диктовку и сохранить', 'Finish dictation and save');
   const key = shortcutLabel('Ctrl+Enter');
+  const shortcuts = key + ', ' + shortcutLabel('Ctrl+S');
   const save = iconButton(addLabel, icon('check'), 'submit');
   save.append(node('span','',addLabel));
   let busy = false, committing = false, closed = false, width, height, lastPosition = '', voice;
@@ -97,7 +147,7 @@ export function openQuickNoteCapture({spaceId, noteId, rememberDraft = false, ti
     const recording = voice?.canFinish();
     const label = recording ? finishLabel : addLabel;
     save.disabled = busy || (!recording && (voice?.busy() || !input.value.trim()));
-    save.title = label + ' (' + key + ')';
+    save.title = label + ' (' + shortcuts + ')';
     save.setAttribute('aria-label', label);
     const discard = !!input.value.trim();
     const cancelLabel = discard ? discardLabel : closeLabel;
@@ -115,30 +165,40 @@ export function openQuickNoteCapture({spaceId, noteId, rememberDraft = false, ti
   actions.append(node('kbd', 'quick-capture-shortcut', key));
   if (!title) actions.append(cancel);
   save.classList.add('quick-capture-save');
-  save.setAttribute('aria-keyshortcuts', shortcutAria('Control+Enter'));
+  save.setAttribute('aria-keyshortcuts', shortcutAria('Control+Enter Control+S'));
   refreshSave();
   actions.append(save);
 
   // Protected drafts may only live in this input. Escape must not park them
   // in the workspace cache or silently erase them. Locking still calls close().
-  let decision;
+  let decision, resolveExit;
+  function finishDecision(exit) {
+    resolveExit?.(exit);
+    resolveExit = null;
+  }
   function resumeEditing() {
     if (!decision) return;
+    finishDecision(false);
+    actions.append(save);
     decision.remove();
     decision = null;
+    cancel.hidden = false;
     actions.hidden = false;
   }
-  function askDiscard() {
-    const question = tr('Отбросить черновик?', 'Discard draft?');
-    decision = node('div', 'quick-capture-decision');
+  function askDiscard(exiting = false) {
+    const question = exiting ? tr('Сохранить запись перед выходом?', 'Save this entry before quitting?') :
+      tr('Отбросить черновик?', 'Discard draft?');
+    decision = node('div', exiting ? 'quick-capture-decision is-exit' : 'quick-capture-decision');
     decision.setAttribute('role', 'group');
     decision.setAttribute('aria-label', question);
     const resume = node('button', 'button secondary', tr('Продолжить', 'Continue editing'));
     const discard = node('button', 'button quick-capture-discard', tr('Отбросить', 'Discard'));
     resume.type = discard.type = 'button';
     resume.onclick = focus;
-    discard.onclick = () => close();
+    discard.onclick = () => { finishDecision(true); close(); };
     decision.append(node('span', '', question), resume, discard);
+    if (exiting) decision.append(save);
+    cancel.hidden = true;
     actions.hidden = true;
     panel.append(decision);
     resume.focus({preventScroll:true});
@@ -155,15 +215,26 @@ export function openQuickNoteCapture({spaceId, noteId, rememberDraft = false, ti
     else close(true, true);
   }
   function canLeave() {
-    if (closed || rememberDraft) return true;
+    if (closed) return true;
     if (busy || voice?.busy()) { focus(); return false; }
-    if (!input.value.trim()) return true;
+    if (rememberDraft || !input.value.trim()) return true;
     if (!decision) askDiscard();
     else decision.querySelector('button').focus({preventScroll:true});
     return false;
   }
+  // Parked drafts are session-only. An app exit would also erase the visible
+  // input. Only an explicit discard or a completed save may confirm that exit.
+  function requestExit() {
+    if (busy || voice?.busy()) { focus(); return false; }
+    if (!input.value.trim()) return true;
+    resumeEditing();
+    return new Promise(resolve => {
+      resolveExit = resolve;
+      askDiscard(true);
+    });
+  }
   function dictate() {if (!closed && !voice?.busy()) void voice?.start();}
-  active = {spaceId, noteId, rememberDraft, close, suspend, escape, canLeave, position, focus, dictate};
+  active = {spaceId, noteId, rememberDraft, close, suspend, escape, canLeave, requestExit, position, focus, dictate};
   document.body.append(panel);
   size.observe(panel);
   measure();
@@ -199,12 +270,14 @@ export function openQuickNoteCapture({spaceId, noteId, rememberDraft = false, ti
   function close(restoreFocus = true, keepDraft = false) {
     if (closed) return;
     closed = true;
+    finishDecision(false);
     if (active?.close === close) active = null;
     events.abort();
     size.disconnect();
     if (keepDraft && rememberDraft && spaceId && noteId && !committing && input.value.trim()) {
       if (!drafts.has(spaceId)) drafts.set(spaceId, new Map());
       drafts.get(spaceId).set(noteId, input.value);
+      changed();
     }
     input.value = '';
     panel.remove();
@@ -232,10 +305,10 @@ export function openQuickNoteCapture({spaceId, noteId, rememberDraft = false, ti
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) escape();
-    } else if (event.key === 'Enter' && primaryCommand(event) && !event.shiftKey) {
+    } else if ((event.key === 'Enter' || event.code === 'KeyS') && primaryCommand(event) && !event.shiftKey) {
       event.preventDefault();
       event.stopPropagation();
-      if (!save.disabled) panel.requestSubmit();
+      if (!event.repeat && !save.disabled) panel.requestSubmit();
     }
   }, {signal});
   panel.addEventListener('submit', async event => {
@@ -248,7 +321,10 @@ export function openQuickNoteCapture({spaceId, noteId, rememberDraft = false, ti
       if (voice?.canFinish() && !await voice.finish()) return;
       if (closed || !input.value.trim()) return;
       committing = true;
-      if (await onSave(input.value) !== false && !closed) close();
+      if (await onSave(input.value) !== false && !closed) {
+        finishDecision(true);
+        close();
+      }
     } catch (reason) {
       if (!closed) {
         error.textContent = onError?.(reason) || tr('Не удалось добавить запись. Попробуйте ещё раз.',

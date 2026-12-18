@@ -96,3 +96,13 @@ export function editorOffset(state,source,raw) {
   const insidePair = source[end] === '\n' && source[end-1] === '\r'
   return Math.min(state.doc.length,end-pairs-(insidePair ? 1 : 0))
 }
+
+// CodeMirror counts every line break as one character. Convert a selection
+// back to the original source without copying the document up to the caret.
+export function sourceOffset(state,source,position) {
+  const info=state.field(endings)
+  if (!info.codes) return info.preferred==='w' ? position+state.doc.lineAt(position).number-1 : position
+  let raw=position, pair=0
+  while ((pair=source.indexOf('\r\n',pair))>=0 && pair<raw) {raw++; pair+=2}
+  return raw
+}

@@ -47,13 +47,22 @@ export function createSearchFilters(areas, initialState, onChange, focusQuery) {
     ['',tr('Все типы','All types')],...['text','canvas','data','quick'].map(value=>[value,searchNoteTypeLabel(value)])
   ])
   const area=select('area',tr('Папка или сетка','Folder or grid'),[])
-  let areaLabels
+  let areaLabels,unavailable
+  const missingLabel=tr('Папка недоступна','Folder unavailable')
   function updateAreas(areas,selected) {
+    const previousLabel=area.selectedOptions[0]?.textContent
     areaLabels=new Map(areaTreeRows(areas).map(row=>[row.area.id,row.pathLabel]))
     area.replaceChildren(new Option(tr('Всё пространство','Entire space'),''),new Option(tr('Верхний уровень','Top level'),'_none'))
     for(const [id,label] of areaLabels)area.add(new Option(label,id))
+    // A sync update can remove the scoped folder while a query is open. Keep
+    // its ID until the user chooses another scope or the folder reappears.
+    unavailable=null
+    if(selected && selected!=='_none' && !areaLabels.has(selected)){
+      unavailable=new Option(previousLabel || missingLabel,selected)
+      unavailable.disabled=true
+      area.add(unavailable)
+    }
     area.value=selected
-    if(area.selectedIndex<0)area.selectedIndex=0
   }
   updateAreas(areas,initialState.area||'')
   const flags={},flagButtons=new Map()
@@ -68,6 +77,7 @@ export function createSearchFilters(areas, initialState, onChange, focusQuery) {
   addFlag('exactCase',tr('Учитывать регистр','Match case'))
   addFlag('regex',tr('Регулярное выражение','Regular expression'))
   function refresh() {
+    if(unavailable && !unavailable.selected){unavailable.remove();unavailable=null}
     const active=[]
     for(const control of [field,type,area])if(control.value)active.push(control.selectedOptions[0].textContent)
     for(const [key,button] of flagButtons){
@@ -94,6 +104,8 @@ export function createSearchFilters(areas, initialState, onChange, focusQuery) {
   toggleButton.onclick=()=>{panel.hidden=!panel.hidden;refresh()}
   refresh()
   return {element,toggleButton,flags,area,field,type,get areaLabels(){return areaLabels},
+    get missingArea(){return unavailable?missingLabel:null},
+    clearArea(){area.value='';changed()},
     updateAreas(areas){updateAreas(areas,area.value);refresh()},
     state(){return {field:field.value,type:type.value,area:area.value,flags:{...flags},filtersOpen:!panel.hidden}},
     useLiteral(){flags.regex=false;changed()},

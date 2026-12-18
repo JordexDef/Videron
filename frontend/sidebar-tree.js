@@ -141,13 +141,14 @@ export function mountSidebarTree(host,createRow,onToggle) {
       before=node;
     }
   }
+  function revealIndex(index){
+    const y=host.getBoundingClientRect().top-nav.getBoundingClientRect().top+index*rowHeight;
+    if(y<0)nav.scrollTop+=y;
+    else if(y+rowHeight>nav.clientHeight)nav.scrollTop+=y+rowHeight-nav.clientHeight;
+  }
   function focusIndex(index,scroll=true){
     if(!rows[index] || !host.getClientRects().length || getComputedStyle(nav).visibility==='hidden')return false;
-    if(scroll){
-      const y=host.getBoundingClientRect().top-nav.getBoundingClientRect().top+index*rowHeight;
-      if(y<0)nav.scrollTop+=y;
-      else if(y+rowHeight>nav.clientHeight)nav.scrollTop+=y+rowHeight-nav.clientHeight;
-    }
+    if(scroll)revealIndex(index);
     paint(true);updateTabStop(index);
     const item=itemAt(index);item?.focus({preventScroll:true});return !!item;
   }
@@ -156,7 +157,21 @@ export function mountSidebarTree(host,createRow,onToggle) {
   }
   function clear(){current=null;matches=null;resetRows();clearSelection()}
   nav.addEventListener('scroll',()=>paint(),{passive:true});
-  new ResizeObserver(()=>paint()).observe(nav);
+  let lastHeight=nav.clientHeight;
+  new ResizeObserver(()=>{
+    // Keep an already visible row in view as the window shrinks. Respect a
+    // manual scroll away from that row, even if it is still mounted.
+    const height=nav.clientHeight;
+    if(height<lastHeight && height>=rowHeight){
+      const active=host.querySelector('.sidebar-tree-row:focus-within') || host.querySelector('.sidebar-tree-row.is-active');
+      if(active){
+        const bottom=active.getBoundingClientRect().bottom-nav.getBoundingClientRect().top;
+        if(bottom>height && bottom<=lastHeight+1)nav.scrollTop+=bottom-height;
+      }
+    }
+    lastHeight=height;
+    paint();
+  }).observe(nav);
   host.addEventListener('focusin',event=>{
     const row=event.target.closest('.sidebar-tree-row');
     if(row)updateTabStop(Number(row.dataset.index));
@@ -215,6 +230,12 @@ export function mountSidebarTree(host,createRow,onToggle) {
     const key=treeKey({kind,id});
     if(key===current)return;
     current=key;
+    // A folder opened from the map, a breadcrumb or a returning editor can
+    // be off screen. Reveal it once without taking focus from the list.
+    if(key && kind==='area' && !host.contains(document.activeElement) && nav.clientHeight && getComputedStyle(nav).visibility!=='hidden'){
+      const index=rows.findIndex(row=>row.kind===kind && row.id===id);
+      if(index>=0)revealIndex(index);
+    }
     for(const [i,node] of mounted)paintCurrent(i,node);
   },update(next,label){
     const focus=host.contains(document.activeElement), previous=rows[tabIndex], previousIndex=tabIndex;

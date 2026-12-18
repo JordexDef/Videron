@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {EditorState, Text, history, undo, redo, Transaction} from '../frontend/vendor/codemirror/editor-core.js'
-import {lineEndingSupport, insertedEndings, tableTransformEndings, editorOffset, sourceSlice} from '../frontend/data-line-endings.js'
+import {lineEndingSupport, insertedEndings, tableTransformEndings, editorOffset, sourceOffset, sourceSlice} from '../frontend/data-line-endings.js'
 import {buildDataDocument,textDocument} from '../frontend/data-document.js'
 
 function editor(source) {
@@ -85,11 +85,13 @@ test('inserting mixed-EOL text into Windows text preserves all separators',() =>
 })
 
 test('search maps raw UTF-16 offsets to CodeMirror positions across line endings',() => {
-  for (const source of ['a\r\n📎\r\nx','a\n📎\nx','a\r📎\nx\r\nz']) {
+  for (const source of ['a\r\n📎\r\nx','a\n📎\nx','a\r📎\nx\r\nz','a\r\r\nb\r\n\nc']) {
     const {state} = editor(source)
     for (let i=0;i<=source.length;i++) {
       const end = source[i-1] === '\r' && source[i] === '\n' ? i-1 : i
-      assert.equal(editorOffset(state,source,i),source.slice(0,end).replace(/\r\n/g,'\n').length)
+      const position=editorOffset(state,source,i)
+      assert.equal(position,source.slice(0,end).replace(/\r\n/g,'\n').length)
+      assert.equal(sourceOffset(state,source,position),end)
     }
   }
 })

@@ -14,7 +14,7 @@ import { editorButton, noteRelations, noteDetails, notePrivacyButton, noteSearch
 import { createTagNavigator, noteTags } from './note-tags.js'
 import { createSearchReveal } from './search-reveal.js'
 import { transformDataLines } from './data-transform.js'
-import { lineEndingSupport, sourceSlice, insertedEndings, tableTransformEndings, editorOffset } from './data-line-endings.js'
+import { lineEndingSupport, sourceSlice, insertedEndings, tableTransformEndings, editorOffset, sourceOffset } from './data-line-endings.js'
 import { textDocument, buildDataDocument } from './data-document.js'
 import { dataExtensions as extensions, dataFileLanguage, readTextFile } from './data-files.js'
 import { captureDataHistory, restoreDataHistory, dataTitle, dataTitleSupport, changeDataTitle,
@@ -372,7 +372,7 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
   function releaseTable() {
     if (grid) {
       grid.finishCell()
-      lastTableView = {format:gridFormat, revision:docRevision, state:grid.snapshot()}
+      lastTableView = {format:gridFormat, revision:docRevision, head:tableState.selection.main.head, state:grid.snapshot()}
       grid.destroy(); grid = null
     }
   }
@@ -454,12 +454,15 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
   function mountTable() {
     gridFormat = format.value
     let restore = lastTableView?.format === gridFormat ? lastTableView.state : null
+    const head=tableState.selection.main.head
+    const followText = restore ? lastTableView.revision!==docRevision || lastTableView.head!==head : head>0
     if (restore && lastTableView.revision !== docRevision) {
       // The source may have new columns. Ask for the keys again while keeping
       // the user's choice of how to identify duplicate rows.
       const {scrollTop,scrollLeft,comparisonScope} = restore
       restore = {scrollTop,scrollLeft,comparisonScope}
     }
+    if (followText) restore={...restore,cursor:sourceOffset(tableState,source,head)}
     grid = mountDelimitedGrid(tableHost,{
       source, format:gridFormat, header:hasHeader, restore,
       onHeaderChange(enabled) {
@@ -586,7 +589,7 @@ export function openDataEditor({note,notes=[],areas=[],onChange,onClose,onOpenNo
       view.dispatch({selection:{anchor,head},effects:scroll,annotations:Transaction.addToHistory.of(false)})
     }
     if (table && table.format===format.value && table.header===hasHeader) {
-      lastTableView={format:table.format,revision:docRevision,state:table.position}
+      lastTableView={format:table.format,revision:docRevision,head:view.state.selection.main.head,state:table.position}
       showTable()
       // showTable takes its own snapshot before the new editor can lay out.
       // Retain the original for a subsequent switch back to text.

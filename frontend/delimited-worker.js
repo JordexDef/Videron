@@ -10,6 +10,7 @@ function serveDelimited(createIndex) {
           separator = data.separator;
           table = createIndex(data.text,separator);
           result = {rowCount:table.rowCount,columnCount:table.columnCount};
+          if (Number.isInteger(data.cursor)) result.cell = table.cellAt(data.cursor);
           break;
         case 'read': result = table.read(...data.args); break;
         case 'cellRange': result = table.cellRange(...data.args); break;
@@ -36,7 +37,7 @@ function serveDelimited(createIndex) {
 
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) serveDelimited(createDelimitedIndex);
 
-export function openDelimitedSession(text, separator) {
+export function openDelimitedSession(text, separator, cursor) {
   let worker, blobURL, startupTimer, closed = false, nextId = 1;
   const pending = new Map();
   function stopWorker() {
@@ -72,7 +73,7 @@ export function openDelimitedSession(text, separator) {
       worker.onmessage = ({data}) => {
         if (data.boot && !booted) {
           booted = true; clearTimeout(startupTimer);
-          try {worker.postMessage({id:0,kind:'open',text,separator}); text = null;}
+          try {worker.postMessage({id:0,kind:'open',text,separator,cursor}); text = null;}
           catch (error) {close(error);}
           return;
         }

@@ -51,11 +51,97 @@ async function closeEditor(p){
   await p.locator('.vd-editor').waitFor({state:'detached'});
 }
 
+// Exercise the live search update that the desktop invokes after a folder merge,
+// without attaching these synthetic records to a user's sync server.
+async function openLiveSearch(p){
+  await p.evaluate(async space=>{
+    const {openSearch}=await import('/search.js');
+    const search=openSearch({...space,initialState:{query:'orbit',area:'archive',field:'body'},
+      onCreate(){},onShowOnMap(){},onOpen(id,state,target){window.target={id,target}}});
+    window.refreshSearch=patch=>search.refresh({...space,...patch});
+  },{
+    areas:fixture().areas,notes:fixture().notes.map(note=>{
+      const plain='orbit one\norbit two\norbit three';
+      return {...note,plain,body:plain.split('\n').map(text=>({type:'paragraph',runs:[{text}]}))};
+    })
+  });
+  await p.locator('.vs-results:not([inert]) .vs-active').waitFor();
+}
+
 for(const engine of [chromium,webkit])describe(engine.name(),()=>{
   let browser;
   before(async()=>{browser=await engine.launch()});
   after(()=>browser?.close());
   for(const theme of ['light','dark'])describe(theme,()=>{
+    it('keeps the selected occurrence and scroll position when an unrelated folder changes',async t=>{
+      const p=await load(t,browser,theme);
+      await openLiveSearch(p);
+      const q=search(p),results=p.locator('.vs-results');
+      await q.press('PageDown');
+      await q.press('PageDown');
+      await q.press('Alt+ArrowRight');
+      const hit=p.locator('.vs-active');
+      await hit.filter({hasText:'orbit two'}).waitFor();
+      const top=await results.evaluate(el=>el.scrollTop);
+      assert.ok(top>0);
+      const title=await hit.locator('strong').innerText();
+      await p.evaluate(areas=>window.refreshSearch({areas}),[...fixture().areas,{id:'new',name:'New folder',mapStyle:'folder'}]);
+      await p.locator('.vs-results:not([inert]) .vs-active').waitFor();
+      assert.equal(await hit.locator('strong').innerText(),title);
+      assert.match(await hit.textContent(),/orbit two/);
+      assert.equal(await results.evaluate(el=>el.scrollTop),top);
+      await q.press('Enter');
+      assert.equal(await p.evaluate(()=>window.target.target.ranges[0].index),1);
+    });
+
+    it('keeps a removed folder scoped until an explicit switch to the entire workspace',async t=>{
+      const p=await load(t,browser,theme);
+      await openLiveSearch(p);
+      if(theme==='dark')await p.setViewportSize({width:360,height:620});
+      await p.evaluate(()=>window.refreshSearch({areas:[]}));
+      await p.locator('.vs-results:not([inert])').waitFor({state:'attached'});
+      assert.equal(await p.locator('.vs-results .result').count(),0);
+      assert.ok(await p.locator('.vs-map-action').isDisabled());
+      assert.equal(await p.locator('.vs-create').isVisible(),false);
+      assert.match(await p.locator('.vs-filter-description').innerText(),/Desk.*Archive/);
+      assert.equal(await p.locator('.vs-status').innerText(),'Folder unavailable');
+      const recovery=button(p,'Search entire space');
+      const bounds=await recovery.boundingBox();
+      assert.ok(bounds && bounds.x>=0 && bounds.x+bounds.width<=p.viewportSize().width);
+      await search(p).press('Enter');
+      assert.ok(await search(p).isVisible());
+      await recovery.click();
+      await p.locator('.vs-results:not([inert]) .vs-active').waitFor();
+      assert.equal(await search(p).inputValue(),'orbit');
+      assert.equal(await p.locator('.vs-field').inputValue(),'body');
+      assert.equal(await p.locator('.vs-area').inputValue(),'');
+      assert.ok(await search(p).evaluate(el=>el===document.activeElement));
+    });
+
+    it('resumes only the original scope when the folder returns and drops obsolete match offsets',async t=>{
+      const p=await load(t,browser,theme);
+      await openLiveSearch(p);
+      await search(p).press('Alt+ArrowRight');
+      await p.locator('.vs-active').filter({hasText:'orbit two'}).waitFor();
+      await p.evaluate(()=>window.refreshSearch({areas:[]}));
+      await button(p,'Search entire space').waitFor();
+      const {areas,notes}=fixture();
+      areas[1].name='Restored';
+      for(const note of notes){
+        note.plain=note.areaId?'Intro\nUpdated\norbit revised':'orbit outside';
+        note.body=note.plain.split('\n').map(text=>({type:'paragraph',runs:[{text}]}));
+        note.modified++;
+      }
+      await p.evaluate(space=>window.refreshSearch(space),{areas,notes});
+      await p.locator('.vs-results:not([inert]) .vs-active').filter({hasText:'orbit revised'}).waitFor();
+      assert.equal(await button(p,'Search entire space').isVisible(),false);
+      assert.equal(await p.locator('.vs-area').inputValue(),'archive');
+      assert.match(await p.locator('.vs-filter-description').innerText(),/Desk.*Restored/);
+      assert.doesNotMatch(await p.locator('.vs-results').innerText(),/outside|orbit two/);
+      await search(p).press('Enter');
+      assert.equal(await p.evaluate(()=>window.target.target.ranges[0].index),2);
+    });
+
     it('reveals one match in a nested tile view and on both maps without opening its editor',async t=>{
       const p=await load(t,browser,theme);
       await searchFor(p,'Zebra');

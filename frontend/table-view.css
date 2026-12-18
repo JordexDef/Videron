@@ -149,7 +149,7 @@
   height: 25px;
   border-radius: 3px;
 }
-.vt-cell > input.vt-editor:focus,
+.vt-cell > .vt-editor:focus,
 .vt-head > input.vt-rename:focus {
   outline: none;
 }
@@ -338,6 +338,17 @@
   z-index: 1;
   width: 100%;
   height: 100%;
+}
+textarea.vt-editor {
+  resize: none;
+  scrollbar-width: thin;
+}
+.vt-cell > textarea.vt-editor {
+  line-height: 17px;
+  min-height: 42px;
+}
+.vt-grid tr:last-child .vt-cell > textarea.vt-editor {
+  top: auto;
 }
 .vt-footer,
 .vt-menu {

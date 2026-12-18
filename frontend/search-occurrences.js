@@ -3,7 +3,7 @@ import {tr} from './i18n.js'
 
 // Keep offsets only for the note being browsed. A common word in a large
 // document should never require sending its full list of offsets to the UI.
-export function mountSearchOccurrences({results, initial, requestPage, queryKey, redraw, openCurrent}) {
+export function mountSearchOccurrences({results, requestPage, queryKey, redraw, openCurrent}) {
   const bar=document.createElement('div')
   bar.className='vs-occurrences'
   bar.hidden=true
@@ -45,17 +45,15 @@ export function mountSearchOccurrences({results, initial, requestPage, queryKey,
     const job=++token
     requestPage(page.id,page.next,job)
   }
-  function select(m) {
+  function select(m,saved) {
     if(!m?.multiple) {
       page=null;pending=false;queued=0;token++;render()
       return
     }
     if(page?.id===m.id && page.modified===m.modified)return
     pending=false;queued=0;token++
-    const saved=initial
-    initial=null
     if(saved?.id===m.id && saved.modified===m.modified && saved.key===queryKey() && saved.positions.length &&
-       saved.positions[0].start===m.position.start && saved.positions[0].field===m.position.field)page=saved
+       saved.positions[0].start===m.position.start && saved.positions[0].field===m.position.field)page={...saved,positions:saved.positions.slice()}
     else page={id:m.id,modified:m.modified,key:queryKey(),index:0,positions:[],next:null}
     if(!page.positions.length)load()
     render()

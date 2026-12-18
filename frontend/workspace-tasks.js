@@ -61,18 +61,47 @@ function glyph(name) {
   return node;
 }
 
+// Checklist blocks have no permanent IDs. Use the existing row as a transient
+// bookmark, so inserting a line above a task does not move focus to that line.
+// Never keep the task's text after the list is cleared (e.g. on lock).
+function returnMatcher(notes,row) {
+  const [id,drawing,board,index]=JSON.parse(row.dataset.taskKey);
+  if (drawing==='idea') return entry=>entry.id===id && entry.path[0]==='idea';
+  const note=notes.find(note=>note.id===id);
+  if (!note || isProtectedNote(note)) return null;
+  const embedded=drawing===null ? null : note.body?.[drawing];
+  const canvas=embedded?.board || embedded || note.board;
+  const body=board ? canvas?.elements?.find(item=>item.id===board)?.body : note.body;
+  const label=row.querySelector('strong').textContent;
+  // An unchanged label at the original location may now be checked. Let the
+  // next pending item take its place instead of jumping to an identical label.
+  let nearest=index,distance=Infinity;
+  if (Array.isArray(body) && (!body[index] || blockText(body[index]).trim()!==label)) {
+    for (const [i,block] of body.entries()) {
+      if (taskStateOf(block)!=='pending' || Math.abs(index-i)>=distance || blockText(block).trim()!==label) continue;
+      nearest=i;distance=Math.abs(index-i);
+    }
+  }
+  return entry=>entry.id===id && entry.path[2]===nearest &&
+    (entry.path[0]??null)===drawing && (entry.path[1]??null)===board;
+}
+
 export function mountWorkspaceTasks(host,{open,create}) {
   const batch=80;
-  let limit=batch,returnKey='',returnIndex=0,space=null;
-  function reset() { limit=batch;returnKey='';returnIndex=0;space=null; }
+  let limit=batch,returnIndex=-1,space=null;
+  function reset() { limit=batch;returnIndex=-1;space=null; }
   function focusReturn() {
     const rows=host.querySelectorAll('.workspace-task-link');
-    const row=Array.from(rows).find(node=>node.dataset.taskKey===returnKey) || rows[Math.min(returnIndex,rows.length-1)];
+    const row=rows[Math.max(0,Math.min(returnIndex,rows.length-1))];
     (row || host.querySelector('.workspace-task-create'))?.focus();
   }
   function render(notes,scope) {
-    if (space!==scope) { reset();space=scope; }
     const previousFocus=document.activeElement;
+    const focused=space===scope && previousFocus?.matches('.workspace-task-link') && host.contains(previousFocus);
+    if (space!==scope) { reset();space=scope; }
+    const rows=host.querySelectorAll('.workspace-task-link');
+    if (focused) returnIndex=Array.from(rows).indexOf(previousFocus);
+    const matches=rows[returnIndex] && returnMatcher(notes,rows[returnIndex]);
     const section=el('section','workspace-tasks');
     const title=el('h1','',tr('Открытые задачи','Open tasks'));
     const header=el('header','workspace-tasks-head');
@@ -85,6 +114,14 @@ export function mountWorkspaceTasks(host,{open,create}) {
     let total=0;
     for (const entry of workspaceTasks(notes)) {
       const position=total++;
+      if (matches?.(entry)) {
+        returnIndex=position;
+        if (position>=limit) {
+          // Only repeat the scan when an edit moved the task past Show more.
+          limit=Math.ceil((position+1)/batch)*batch;
+          return render(notes,scope);
+        }
+      }
       if (position>=limit) continue;
       const row=el('li',''),link=el('button','workspace-task-link');
       link.type='button';link.dataset.taskKey=JSON.stringify([entry.id,...entry.path]);
@@ -95,7 +132,7 @@ export function mountWorkspaceTasks(host,{open,create}) {
       link.append(copy);
       if (entry.status) link.append(el('span','workspace-task-state',agentTaskStatusLabel(entry.status)));
       link.append(glyph('chevron'));
-      link.onclick=()=>{returnKey=link.dataset.taskKey;returnIndex=position;open(entry.id,entry.target);};
+      link.onclick=()=>{returnIndex=position;open(entry.id,entry.target);};
       row.append(link);list.append(row);
     }
     header.append(title,el('span','workspace-task-count',String(total)),add);
@@ -117,10 +154,8 @@ export function mountWorkspaceTasks(host,{open,create}) {
       section.append(more);
     }
     host.replaceChildren(section);
-    if (previousFocus?.matches('.workspace-task-link')) {
-      const row=Array.from(list.querySelectorAll('button')).find(node=>node.dataset.taskKey===previousFocus.dataset.taskKey);
-      if (row) row.focus({preventScroll:true});else focusReturn();
-    } else if (previousFocus?.matches('.workspace-task-create')) add.focus({preventScroll:true});
+    if (focused) focusReturn();
+    else if (previousFocus?.matches('.workspace-task-create')) add.focus({preventScroll:true});
     else if (previousFocus?.matches('.workspace-task-more')) host.querySelector('.workspace-task-more')?.focus({preventScroll:true});
   }
   return {render,reset,focusReturn};

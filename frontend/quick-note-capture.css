@@ -1,3 +1,10 @@
+#quick-drafts { margin-inline-start:4px; padding-inline:10px; gap:6px; }
+#quick-drafts .ico { width:14px; height:14px; }
+#quick-drafts small { font-size:12px; font-variant-numeric:tabular-nums; color:var(--muted); }
+.quick-draft-exit::backdrop { background:var(--scrim,#090909a8); }
+.quick-draft-exit p { margin-top:10px; }
+.quick-draft-exit .dialog-actions { flex-wrap:wrap; }
+@media (max-width:430px) { #quick-drafts span { display:none; } }
 .quick-capture {
   position: fixed;
   inset: 0 auto auto 0;
@@ -47,6 +54,8 @@
 .quick-capture-actions[hidden] { display: none; }
 .quick-capture-decision { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; }
 .quick-capture-decision > span { margin-inline-end: auto; }
+.quick-capture-decision.is-exit { justify-content: flex-end; }
+.quick-capture-decision.is-exit > span { flex-basis: 100%; }
 .quick-capture-decision .button { height: 28px; padding-inline: 8px; font-size: 12px; }
 .quick-capture-discard { color: var(--fg-error, #d97961); }
 .quick-capture-discard:hover { background: var(--control-hover); }
@@ -54,6 +63,8 @@
 @media (max-width: 400px) {
   .quick-capture-shortcut { display: none; }
   .quick-capture-actions .quick-capture-mic { margin-inline-end: auto; }
+  .quick-capture-decision.is-exit .button { padding-inline: 5px; }
+  .quick-capture-decision .quick-capture-save .ico { display: none; }
 }
 .quick-capture .quick-capture-save {
   display: inline-flex; gap: 5px; width: auto; padding-inline: 8px; font-size: 12px; font-weight: 550;

@@ -86,6 +86,19 @@ export function createDelimitedIndex(text, separator) {
     scan(row, (index, begin, end) => { if (index === column) { from = begin; to = end; } }, column);
     return {from, to};
   }
+  // Physical line numbers are ambiguous in quoted multiline fields. Look up
+  // the containing record in the index, then inspect this record alone.
+  function cellAt(offset) {
+    if (!rowCount) return null;
+    let row = 0, end = rowCount, col = 0;
+    while (row+1 < end) {
+      const mid = Math.floor((row+end)/2);
+      if (offsets[mid] <= offset) row = mid;
+      else end = mid;
+    }
+    scan(row,(index,from) => { if (from <= offset) col = index; });
+    return {row,col};
+  }
   function read(start, count, firstColumn = 0, width = columnCount, maxCellLength = Infinity, withRanges = false) {
     if (![start,count,firstColumn,width].every(value => Number.isSafeInteger(value) && value >= 0))
       throw new RangeError('Invalid viewport');
@@ -270,7 +283,7 @@ export function createDelimitedIndex(text, separator) {
     size=text.length;
     if (delta) for(let i=row+1;i<=rowCount;i++) offsets[i]+=delta;
   }
-  return {rowCount,columnCount,read,cellRange,transform,patch};
+  return {rowCount,columnCount,read,cellRange,cellAt,transform,patch};
 }
 
 export function cellValue(source,{from,to}) {

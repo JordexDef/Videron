@@ -555,7 +555,7 @@ export function openAgentClientSettings(native, session) {
   return view.done
 }
 
-export function openVaultSettings({protected:encrypted = false, available = true, canLock = false, onEnable, onChange, onDisable, onLock, idleMinutes = 0, onIdleMinutesChange, native, agentSession, spaceName='', folderProtection=null, focusProtection=false, onSeparate, onProtectSpace, needsProtection, onBackups, onDevices, onLanguage, onExtensions}) {
+export function openVaultSettings({protected:encrypted = false, available = true, canLock = false, onEnable, onChange, onDisable, onLock, idleMinutes = 0, onIdleMinutesChange, native, agentSession, spaceName='', folderProtection=null, focusProtection=false, onSeparate, onProtectSpace, needsProtection, onBackups, onDevices, onLanguage, onExtensions, draftWarning}) {
   const view = dialog()
   let voice
   void view.done.then(() => voice?.dispose())
@@ -568,6 +568,7 @@ export function openVaultSettings({protected:encrypted = false, available = true
     }
     passwordForm(view, {
       mode, scope:'project', onSubmit:callbacks[mode], onCancel:()=>show(mode),
+      detail:mode==='set'?draftWarning?.():undefined,
       onSuccess:() => { encrypted = mode !== 'remove'; show('protection') },
     })
   }

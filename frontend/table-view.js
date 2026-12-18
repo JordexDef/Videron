@@ -5,7 +5,7 @@ import { mountTableControls } from './table-controls.js';
 import { trackFill } from './table-fill-gesture.js';
 import { clearReferenceColors, referenceFieldHost, refreshReferenceColors } from './table-references.js';
 import { referencePickParts } from './table-reference-pick.js';
-import { attachFormulaSuggestions } from './table-formula-suggestions.js';
+import { attachFormulaSuggestions, insertFormulaText } from './table-formula-suggestions.js';
 import { canvasTableFooter } from './table-canvas-footer.js';
 import {
   addressOf,
@@ -415,7 +415,7 @@ export function makeTableUI({
     const selectedText = own && !active.axis && active.first === active.last ? rawAt(v.item, active.first) : '';
     refreshReferenceColors(
       v,
-      formulaEdit ? formulaEdit.field.value : edit ? '' : selectedText,
+      formulaEdit ? formulaEdit.preview ?? formulaEdit.field.value : edit ? '' : selectedText,
       formulaEdit,
       () => refreshSelection(v)
     );
@@ -612,14 +612,25 @@ export function makeTableUI({
     finishEdit();
     selectRange(v, address);
     reveal(v, address);
-    const field = node('input', 'vt-editor');
-    field.type = 'text';
+    const raw = seed === undefined ? rawAt(v.item, address) : seed;
+    // A single-line input strips all line breaks even if F2 is followed by Tab
+    // without typing. Keep multiline cells editable as one value.
+    const lineBreak = raw.match(/\r\n?|\n/)?.[0];
+    const field = node(lineBreak ? 'textarea' : 'input', 'vt-editor');
+    if (lineBreak) field.wrap = 'off';
+    else field.type = 'text';
     field.autocomplete = 'off';
     field.spellcheck = false;
     field.setAttribute('aria-label', tr('Содержимое ячейки ', 'Cell contents ') + address);
-    field.value = seed === undefined ? rawAt(v.item, address) : seed;
+    field.value = raw;
+    const initial = field.value; // Textareas normalize CRLF to LF.
     const suggestions = attachFormulaSuggestions(field, v.root, v.uid, v.functions);
-    const session = { v, address, field, suggestions, formula: false, moving: false, pick: null };
+    const session = { v, address, field, suggestions, formula: false, moving: false, pick: null,
+      read() {
+        if (field.value === initial) return raw;
+        return lineBreak && lineBreak !== '\n' ? field.value.replaceAll('\n', lineBreak) : field.value;
+      }
+    };
     edit = session;
     field.addEventListener('input', () => {
       field.setCustomValidity('');
@@ -660,14 +671,14 @@ export function makeTableUI({
   function finishEdit(cancel = false) {
     if (renaming) finishRename(cancel);
     if (!edit) return;
-    const { v, address, field, suggestions, stopPicking, refHost } = edit;
+    const { v, address, field, suggestions, stopPicking, refHost, read } = edit;
     edit = null;
     stopPicking?.();
     suggestions.destroy();
     field.remove();
     refHost?.remove();
     clearReferenceColors(v);
-    if (!cancel) writeCell(v,address,field.value);
+    if (!cancel) writeCell(v,address,read());
     refreshSelection(v);
   }
 
@@ -682,7 +693,7 @@ export function makeTableUI({
 
   function commitDraft() {
     if (renaming) return finishRename(false,true);
-    if (edit) writeCell(edit.v,edit.address,edit.field.value);
+    if (edit) writeCell(edit.v,edit.address,edit.read());
     return true;
   }
 
@@ -739,17 +750,34 @@ export function makeTableUI({
     session.stopPicking?.();
     const { field, pick } = session;
     field.setCustomValidity('');
-    const { prefix, suffix } = referencePickParts(field.value, field.selectionStart, field.selectionEnd, pick);
-    return (first, last) => {
-      if (edit !== session) return;
-      let value = referenceTo(external ? null : session.v.id, targetTable, first);
-      if (last !== first) value += ':' + last;
-      field.value = prefix + value + suffix;
-      const to = prefix.length + value.length;
-      field.setSelectionRange(to, to);
-      session.pick = { from:prefix.length, to };
-      refreshSelection(session.v);
-      session.suggestions.refresh();
+    const before = field.value;
+    const crossTable = external || targetTable.id !== session.v.id;
+    const { start, end, prefix, suffix } = referencePickParts(before, field.selectionStart, field.selectionEnd, pick);
+    // Updating field.value on every pointermove clears native undo. Preview on the
+    // existing formula overlay and only insert the final range on pointerup.
+    return {
+      preview(first, last) {
+        if (edit !== session) return;
+        const ref = referenceTo(external ? null : session.v.id, targetTable, first);
+        session.preview = prefix + ref + (last === first ? '' : ':' + last) + suffix;
+        session.refHost.classList.add('vt-picking');
+        if (crossTable) refreshSelection(session.v);
+      },
+      finish(commit) {
+        if (edit !== session) return;
+        const preview = session.preview;
+        session.preview = null;
+        session.refHost.classList.remove('vt-picking');
+        if (commit && field.value === before && field === field.ownerDocument.activeElement) {
+          const to = preview.length - suffix.length;
+          if (preview !== before)
+            insertFormulaText(field, start, end, preview.slice(start, preview.length - (before.length - end)));
+          field.setSelectionRange(to, to);
+          session.pick = { from:prefix.length, to };
+          session.suggestions.refresh();
+        }
+        if (crossTable) refreshSelection(session.v);
+      }
     };
   }
 
@@ -798,8 +826,8 @@ export function makeTableUI({
       drag = { kind: 'axis', v, last: addr };
       updateAxes(addr, true);
     } else if (write) {
-      drag = { kind: 'ref', v, first: addr, last: addr };
-      write(addr, addr);
+      drag = { kind: 'ref', v, first: addr, last: addr, write };
+      write.preview(addr, addr);
       refreshSelection(v);
     } else {
       const first = event.shiftKey && active?.id === v.id ? active.first : addr;
@@ -823,7 +851,7 @@ export function makeTableUI({
       drag.last = next;
       if (axis) updateAxes(next, false);
       else {
-        if (write) write(drag.first, next);
+        if (write) write.preview(drag.first, next);
         else active.last = next;
         refreshSelection(v);
       }
@@ -869,21 +897,22 @@ export function makeTableUI({
       window.addEventListener(
         type,
         (e) => {
-          if (e.pointerId === id) endDrag();
+          if (e.pointerId === id) endDrag(type === 'pointerup');
         },
         { signal: cleanup.signal }
       );
-    window.addEventListener('blur', endDrag, { signal: cleanup.signal });
+    window.addEventListener('blur', () => endDrag(), { signal: cleanup.signal });
     return () => {
       if (drag?.cleanup === cleanup) endDrag();
     };
   }
 
-  function endDrag() {
+  function endDrag(commit = false) {
     if (!drag) return;
     const prev = drag;
     drag = null;
     prev.cleanup?.abort();
+    prev.write?.finish(commit);
     if (prev.kind === 'ref' || prev.kind === 'fill') refreshSelection(prev.v);
   }
 
@@ -968,7 +997,7 @@ export function makeTableUI({
   }
 
   function keydown(v, e) {
-    if (!isInteractive(v) || e.target.tagName === 'INPUT') return;
+    if (!isInteractive(v) || e.target.matches('input,textarea')) return;
     if (drag?.kind === 'fill') { e.stopPropagation(); e.preventDefault(); return; }
     if (e.target.closest('button') && !(e.ctrlKey || e.metaKey)) {
       e.stopPropagation();
@@ -1040,7 +1069,7 @@ export function makeTableUI({
   function clipboard(v, event) {
     if (!isInteractive(v)) return;
     event.stopPropagation();
-    if (event.target.tagName === 'INPUT' || active?.id !== v.id || !event.clipboardData) return;
+    if (event.target.matches('input,textarea') || active?.id !== v.id || !event.clipboardData) return;
     const data = event.clipboardData;
     const item = getTable(v.id);
     const r = sortedRange(active.first, active.last);
@@ -1227,7 +1256,7 @@ export function makeTableUI({
     root.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || !isSelecting(v) || e.target.closest('.vt-grip')) return;
       const td = e.target.closest('[data-vt-addr]');
-      if (edit?.formula && td && e.target.tagName !== 'INPUT') {
+      if (edit?.formula && td && !e.target.matches('input,textarea')) {
         e.preventDefault();
         e.stopPropagation();
         const session = edit;
@@ -1236,7 +1265,7 @@ export function makeTableUI({
       }
       if (v.item.locked) return;
       e.stopPropagation();
-      if (e.target.closest('.vt-menu,button,input,.vt-footer')) return;
+      if (e.target.closest('.vt-menu,button,input,textarea,.vt-footer')) return;
       v.controls.closeMenu();
       e.preventDefault();
       finishEdit();

@@ -48,5 +48,6 @@ test('duplicate labels use minimal folder paths and stable numbers for siblings 
   const items=[['A','Work'],['B','Work'],['B','Work'],['Ideas'],[]].map(path=>({path,title:'Plan'}));
   items.push({title:'Budget'},{title:'Budget',locked:true});
   distinguishTabs(items,t=>t.path,'Map');
-  assert.deepEqual(items.map(item=>item.context),['A / Work','B / Work 1','B / Work 2','Ideas','Map',undefined,undefined]);
+  assert.deepEqual(items.map(item=>item.context),['A / Work','B / Work','B / Work','Ideas','Map',undefined,undefined]);
+  assert.deepEqual(items.map(item=>item.ordinal),[undefined,1,2,undefined,undefined,undefined,undefined]);
 });

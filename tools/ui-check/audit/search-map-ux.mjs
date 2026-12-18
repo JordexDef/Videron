@@ -10,6 +10,11 @@ export const mapSearchUXCases={
     await p.getByRole('button',{name:'Show more',exact:true}).click()
     const row=p.locator('.workspace-task-link').filter({has:p.getByText('Task 89',{exact:true})})
     await row.focus()
+    // WebKit can deliver focus before scrolling the newly appended task into view.
+    await p.waitForFunction(el=>{
+      const box=el.getBoundingClientRect(),list=el.closest('#list-stage').getBoundingClientRect()
+      return box.top>=list.top && box.bottom<=list.bottom
+    },await row.elementHandle())
     const scroll=await p.locator('#list-stage').evaluate(el=>el.scrollTop)
     assert.ok(scroll>1000,'The selected task starts far below the first screen')
     await p.keyboard.press(primary+'+Shift+f')

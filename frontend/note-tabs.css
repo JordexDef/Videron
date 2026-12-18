@@ -110,9 +110,13 @@
   color: color-mix(in srgb, var(--note-tab-tint, var(--tab-ink)) 47%, var(--tab-ink));
 }
 .note-tab-icon svg { width: 14px; height: 14px; }
-.note-tab-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.note-tab-title { display:flex; min-width:0; align-items:baseline; white-space:nowrap; overflow:hidden; }
+.note-tab-name,.note-tab-context>span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .note-tab-title .note-title-spoiler { display: block; }
-.note-tab-context { color:var(--muted); font-weight:400; }
+.note-tab-context {
+  display:flex; flex:none; max-width:52%; gap:3px; align-items:baseline;
+  white-space:pre; color:var(--muted); font-weight:400; font-variant-numeric:tabular-nums;
+}
 .note-tabs-bar { padding-inline:5px; }
 :is(.note-tabs-bar,.crumbs) .note-tab-control { flex:none; width:27px; height:27px; }
 :is(.note-tabs-bar,.crumbs) .note-tab-control svg { width:16px; height:16px; }

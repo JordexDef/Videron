@@ -167,7 +167,7 @@ for (const engine of [chromium, webkit]) {
         await page.locator('.quick-capture-mic').click();
         await page.locator('.quick-capture-mic[aria-pressed="true"]').waitFor();
         assert(await save.isEnabled(),'confirming must work while the microphone is recording');
-        if (useShortcut) await input.press(await save.getAttribute('aria-keyshortcuts'));
+        if (useShortcut) await input.press((await save.getAttribute('aria-keyshortcuts')).split(' ')[0]);
         else await save.click();
         await page.waitForFunction(() => typeof window.finalWords === 'function');
         assert(await save.isDisabled(),'only one submission while the final transcription is pending');
@@ -201,6 +201,7 @@ for (const engine of [chromium, webkit]) {
       const add=page.locator('.ve-quick-tools').getByRole('button',{name:'Add entry',exact:true});
       const back=page.getByRole('button',{name:'Back to map',exact:true});
       const plus=page.locator('.map-quick-entry');
+      const resume=page.locator('.ve-quick-tools').getByRole('button',{name:'Resume draft',exact:true});
       const openNote=title=>page.getByRole('treeitem',{name:title,exact:true}).click();
       const graph=await page.locator('#graph').boundingBox();
       async function mapEntry(x, dictate = false){
@@ -223,14 +224,14 @@ for (const engine of [chromium, webkit]) {
       assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(localStorage)),/unfinished entry/);
       await input.press('Escape');
       await openNote('Quick A');
-      await add.click();
+      await resume.click();
       assert.equal(await input.inputValue(),'First unfinished entry','Escape parks the draft in its own note');
       await page.getByRole('button',{name:'Discard draft',exact:true}).click();
       await add.click();
       assert.equal(await input.inputValue(),'','explicit cancellation clears the draft');
       await back.click();
       await openNote('Quick B');
-      await add.click();
+      await resume.click();
       assert.equal(await input.inputValue(),'Second unfinished entry');
       await page.locator('.quick-capture-save').click();
       assert.deepEqual(await page.locator('.ve-quick-entry-text').allTextContents(),['Second unfinished entry']);
@@ -251,13 +252,13 @@ for (const engine of [chromium, webkit]) {
       await page.locator('#workspace-switch').click();
       await page.getByRole('menuitemradio',{name:'Personal',exact:true}).click();
       await openNote('Quick A');
-      await add.click();
+      await resume.click();
       assert.equal(await input.inputValue(),'Workspace-only draft','returning to the original project restores its own draft');
       await back.click();
       await page.locator('#workspace-switch').click();
       await page.getByRole('menuitemradio',{name:'Second workspace',exact:true}).click();
       await openNote('Quick elsewhere');
-      await add.click();
+      await resume.click();
       assert.equal(await input.inputValue(),'Second workspace draft');
       await page.reload();
       await openNote('Quick elsewhere');

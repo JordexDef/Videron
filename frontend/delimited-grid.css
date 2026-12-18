@@ -94,6 +94,11 @@ html[data-theme="light"] .vd-grid-root {
 .vd-grid-arrow { flex: none; font: 14px/1 var(--sans); color: var(--vd-grid-muted); }
 .vd-grid-heading[aria-sort] { border-bottom: 2px solid var(--vd-grid-focus,#bbb6c7); }
 .vd-grid-heading[aria-sort] .vd-grid-sort,.vd-grid-heading[aria-sort] .vd-grid-arrow { color: var(--ve-text); font-weight: 650; }
+.vd-grid-number.vd-grid-current,
+.vd-grid-root:not(.vd-grid-picking) .vd-grid-heading.vd-grid-current {
+  color: var(--ve-text); background: var(--vd-grid-active-cell,#34313a);
+}
+.vd-grid-heading.vd-grid-current .vd-grid-sort { color: var(--ve-text); }
 .vd-grid-heading.vd-grid-key { background-color: var(--vd-grid-column,#333139); }
 .vd-grid-body,.vd-grid-number-clip {
   position: absolute; top: var(--vd-grid-head); bottom: 0; overflow: hidden;

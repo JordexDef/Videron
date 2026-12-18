@@ -5,7 +5,7 @@
   "scripts": {
     "browsers": "playwright-core install chromium webkit",
     "test": "node --test scenarios.mjs",
-    "check:regressions": "node --test --test-concurrency=1 quick-regressions.mjs folder-regressions.mjs folder-path-regressions.mjs quick-look-regressions.mjs navigation-regressions.mjs editor-view-regressions.mjs search-actions-regressions.mjs travel-regressions.mjs reading-mode-regressions.mjs tab-transfer-regressions.mjs && node editor-regressions.mjs",
+    "check:regressions": "node --test --test-concurrency=1 quick-regressions.mjs quick-draft-regressions.mjs data-cursor-regressions.mjs credential-edge-regressions.mjs sheet-edge-regressions.mjs tasks-return-regressions.mjs list-range-regressions.mjs folder-regressions.mjs folder-path-regressions.mjs quick-look-regressions.mjs navigation-regressions.mjs editor-view-regressions.mjs search-actions-regressions.mjs travel-regressions.mjs reading-mode-regressions.mjs tab-transfer-regressions.mjs && node editor-regressions.mjs",
     "check:flows": "node run-audit.mjs",
     "review": "node review.mjs"
   },
