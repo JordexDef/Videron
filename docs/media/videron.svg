@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="192" viewBox="0 0 1140 192" role="img" aria-labelledby="name">
+  <title id="name">Videron</title>
+  <defs>
+    <pattern id="grid" patternUnits="userSpaceOnUse" width="21" height="21">
+      <circle cx="10.5" cy="10.5" r=".95" fill="#ddd" opacity=".16"/>
+    </pattern>
+    <linearGradient id="tile" x2=".78" y2="1">
+      <stop stop-color="#494949"/><stop offset="1" stop-color="#171717"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#c4c4c4"/>
+    </linearGradient>
+    <radialGradient id="shade">
+      <stop offset=".4" stop-color="#181818"/><stop offset="1" stop-color="#181818" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="mint">
+      <stop stop-color="#75dfb1" stop-opacity=".2"/><stop offset="1" stop-color="#75dfb1" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="amber">
+      <stop stop-color="#ffbf7b" stop-opacity=".22"/><stop offset="1" stop-color="#ffbf7b" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="frame"><rect width="1140" height="192" rx="20"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1140" height="192" fill="#141414"/>
+    <rect width="1140" height="192" fill="url(#grid)"/>
+    <ellipse cx="570" cy="96" rx="315" ry="180" fill="url(#shade)"/>
+    <circle cx="165" cy="87" r="112" fill="url(#mint)"/>
+    <circle cx="972" cy="108" r="108" fill="url(#amber)"/>
+    <g fill="none" stroke="#747474" stroke-width="1.25">
+      <path d="M-9 24 61 47 165 87 101 168 -10 133M61 47 101 168M165 87 193 -12M165 87 286 41 330 -11M165 87 255 157 237 203M101 168 75 204"/>
+      <path d="M827 -12 863 51 972 108 1053 39 1154 60M863 51 904 165 972 108 1087 157 1150 119M1053 39 1087 157 1052 207M972 108 967 202"/>
+      <path d="M286 41 347 96 255 157M904 165 791 121 863 51" stroke-dasharray="3 7" stroke-linecap="round"/>
+    </g>
+    <g stroke-width="1.5" fill="#282828" stroke="#808080">
+      <circle cx="101" cy="168" r="9"/><circle cx="347" cy="96" r="4"/>
+      <circle cx="791" cy="121" r="5"/><circle cx="1053" cy="39" r="10"/>
+      <circle cx="255" cy="157" r="7" stroke="#d4ae84" fill="#483729"/>
+      <circle cx="863" cy="51" r="17" stroke="#b09bcd" fill="#383142"/>
+      <circle cx="904" cy="165" r="7" stroke="#90c2ab" fill="#2c473d"/>
+      <circle cx="286" cy="41" r="16" stroke="#90a8cb" fill="#2d3948"/>
+      <rect x="41" y="27" width="40" height="40" rx="12" stroke="#b09bcd" fill="#383142"/>
+      <rect x="1067" y="137" width="40" height="40" rx="12" stroke="#90a8cb" fill="#2d3948"/>
+      <circle cx="165" cy="87" r="35" stroke="#92ceb0" fill="#263e35"/>
+      <circle cx="972" cy="108" r="34" stroke="#e4b580" fill="#483729"/>
+    </g>
+    <g fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+      <g stroke="#c6f3dc" transform="translate(165 87)">
+        <path d="M-12 15Q-9 6 3-2M-8 9C-20-10-1-8 13-16 17 10 5 16-8 9Z" stroke-width="3"/>
+      </g>
+      <g stroke="#ffe0b6" transform="translate(972 108)" stroke-width="2.8">
+        <path d="M15-2V12Q15 16 11 16H-10Q-14 16-14 12V-10Q-14-14-10-14H2M-6 7-5 1 11-15Q13-17 16-14T16-9L0 6Z"/>
+      </g>
+      <path d="m56 42-5 5 5 5m10-10 5 5-5 5m-3-12-4 14" stroke="#dfcdf8"/>
+      <path d="M1080 156h14v10h-14zM1083 156v-4a4 4 0 0 1 8 0v4" stroke="#c3d9fc"/>
+      <path d="m280 41 4 4 8-8" stroke="#c3d9fc"/>
+      <path d="m856 53 5-7 4 8 5-6" stroke="#dfcdf8"/>
+    </g>
+    <g transform="translate(388 54) scale(1.3125)">
+      <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#tile)" stroke="#737373" stroke-width="1.25"/>
+      <path d="M10 18h13l10 18-7 12z" fill="#bcbcbc"/>
+      <path d="m25 47 16-29h13L33 54z" fill="url(#face)"/>
+      <path d="m25 47 8-11 8-18-15 25z" fill="#7a7a7a"/>
+    </g>
+    <text x="489" y="123" fill="#fafafa" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="78" font-weight="700" letter-spacing="-4" textLength="263" lengthAdjust="spacingAndGlyphs">Videron</text>
+  </g>
+</svg>
