@@ -143,7 +143,6 @@ run_tests protected_titles synthetic \
     protected_titles_stay_out_of_grids_tabs_previews_and_public_store \
     protected_titles_do_not_treat_locked_drawings_as_private_notes
 
-if (( suite )); then cargo test --frozen --target "$host"; fi
 if (( pasteboard )); then
     run_tests app opt-in native_clipboard::macos::tests::macos_named_pasteboard_supports_html_and_plain_without_general_clipboard
 fi
@@ -171,14 +170,11 @@ fi
 # Security.framework cannot find the user default keychain under a fake
 # HOME. Only these explicitly selected tests may use the account home.
 export HOME="$VD_KEYCHAIN_HOME"
-if [[ ${GITHUB_ACTIONS:-} == true ]]; then
-    exec bash "$VD_KEYCHAIN_FIXTURE" "$@"
-fi
 exec "$@"
 RUNNER
     chmod 700 "$stage/keychain-runner"
     (
-        export VD_KEYCHAIN_HOME="$account_home" VD_KEYCHAIN_FIXTURE="$root/tools/with-ci-keychain.sh"
+        export VD_KEYCHAIN_HOME="$account_home"
         export VD_DEBUG_DIR="$CARGO_TARGET_DIR/$host/debug"
         case "$host" in
             x86_64-*) export CARGO_TARGET_X86_64_APPLE_DARWIN_RUNNER="$stage/keychain-runner" ;;
@@ -196,6 +192,7 @@ if (( webkit )); then
     run_tests extensions_unix opt-in webkit_container_closes_on_parent_loss_and_rejects_network_and_file_access
 fi
 if (( smoke )); then (cd "$stage/run" && bash "$root/tools/check-macos-launch.sh" "$exe"); fi
+if (( suite )); then cargo test --frozen --target "$host"; fi
 echo 'Requested automated checks passed. Hardware access and manual UX are not implied.'
 if (( manual )); then
     profile="$HOME/Library/Application Support/Videron-Rust"

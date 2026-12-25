@@ -30,7 +30,7 @@ jobs:
         task: [tests, package]
         include:
           - arch: arm64
-            runner: macos-15
+            runner: macos-26
           - arch: x86_64
             runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
@@ -52,6 +52,9 @@ jobs:
             src/pen_input/macos.m src/native_clipboard/macos.m src/voice/access.m src/extensions/native/macos.m
           xcrun --sdk macosx swiftc -typecheck -parse-as-library src/device/native/touch_id.swift
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          if ! xcrun --sdk macosx metal --version >/dev/null 2>&1; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
           bash tools/prepare-macos-desktop.sh
       - name: Run desktop tests and native integration checks
         if: matrix.task == 'tests'

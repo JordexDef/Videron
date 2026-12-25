@@ -22,7 +22,7 @@ bash tools/build-unix.sh
 
 Preparation downloads the dependencies for Cargo, GPUI's shader generator and Go. Tests run with Cargo frozen and Go module downloads disabled. The packaging script fetches and verifies Whisper sources separately. It writes `output/macos-$(uname -m)/Videron.zip`.
 
-The [test script](../tools/test-macos-desktop.sh) uses a disposable home and library. Add `--pasteboard` for a private AppKit pasteboard, `--webkit` for an offline extension window and `--audio-devices` for input enumeration. Use `--keychain` only with a test macOS account. It writes and removes synthetic keys in the user's login keychain. The hosted macOS jobs use a disposable login keychain for these five tests. Local runs still use your account’s login keychain.
+The [test script](../tools/test-macos-desktop.sh) uses a disposable home and library. Add `--pasteboard` for a private AppKit pasteboard, `--webkit` for an offline extension window and `--audio-devices` for input enumeration. Use `--keychain` only with a test macOS account. It writes and removes synthetic keys in the user's login keychain. On GitHub Actions the five tests use the disposable runner account. They leave the default keychain selection unchanged.
 
 ## Check on a MacBook
 
