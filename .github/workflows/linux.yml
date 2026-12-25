@@ -1,0 +1,73 @@
+name: Rust desktop · Linux
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', 'README*.md']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUSTUP_TOOLCHAIN: '1.100.1'
+  CARGO_INCREMENTAL: '0'
+  CARGO_NET_RETRY: '5'
+
+jobs:
+  core:
+    name: Headless tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - run: cargo test --locked --no-default-features
+
+  desktop:
+    name: Linux x86_64 package and restart test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/opaque/go.mod
+          cache: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Install build libraries, software Vulkan and virtual display
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config libasound2-dev libfontconfig1-dev \
+            libwayland-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libvulkan1 mesa-vulkan-drivers fonts-dejavu-core \
+            dbus-daemon libxtst6 xauth xvfb
+      - name: Build and smoke-test the client with the bundled Whisper helper
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          export XDG_SESSION_TYPE=x11
+          xvfb-run -a -s '-screen 0 1600x1000x24 -noreset' dbus-run-session -- bash tools/build-unix.sh
+      - name: Test the archive in a clean profile and verify persistence
+        run: |
+          python3 tools/check_linux_launch.py output/linux-x86_64/Videron-Map.tar.gz
+          cd output/linux-x86_64
+          sha256sum Videron-Map.tar.gz > SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Videron-linux-x86_64
+          path: |
+            output/linux-x86_64/Videron-Map.tar.gz
+            output/linux-x86_64/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0

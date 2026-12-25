@@ -1,0 +1,131 @@
+[package]
+name = "videron-map"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+screenshots = ["desktop", "gpui_platform/test-support", "windows-sys/Win32_UI_Input_KeyboardAndMouse"]
+default = ["desktop"]
+desktop = ["server", "dep:ashpd", "dep:wayland-client", "dep:wayland-backend", "dep:wayland-protocols", "dep:x11rb", "rustix/event", "dep:futures-channel", "dep:smallvec", "dep:accesskit", "dep:rcgen", "dep:subtle", "dep:httparse", "dep:cpal", "dep:zip", "dep:icu_locale", "dep:icu_normalizer", "dep:url", "dep:percent-encoding", "dep:libloading", "dep:ureq", "dep:jiff", "dep:raw-window-handle", "dep:num-bigint", "dep:async-channel", "dep:unicode-segmentation", "dep:html5gum", "dep:clipboard-win", "dep:image", "dep:tiny-skia", "dep:ttf-parser", "dep:gpui", "dep:gpui_platform", "dep:webview2-com", "dep:windows"]
+
+server = ["dep:ureq", "dep:tungstenite", "dep:webpki-roots", "dep:rustls", "dep:idna"]
+
+[build-dependencies]
+cc = "1"
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
+
+[dependencies]
+raw-window-handle = { version = "0.6.2", optional = true }
+futures-channel = {version = "0.3", optional = true}
+smallvec = {version = "1", optional = true}
+accesskit = {version = "0.24", optional = true}
+rcgen = {version = "0.14", default-features = false, features = ["aws_lc_rs"], optional = true}
+subtle = {version = "2.6.1", optional = true}
+httparse = {version = "1.10.1", optional = true}
+tiny-skia = {version = "0.12", optional = true}
+ttf-parser = {version = "0.25", optional = true}
+ureq = {version = "=3.6.0", optional = true}
+rustls = {version = "0.23.49", optional = true}
+tungstenite = {version = "0.30", optional = true}
+webpki-roots = {version="1", optional = true}
+idna = {version = "1", optional = true}
+libloading = {version = "0.8.9", optional = true}
+zip = {version = "6", default-features = false, features = ["deflate"], optional = true}
+cpal = { version = "=0.18.2", optional = true }
+jiff = { version = "0.2", optional = true }
+num-bigint = { version = "0.4.8", optional = true }
+html5gum = { version = "0.9.2", optional = true }
+async-channel = { version = "2.5.0", optional = true }
+unicode-segmentation = { version = "1", optional = true }
+image = { version = "0.25", default-features = false, optional = true, features = ["png","jpeg","webp","gif","bmp"] }
+sha2 = { version = "0.11", features = ["zeroize"] }
+aes-gcm = { version = "0.10.3", features = ["zeroize"] }
+aes = { version = "0.8.4", features = ["zeroize"] }
+argon2 = { version = "0.5.3", features = ["zeroize"] }
+getrandom = "0.4"
+regex = "1"
+icu_locale = {version = "2.4", features = ["compiled_data"], optional = true}
+icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"], optional = true }
+url = { version = "2", optional = true }
+percent-encoding = { version = "2", optional = true }
+memchr = "2"
+hmac = { version = "0.13", features = ["zeroize"] }
+zeroize = "1"
+tempfile = "3"
+
+base64 = "0.23"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value", "preserve_order", "float_roundtrip", "arbitrary_precision"] }
+gpui = { version = "=0.3.0", optional = true }
+gpui_platform = { version = "=0.3.0", optional = true, features = ["font-kit","wayland","x11"] }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = { version = "0.39.1", optional = true }
+windows = { version = "0.62", optional = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+clipboard-win = { version = "5.5", optional = true }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_Threading", "Win32_Security", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_System_RemoteDesktop", "Win32_System_Power", "Win32_Graphics_Gdi", "Win32_UI_Input_Pointer", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "=0.13.13", default-features = false, features = ["async-io", "file_chooser"], optional = true }
+wayland-client = { version = "0.31", optional = true }
+wayland-backend = { version = "0.3", optional = true, features = ["client_system", "dlopen"] }
+wayland-protocols = { version = "0.32", optional = true, features = ["client", "unstable"] }
+x11rb = { version = "0.13", optional = true, features = ["xinput"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs", "process"] }
+
+[[bin]]
+name = "videron-map"
+path = "src/main.rs"
+required-features = ["desktop"]
+
+[[example]]
+name = "ink_frame"
+required-features = ["desktop"]
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package.videron-map]
+opt-level = 2
+
+[profile.release]
+strip = "debuginfo"
+
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+[[example]]
+name = "measure_extensions"
+required-features = ["desktop"]
+
+[[example]]
+name = "measure_acp"
+required-features = ["desktop"]
+
+[[example]]
+name = "measure_agent_tasks"
+required-features = ["desktop"]
+
+[[example]]
+name = "import_cycle"
+required-features = ["desktop"]
+
+[[example]]
+name = "export_cycle"
+required-features = ["desktop"]
+
+[[example]]
+name = "measure_relocate"
+required-features = ["server"]
+
+[[example]]
+name = "measure_creation"
+required-features = ["server"]

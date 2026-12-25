@@ -1,11 +1,11 @@
-/build/bin/
-/build/generated/
-/*.syso
-**/cgo-gcc-input-*.o
-/node_modules/
-/.playwright-cli/
+/.local/
+/target/
 /output/
+*.pdb
 .DS_Store
 Thumbs.db
-/deploy/linux/videron-sync
-/dev/null
+# Local recovery data can contain private text from unencrypted workspaces.
+.videron-recovery-*.pending
+.videron-recovery-*.conflict-*
+__pycache__/
+*.pyc

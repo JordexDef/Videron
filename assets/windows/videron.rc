@@ -1,0 +1,2 @@
+// GPUI loads the application icon from group 1 when registering the window class.
+1 ICON "videron.ico"

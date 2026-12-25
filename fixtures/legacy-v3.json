@@ -1,0 +1,500 @@
+{
+  "version": 3,
+  "active": "beacon",
+  "spaces": {
+    "personal": {
+      "notes": [],
+      "areas": []
+    },
+    "beacon": {
+      "name": "Маяк",
+      "areas": [
+        {
+          "id": "studio",
+          "name": "Мастерская",
+          "color": "#91b5cc",
+          "parentId": null,
+          "mapStyle": "folder",
+          "folderLayoutVersion": 1,
+          "anchor": {
+            "x": -138,
+            "y": 154
+          }
+        },
+        {
+          "id": "references",
+          "name": "Материалы",
+          "color": "#c6b8eb",
+          "parentId": "studio",
+          "mapStyle": "folder",
+          "folderLayoutVersion": 1,
+          "anchor": {
+            "x": -176,
+            "y": 93
+          }
+        },
+        {
+          "id": "launch",
+          "name": "Выпуск",
+          "color": "#99c7ae",
+          "parentId": null,
+          "grid": {
+            "x": 70,
+            "y": -84,
+            "cols": 3,
+            "rows": 3,
+            "spacing": 144,
+            "rowSpacing": 116,
+            "stages": [
+              "Идеи",
+              "В работе",
+              "Готово"
+            ]
+          }
+        },
+        {
+          "id": "swatches",
+          "name": "Образцы",
+          "color": "#c3a97b",
+          "parentId": "studio",
+          "grid": {
+            "x": 68,
+            "y": -52,
+            "cols": 2,
+            "rows": 2,
+            "spacing": 136,
+            "rowSpacing": 118
+          }
+        }
+      ],
+      "notes": [
+        {
+          "id": "brief",
+          "title": "Замысел",
+          "bodyVersion": 1,
+          "body": [
+            {
+              "type": "paragraph",
+              "runs": [
+                {
+                  "text": "Открытка с маяком на рассвете. #проект"
+                }
+              ]
+            }
+          ],
+          "plain": "Открытка с маяком на рассвете. #проект",
+          "tags": [
+            "проект"
+          ],
+          "links": [
+            "palette",
+            "poster"
+          ],
+          "x": -310,
+          "y": -53,
+          "pinned": false,
+          "areaId": null,
+          "opens": 0,
+          "weight": 38,
+          "created": 1704067200000,
+          "modified": 1704067200000,
+          "mapGroupId": "c252568f-0fd6-4951-a329-d63670eeeab5",
+          "appearance": {
+            "icon": "lucide/notebook-pen",
+            "color": "#7394d0",
+            "shape": "square",
+            "radius": 33
+          }
+        },
+        {
+          "id": "palette",
+          "title": "Палитра",
+          "bodyVersion": 1,
+          "body": [
+            {
+              "type": "paragraph",
+              "runs": [
+                {
+                  "text": "Синий берег и тёплый луч. #цвет"
+                }
+              ]
+            }
+          ],
+          "plain": "Синий берег и тёплый луч. #цвет",
+          "tags": [
+            "цвет"
+          ],
+          "links": [],
+          "x": -140,
+          "y": -53,
+          "pinned": false,
+          "areaId": null,
+          "opens": 0,
+          "weight": 31,
+          "created": 1704067200000,
+          "modified": 1704067200000,
+          "mapGroupId": "c252568f-0fd6-4951-a329-d63670eeeab5",
+          "appearance": {
+            "icon": "lucide/palette",
+            "color": "#ecac70"
+          }
+        },
+        {
+          "id": "compass",
+          "title": "Ориентиры",
+          "bodyVersion": 1,
+          "body": [
+            {
+              "type": "paragraph",
+              "id": "pier",
+              "created": 1704067200000,
+              "runs": [
+                {
+                  "text": "Проверить вид с пирса."
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "id": "dawn",
+              "created": 1704067080000,
+              "runs": [
+                {
+                  "text": "Встреча на рассвете."
+                }
+              ]
+            }
+          ],
+          "plain": "Проверить вид с пирса.\nВстреча на рассвете.",
+          "tags": [],
+          "links": [
+            "coast"
+          ],
+          "x": -310,
+          "y": 154,
+          "pinned": true,
+          "areaId": null,
+          "opens": 0,
+          "weight": 43,
+          "created": 1704067200000,
+          "modified": 1704067200000,
+          "type": "quick",
+          "appearance": {
+            "icon": "phosphor/lightning"
+          }
+        },
+        {
+          "id": "draft",
+          "title": "Эскиз",
+          "bodyVersion": 1,
+          "body": [
+            {
+              "type": "paragraph",
+              "runs": [
+                {
+                  "text": "Выбрать линию горизонта. #проект"
+                }
+              ]
+            }
+          ],
+          "plain": "Выбрать линию горизонта. #проект",
+          "tags": [
+            "проект"
+          ],
+          "links": [
+            "review"
+          ],
+          "x": 70,
+          "y": -84,
+          "pinned": false,
+          "areaId": "launch",
+          "opens": 0,
+          "weight": 32,
+          "created": 1704067200000,
+          "modified": 1704067200000,
+          "slot": 0
+        },
+        {
+          "id": "review",
+          "title": "Цветопроба",
+          "bodyVersion": 1,
+          "body": [
+            {
+              "type": "paragraph",
+              "runs": [
+                {
+                  "text": "Сверить оттенки при дневном свете. #цвет"
+                }
+              ]
+            }
+          ],
+          "plain": "Сверить оттенки при дневном свете. #цвет",
+          "tags": [
+            "цвет"
+          ],
+          "links": [
+            "done"
+          ],
+          "x": 214,
+          "y": 32,
+          "pinned": false,
+          "areaId": "launch",
+          "opens": 0,
+          "weight": 40,
+          "created": 1704067200000,
+          "modified": 1704067200000,
+          "slot": 4
+        },
+        {
+          "id": "done",
+          "title": "Формат",
+          "bodyVersion": 1,
+          "body": [
+            {
+              "type": "paragraph",
+              "runs": [
+                {
+                  "text": "Открытка 10 × 15 см."
+                }
+              ]
+            }
+          ],
+          "plain": "Открытка 10 × 15 см.",
+          "tags": [],
+          "links": [],
+          "x": 358,
+          "y": -84,
+          "pinned": false,
+          "areaId": "launch",
+          "opens": 0,
+          "weight": 20,
+          "created": 1704067200000,
+          "modified": 1704067200000,
+          "slot": 2
+        },
+        {
+          "id": "poster",
+          "title": "Плакат",
+          "bodyVersion": 1,
+          "body": [],
+          "plain": "",
+          "tags": [],
+          "links": [
+            "coast",
+            "blue"
+          ],
+          "x": -176,
+          "y": -70,
+          "pinned": false,
+          "areaId": "studio",
+          "opens": 0,
+          "weight": 150,
+          "created": 1704067200000,
+          "modified": 1704067200000,
+          "type": "canvas",
+          "board": {
+            "version": 2,
+            "elements": [
+              {
+                "id": "sun",
+                "type": "ellipse",
+                "seed": 1615740769,
+                "stroke": "#e2a563",
+                "lineWidth": 2,
+                "glow": false,
+                "roughness": 1,
+                "fill": "none",
+                "strokeStyle": "solid",
+                "fillStyle": "solid",
+                "x": -40,
+                "y": -40,
+                "w": 80,
+                "h": 80
+              }
+            ]
+          }
+        },
+        {
+          "id": "blue",
+          "title": "Сапфир",
+          "bodyVersion": 1,
+          "body": [
+            {
+              "type": "paragraph",
+              "runs": [
+                {
+                  "text": "Глубокая вода. #краска"
+                }
+              ]
+            }
+          ],
+          "plain": "Глубокая вода. #краска",
+          "tags": [
+            "краска"
+          ],
+          "links": [],
+          "x": 68,
+          "y": -52,
+          "pinned": false,
+          "areaId": "swatches",
+          "opens": 0,
+          "weight": 22,
+          "created": 1704067200000,
+          "modified": 1704067200000,
+          "slot": 0,
+          "appearance": {
+            "color": "#5281bb"
+          }
+        },
+        {
+          "id": "amber",
+          "title": "Янтарь",
+          "bodyVersion": 1,
+          "body": [
+            {
+              "type": "paragraph",
+              "runs": [
+                {
+                  "text": "Первый луч. #краска"
+                }
+              ]
+            }
+          ],
+          "plain": "Первый луч. #краска",
+          "tags": [
+            "краска"
+          ],
+          "links": [],
+          "x": 204,
+          "y": 66,
+          "pinned": false,
+          "areaId": "swatches",
+          "opens": 0,
+          "weight": 19,
+          "created": 1704067200000,
+          "modified": 1704067200000,
+          "slot": 3,
+          "appearance": {
+            "color": "#e4a255"
+          }
+        },
+        {
+          "id": "coast",
+          "title": "Промеры",
+          "bodyVersion": 1,
+          "body": [],
+          "plain": "Точка,Глубина\nМаяк,12\nПирс,6",
+          "tags": [],
+          "links": [],
+          "x": 0,
+          "y": 0,
+          "pinned": false,
+          "areaId": "references",
+          "opens": 0,
+          "weight": 28,
+          "created": 1704067200000,
+          "modified": 1704067200000,
+          "type": "data",
+          "dataText": "Точка,Глубина\nМаяк,12\nПирс,6",
+          "dataLanguage": "csv",
+          "dataHasHeader": true
+        }
+      ],
+      "mapInk": [
+        {
+          "id": "frame",
+          "type": "rect",
+          "seed": 1376416166,
+          "stroke": "#709aca",
+          "lineWidth": 2,
+          "glow": true,
+          "roughness": 1,
+          "fill": "none",
+          "strokeStyle": "solid",
+          "fillStyle": "solid",
+          "x": -398,
+          "y": -174,
+          "w": 344,
+          "h": 212,
+          "rounded": true,
+          "mapGroupId": "c252568f-0fd6-4951-a329-d63670eeeab5"
+        },
+        {
+          "id": "caption",
+          "type": "text",
+          "x": -372,
+          "y": -149,
+          "w": 172,
+          "h": 29,
+          "text": "Первая серия",
+          "stroke": "#709aca",
+          "lineWidth": 2,
+          "fontSize": 22,
+          "fontFamily": 2,
+          "autoResize": true,
+          "mapGroupId": "c252568f-0fd6-4951-a329-d63670eeeab5"
+        },
+        {
+          "id": "wave",
+          "type": "pen",
+          "seed": 703600596,
+          "stroke": "#75aebb",
+          "lineWidth": 4,
+          "glow": false,
+          "roughness": 1,
+          "fill": "none",
+          "strokeStyle": "solid",
+          "fillStyle": "solid",
+          "areaId": "studio",
+          "strokeProfile": "freehand",
+          "x": -246,
+          "y": -4,
+          "w": 140,
+          "h": 20,
+          "points": [
+            [
+              0,
+              0.5
+            ],
+            [
+              0.14285714285714285,
+              0
+            ],
+            [
+              0.2857142857142857,
+              0
+            ],
+            [
+              0.42857142857142855,
+              0.5
+            ],
+            [
+              0.5714285714285714,
+              1
+            ],
+            [
+              0.7142857142857143,
+              1
+            ],
+            [
+              0.8571428571428571,
+              0.5
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "plugins": [],
+  "view": {
+    "labels": true,
+    "links": true,
+    "grid": true,
+    "reading": true,
+    "manualLayout": false
+  }
+}

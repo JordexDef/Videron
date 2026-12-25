@@ -1,0 +1,33 @@
+{
+  "commit": "5fe0957c9653d67f64dee1a19f1ea5cf03614415",
+  "base": {
+    "shape": "pentagon",
+    "color": "#0a8cfe",
+    "icon": "lucide/flag"
+  },
+  "modern": {
+    "shape": "pentagon",
+    "color": "#0a8cfe",
+    "icon": "lucide/flag",
+    "radius": 78,
+    "leftIcon": "phosphor/robot",
+    "rightIcon": "lucide/atom",
+    "badgeSize": "large"
+  },
+  "patch": {
+    "notes": {
+      "edit": [
+        {
+          "id": "a",
+          "set": {
+            "appearance": {
+              "shape": "square",
+              "icon": "phosphor/heart",
+              "color": "#fedcba"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

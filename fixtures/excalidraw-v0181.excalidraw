@@ -1,0 +1,463 @@
+{
+  "type": "excalidraw",
+  "version": 2,
+  "source": "http://localhost",
+  "elements": [
+    {
+      "id": "shape",
+      "type": "rectangle",
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#222222",
+      "backgroundColor": "#654321",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "dashed",
+      "roughness": 0,
+      "opacity": 100,
+      "roundness": {
+        "type": 3,
+        "value": 12
+      },
+      "seed": 1,
+      "version": 2,
+      "versionNonce": 348859829,
+      "isDeleted": false,
+      "groupIds": [
+        "ab"
+      ],
+      "locked": false,
+      "created": 1798120827112,
+      "updated": 1798120840080,
+      "index": "a0",
+      "frameId": null,
+      "link": null,
+      "boundElements": [
+        {
+          "id": "shape-label",
+          "type": "text"
+        },
+        {
+          "id": "edge",
+          "type": "arrow"
+        }
+      ]
+    },
+    {
+      "id": "shape-label",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#abcdef",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "dashed",
+      "roughness": 0,
+      "opacity": 100,
+      "roundness": null,
+      "seed": 1,
+      "version": 2,
+      "versionNonce": 1393521691,
+      "isDeleted": false,
+      "groupIds": [
+        "ab"
+      ],
+      "locked": false,
+      "created": 1798120827112,
+      "updated": 1798120840080,
+      "index": "a1",
+      "frameId": null,
+      "link": null,
+      "text": "Start",
+      "originalText": "Start",
+      "fontSize": 20,
+      "fontFamily": 2,
+      "textAlign": "center",
+      "lineHeight": 1.25,
+      "autoResize": false,
+      "verticalAlign": "middle",
+      "containerId": "shape",
+      "baseline": 20,
+      "boundElements": []
+    },
+    {
+      "id": "edge",
+      "type": "arrow",
+      "x": 100,
+      "y": 30,
+      "width": 120,
+      "height": 60,
+      "angle": 0,
+      "strokeColor": "#222222",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "roundness": null,
+      "seed": 1,
+      "version": 2,
+      "versionNonce": 1055239957,
+      "isDeleted": false,
+      "groupIds": [],
+      "locked": false,
+      "created": 1798120827112,
+      "updated": 1798120840080,
+      "index": "a2",
+      "frameId": null,
+      "link": null,
+      "customData": {
+        "videronCurve": {
+          "version": 1,
+          "knotIndices": [
+            0,
+            4,
+            10,
+            11
+          ],
+          "smoothPoints": [
+            1
+          ]
+        }
+      },
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          6,
+          -13.125
+        ],
+        [
+          12,
+          -22.5
+        ],
+        [
+          18,
+          -28.125
+        ],
+        [
+          24,
+          -30
+        ],
+        [
+          28.666666,
+          -28.333334
+        ],
+        [
+          34.666664,
+          -23.333332
+        ],
+        [
+          42,
+          -15
+        ],
+        [
+          50.666668,
+          -3.333332
+        ],
+        [
+          60.666664,
+          11.666664
+        ],
+        [
+          72,
+          30
+        ],
+        [
+          120,
+          -18
+        ]
+      ],
+      "elbowed": false,
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "shape",
+        "fixedPoint": [
+          1,
+          0.5
+        ],
+        "focus": 0,
+        "gap": 0,
+        "mode": "orbit"
+      },
+      "endBinding": null,
+      "boundElements": []
+    },
+    {
+      "id": "task",
+      "type": "text",
+      "x": -10,
+      "y": 80,
+      "width": 250,
+      "height": 120,
+      "angle": 0,
+      "strokeColor": "#222222",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "roundness": null,
+      "seed": 1,
+      "version": 2,
+      "versionNonce": 1323317435,
+      "isDeleted": false,
+      "groupIds": [],
+      "locked": false,
+      "created": 1798120827112,
+      "updated": 1798120840080,
+      "index": "a3",
+      "frameId": null,
+      "link": null,
+      "customData": {
+        "videronRichText": {
+          "version": 1,
+          "body": [
+            {
+              "type": "paragraph",
+              "listStyle": "task-choice",
+              "taskState": "cancelled",
+              "runs": [
+                {
+                  "text": "Skip",
+                  "bold": true
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "listStyle": "task",
+              "taskState": "done",
+              "runs": [
+                {
+                  "text": "Work"
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "listStyle": "task",
+              "runs": [
+                {
+                  "text": "Todo"
+                }
+              ]
+            }
+          ],
+          "frameBackground": "none",
+          "frameBorder": "#454545"
+        }
+      },
+      "text": "☒ Skip\n☑ Work\n☐ Todo",
+      "originalText": "☒ Skip\n☑ Work\n☐ Todo",
+      "fontSize": 20,
+      "fontFamily": 2,
+      "textAlign": "left",
+      "lineHeight": 1.25,
+      "autoResize": false,
+      "verticalAlign": "top",
+      "containerId": null,
+      "baseline": 20,
+      "boundElements": []
+    },
+    {
+      "id": "sheet",
+      "type": "rectangle",
+      "x": 377,
+      "y": 80,
+      "width": 400,
+      "height": 260,
+      "angle": 0,
+      "strokeColor": "#222222",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "roundness": null,
+      "seed": 1,
+      "version": 3,
+      "versionNonce": 1460677429,
+      "isDeleted": false,
+      "groupIds": [],
+      "locked": false,
+      "created": 1798120827112,
+      "updated": 1798120840081,
+      "index": "a4",
+      "frameId": null,
+      "link": null,
+      "customData": {
+        "videronSheet": {
+          "version": 1,
+          "type": "table",
+          "rows": 6,
+          "cols": 4,
+          "cells": {
+            "A1": "4",
+            "A2": "=A1*2"
+          },
+          "name": "Data",
+          "headerRows": [
+            0
+          ]
+        }
+      },
+      "boundElements": []
+    },
+    {
+      "id": "chart",
+      "type": "rectangle",
+      "x": 840,
+      "y": 80,
+      "width": 320,
+      "height": 240,
+      "angle": 0,
+      "strokeColor": "#222222",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "roundness": null,
+      "seed": 1,
+      "version": 2,
+      "versionNonce": 1768909147,
+      "isDeleted": false,
+      "groupIds": [],
+      "locked": false,
+      "created": 1798120827112,
+      "updated": 1798120840080,
+      "index": "a5",
+      "frameId": null,
+      "link": null,
+      "customData": {
+        "videronSheet": {
+          "version": 1,
+          "type": "chart",
+          "tableId": "sheet",
+          "range": "A1:A2",
+          "chartType": "line"
+        }
+      },
+      "boundElements": []
+    },
+    {
+      "id": "img",
+      "type": "image",
+      "x": -50,
+      "y": -80,
+      "width": 40,
+      "height": 40,
+      "angle": 0,
+      "strokeColor": "#222222",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "roundness": null,
+      "seed": 1,
+      "version": 2,
+      "versionNonce": 916106709,
+      "isDeleted": false,
+      "groupIds": [],
+      "locked": false,
+      "created": 1798120827112,
+      "updated": 1798120840080,
+      "index": "a6",
+      "frameId": null,
+      "link": null,
+      "fileId": "48c592263d0a2868db7ad40702f2f62ec67f2a66",
+      "customData": {
+        "alt": "Icon"
+      },
+      "scale": [
+        1,
+        1
+      ],
+      "status": "saved",
+      "crop": null,
+      "boundElements": []
+    },
+    {
+      "id": "draw",
+      "type": "freedraw",
+      "x": -10,
+      "y": -10,
+      "width": 80,
+      "height": 50,
+      "angle": 0,
+      "strokeColor": "#222222",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "roundness": null,
+      "seed": 1,
+      "version": 2,
+      "versionNonce": 403670523,
+      "isDeleted": false,
+      "groupIds": [],
+      "locked": false,
+      "created": 1798120827112,
+      "updated": 1798120840080,
+      "index": "a7",
+      "frameId": null,
+      "link": null,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -40,
+          50
+        ],
+        [
+          -80,
+          15.000001
+        ]
+      ],
+      "simulatePressure": false,
+      "pressures": [
+        0.4,
+        0.9,
+        0.7
+      ],
+      "lastCommittedPoint": null,
+      "boundElements": []
+    }
+  ],
+  "appState": {
+    "gridSize": 20,
+    "gridStep": 5,
+    "gridModeEnabled": false,
+    "viewBackgroundColor": "#181818"
+  },
+  "files": {
+    "48c592263d0a2868db7ad40702f2f62ec67f2a66": {
+      "id": "48c592263d0a2868db7ad40702f2f62ec67f2a66",
+      "mimeType": "image/png",
+      "dataURL": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "created": 1798120827112
+    }
+  }
+}

@@ -1,0 +1,6265 @@
+{
+  "commit": "bbc62c8279abbff917ff8bec14c8382a7fb3e613",
+  "counts": {
+    "actions": 309,
+    "scenarios": 206,
+    "unused": [],
+    "methods": 129,
+    "keyboard": 443,
+    "motion": {
+      "requestAnimationFrame": 32,
+      "animation": 24,
+      "keyframes": 17,
+      "transition": 11,
+      "animate": 2,
+      "setInterval": 1
+    },
+    "tests": {
+      "Go": 282,
+      "JS": 684
+    },
+    "files": 715,
+    "local": 26,
+    "archives": 142,
+    "unique_docs": 91
+  },
+  "columns": [
+    "path",
+    "bytes",
+    "sha256",
+    "local_edits"
+  ],
+  "files": [
+    [
+      ".github/workflows/linux-release.yml",
+      5290,
+      "2f98499f12c3ed1de0e63c2dd819ac8f86bf03f40df1c4c968ae25b3f3c6b68e",
+      false
+    ],
+    [
+      ".github/workflows/macos-release.yml",
+      3916,
+      "3c0ffd5bade07518ab9e7f37d92a25c192a4e533a4404d03014506793a5f1006",
+      false
+    ],
+    [
+      ".github/workflows/portable-release.yml",
+      6702,
+      "a0cfdc66a4917ea7fbb9a4d7cbf141aa48779371bebfb0035c774fbc178a469a",
+      false
+    ],
+    [
+      ".github/workflows/release.yml",
+      3089,
+      "02ac052b792458295bbb35fd1a8d2cea75ffa17f8719421467e225747eff5bfb",
+      false
+    ],
+    [
+      "README.md",
+      13428,
+      "f9b77337f0da3649126558ed017a9b6e1d240f9da39023892e9b394d3ef95d64",
+      true
+    ],
+    [
+      "README.ru.md",
+      22661,
+      "50ae971a27f412425320d19440f7e0308bbeeb1f5a489e0bdeda7c6857606954",
+      true
+    ],
+    [
+      "app.go",
+      1356,
+      "9d6db1d792cc7fb01e3ebdb4710cca59f4cd02995fbc8a7369f2d82e7dd61daf",
+      false
+    ],
+    [
+      "build/windows/info.json",
+      408,
+      "ead6e99b483dfb9b18ef2dac89be46575e3101cf5664b5fc326090f95f64b34c",
+      false
+    ],
+    [
+      "cmd/videron-sync/main.go",
+      208,
+      "26cc0906f05970be0abe9921d0270b02f90c6833ae0c8b31b92aa38ec2720f53",
+      false
+    ],
+    [
+      "deploy/linux/install.sh",
+      5490,
+      "30d2ccefe69480e3238ed40e04a2b9cde928712085f302ae883159a53633028b",
+      false
+    ],
+    [
+      "docs/README.md",
+      2470,
+      "1692a3531e7e03ae91efa27a9c1d7065b98690df3dca64871a3d8b93ba5a8fc4",
+      false
+    ],
+    [
+      "docs/examples/daily-note.json",
+      3994,
+      "c7feecfc3280d9020eea8f89f3faf59ece5dd3fcab9e2db610fedcfe15c8c372",
+      false
+    ],
+    [
+      "docs/examples/daily-note.ru.json",
+      4116,
+      "5347a741892612854fb729bea0e1617b120ceed8e03d588ce866045a21a9d399",
+      false
+    ],
+    [
+      "docs/examples/meeting-follow-up.json",
+      2796,
+      "66e376094bb8929de10688970ae54a6ade7cdbd3e149746f8b932e31909a94a7",
+      false
+    ],
+    [
+      "docs/examples/meeting-follow-up.ru.json",
+      2937,
+      "447da017f0d5da0eda42c69b65cb34a4e1f82e79bc460cc17e4ca1ae04cec2f0",
+      false
+    ],
+    [
+      "docs/guide.md",
+      69189,
+      "b23037833a840408850d97fb0e3e2bdd161e9dd7383600b711b5f2a5da76c6c7",
+      true
+    ],
+    [
+      "docs/guide.ru.md",
+      129276,
+      "320bba1b8da479e5d2e0ef54eb0ba41f118fc1fe812b42b086cf6e33d4355c7e",
+      true
+    ],
+    [
+      "docs/server-setup.md",
+      18276,
+      "95f948df3820c3c4fa2ed91c497114d2868f6a0ad1f78f4dc61c56d8aa01bb46",
+      false
+    ],
+    [
+      "docs/server-setup.ru.md",
+      32094,
+      "7ac92f92703fb665914b4d04cb241a2e0d6a2ea603cfc41ca61e87f5aba0afa9",
+      false
+    ],
+    [
+      "docs/usability-0.11.md",
+      4372,
+      "5560cfadd13fc66b90d9fe75e4fef49e0eb20ecc3e594099296f30d89b9846bd",
+      false
+    ],
+    [
+      "docs/usability-0.11.ru.md",
+      7559,
+      "ab10e9845814d66022d25c1f193b6a643da251b752286ba9489c81f5f066f189",
+      false
+    ],
+    [
+      "frontend/agent-client-settings.js",
+      9028,
+      "59a230917528ae148b2e586f87a3e164f51949db519e7225196a89e5d39e2259",
+      false
+    ],
+    [
+      "frontend/agent-panel.css",
+      4994,
+      "135850b01806036dadf77851f93fc81b7d68a625ee8e3896762aaebab6dc2846",
+      false
+    ],
+    [
+      "frontend/agent-panel.js",
+      15619,
+      "e1c93f14872377ec07190e392f3ded3b66fdeb87de0dfb397c3156aacbe8660e",
+      false
+    ],
+    [
+      "frontend/agent-session.js",
+      9052,
+      "cfaf8afc964f0f60688c240881a252ba74108b3e364f2b757c1c3b6c338ecaf0",
+      false
+    ],
+    [
+      "frontend/agent-task-list.js",
+      9695,
+      "9e0792b82f24985d68406ed6b748403ed1a521299cab9c5e42c057f4ccd9437c",
+      false
+    ],
+    [
+      "frontend/agent-tasks.js",
+      7999,
+      "76ddce399c116090cb7baff3c58557b5ac0e04a04e089104aa25ea233d19515a",
+      false
+    ],
+    [
+      "frontend/ai-note-export.js",
+      9266,
+      "db4c1cf7ffb1c34f9cabc83de7b94dcab7cbfde8cc689c4ed536a49edf5dc062",
+      false
+    ],
+    [
+      "frontend/app.js",
+      256150,
+      "479b045823faf3e6006f176b8adff11befe083f39859acf9ec97df25a435d10e",
+      false
+    ],
+    [
+      "frontend/appearance.css",
+      7466,
+      "6a3e36199662137f56c8120c211d7ce5caab7943509383504756adfea4910057",
+      false
+    ],
+    [
+      "frontend/appearance.js",
+      16417,
+      "53fffdfab89e8e7e63f6f2e0282f7208c880763814a9f7fdfaaa891d9908b081",
+      false
+    ],
+    [
+      "frontend/area-drag.css",
+      2332,
+      "0539018febe9aac6edd96acd5ddb3f13464a8027d153fc0ccd3671a6fb0fac92",
+      false
+    ],
+    [
+      "frontend/area-drag.js",
+      10396,
+      "70e1ef3fae7d92fb08da328501110a5a9f111842a7115f9aabdde03b75ce5869",
+      false
+    ],
+    [
+      "frontend/area-grid.js",
+      8984,
+      "80308dba8e5c4e86c10fc510c6098ac28988a37ae5d335b95da5fac13d2180ab",
+      false
+    ],
+    [
+      "frontend/area-physics.js",
+      7100,
+      "722edff74eb3d0f9cad91eeb724ca488701bcaa2a623c2e7202f93686cfed592",
+      false
+    ],
+    [
+      "frontend/area-picker.js",
+      7235,
+      "a508a2023eb1d3f7f226510306d14b4d86bef5f627b5998db44c10a419f83a2a",
+      false
+    ],
+    [
+      "frontend/area-visibility.js",
+      2744,
+      "263e2aa0c4da19b74de6d4a0408c3cd225c513e7dbbfad6e138738bffc7f973a",
+      false
+    ],
+    [
+      "frontend/areas.css",
+      13545,
+      "3b49c27862a4e821648560845fb13e2c7ba915d3c06afd17cc119f8631971c44",
+      false
+    ],
+    [
+      "frontend/areas.js",
+      18140,
+      "eaeab05c4da95e69d23a12b06362a20614767237449895190fb05b41b51de3ac",
+      false
+    ],
+    [
+      "frontend/art.js",
+      9326,
+      "36d2b62eb59ce6ab184a5fff71d5fa5435183b529656f9ee8672699e72d2b5aa",
+      false
+    ],
+    [
+      "frontend/assets.go",
+      190,
+      "82e373823932eb6cba16296410f0c9395f8aa8016e43366892c4fda16f5ea97a",
+      false
+    ],
+    [
+      "frontend/board-alignment.js",
+      2037,
+      "689617f5e98a76c56c8ecc6e0d6dade45f6aad9446c01092d2a80685e8dd434a",
+      false
+    ],
+    [
+      "frontend/board-connectors.js",
+      4888,
+      "b8dac3d390de50dee6b812fa9528632f96cb32923384558c120a35e19b04d25b",
+      false
+    ],
+    [
+      "frontend/board-files.js",
+      25025,
+      "1034ac40d990fbd3f9aa8f3bd21e71b3746cabb85221cdaa1202c8cfc55f3bf2",
+      false
+    ],
+    [
+      "frontend/board-fonts.js",
+      2069,
+      "acc1684c5cf4d8161f024595e727e95825895b5c687a6210649fc0cee548acc5",
+      false
+    ],
+    [
+      "frontend/board-icons.js",
+      1970,
+      "f84acaa6f903f6e4043066133d823e594bad1a092b9874823906ad60f59ed39a",
+      false
+    ],
+    [
+      "frontend/board-points.js",
+      759,
+      "d71aca60beece4a95737306faf718fd4f131073e8b01c14e8e54a17e5a9eaaff",
+      false
+    ],
+    [
+      "frontend/board-rich-text.js",
+      2287,
+      "7277c5d75155807cae290c2571ed493c8b73688c71d6dd119fd056650e9d9e67",
+      false
+    ],
+    [
+      "frontend/board-summary.js",
+      1125,
+      "b02085595cab9386270f91fe7e2ad6c023f60ac6ced4610c572847d926ef215f",
+      false
+    ],
+    [
+      "frontend/board-tables.js",
+      11724,
+      "83e043641cd3a17bc0fca33ff9796ce6b8d41b513701b8cc376f81fa1df9190b",
+      false
+    ],
+    [
+      "frontend/board-theme.js",
+      1090,
+      "086567ce79e0f1f3c066219c0863c2750e38d6cbe245d639e1a7de491a802722",
+      false
+    ],
+    [
+      "frontend/board.css",
+      16621,
+      "8cefa1061ffc62df4e4be4d7663ad11be0187fa325ca163c2c9b81eac5214ee5",
+      false
+    ],
+    [
+      "frontend/board.js",
+      139823,
+      "04b38b6f901321130f0d451a1471f2d2a39765d43676f7726860d4cfc12816a4",
+      false
+    ],
+    [
+      "frontend/canvas-note-find.js",
+      6823,
+      "5f7f2dbf490037110aa724fe5dcbe350ce4ba351c405e773ff0b0a5967ce0c01",
+      false
+    ],
+    [
+      "frontend/canvas-text-toolbar.js",
+      3883,
+      "d872dbec19ebd3d589ede89a9e823e402cce5a69e8652658242ac76467f1fc55",
+      false
+    ],
+    [
+      "frontend/canvas-text.css",
+      3110,
+      "d32f1ae0727f70fb6df86775fb0bc52084cd3263461c20986f39f554aeeea9d8",
+      false
+    ],
+    [
+      "frontend/canvas-tool-menu.js",
+      5016,
+      "799e079f6162ad4bea1ae31aa4364e5429f836804cdb886335d28503efb51cae",
+      false
+    ],
+    [
+      "frontend/catalog-records.js",
+      3537,
+      "d8aeea88e58bbc1fe74e948da1ffad136f089bcd7b6d5d30758244af93eb8fbc",
+      false
+    ],
+    [
+      "frontend/clipboard-runs.js",
+      6357,
+      "2d729fa3b2e7be2ac351eb003674301fddfc973e6e4725b0097cb997f3d4ac54",
+      false
+    ],
+    [
+      "frontend/code-block-view.js",
+      7707,
+      "15cc2d936806b4a6fd6a249d7e54d71f26a8289e00b1c9d97044e81703810304",
+      false
+    ],
+    [
+      "frontend/code-block.js",
+      11885,
+      "b2a8b9e6f5d5b11c628656900214522c272479bdeb8d238ca11a8cedf0834405",
+      false
+    ],
+    [
+      "frontend/conflict-board.js",
+      4726,
+      "169ea162d6f4a8869415bd3ba238b256a8782d6144a43f52462872fb07577337",
+      false
+    ],
+    [
+      "frontend/conflict-deferral.js",
+      1234,
+      "9d8e4215a87a87ac19946fb2c54283dc96db1c2b962426068f321498a61d9cd2",
+      false
+    ],
+    [
+      "frontend/conflict-diff.js",
+      5092,
+      "ebeacb84ecef137e4ac52004dddd098fcdd02afe2593adc88aac43484a45891c",
+      false
+    ],
+    [
+      "frontend/connector-path.js",
+      3502,
+      "59d6df2fd053b8c057d9fa0e93c6c4aed7ffb0799345bb04378c37a7101aabf0",
+      false
+    ],
+    [
+      "frontend/contour-label.js",
+      1441,
+      "8d113d4c35e3b889c97a48542a0bd87cad3657c4bce65654c4289b8d603cbd3a",
+      false
+    ],
+    [
+      "frontend/credential-block.css",
+      6622,
+      "3a98d42d0d0cabce0ba341f7fccc418385a34bf4b3673d28a3b1d13ac42617c4",
+      false
+    ],
+    [
+      "frontend/credential-block.js",
+      15792,
+      "a0a9ab9f2799a56185f41d1ed4ed1c9f34292f87cb87fe8f0bb057db39cb0367",
+      false
+    ],
+    [
+      "frontend/data-document.js",
+      996,
+      "a4546ecda1af9c7992956a39922502d7f34731309ac8299794c9b2e5621a86a0",
+      false
+    ],
+    [
+      "frontend/data-editor-history.js",
+      7484,
+      "d3cc78842da9d32a67fb3a0e4cfd1de4d978c1491505a99246c3491a4e17d954",
+      false
+    ],
+    [
+      "frontend/data-editor.css",
+      7485,
+      "6a892cf5d761e62e6b98c8aa5d42ab47e5eb679263e682082d0fabc5e8d82fe5",
+      false
+    ],
+    [
+      "frontend/data-editor.js",
+      36919,
+      "1a698ffe43525dfdcaf7be6484aa8c1cfe1d9223d08680d7584b15a88a4a08f3",
+      false
+    ],
+    [
+      "frontend/data-files.js",
+      1341,
+      "e86156a39e8036cca930cbe4a6a76c45e9b7698e49065a84e033acd958f4c2ef",
+      false
+    ],
+    [
+      "frontend/data-line-endings.js",
+      5245,
+      "87a80606e1168be0272ac556141fe4f6a16354f21e0c56f45ff513d42fde0be2",
+      false
+    ],
+    [
+      "frontend/data-transform-worker.js",
+      3870,
+      "40c9e2aa7bf4dc7e19313d9d5918d54a59d1f593107163c5a9382c3c6e3856ce",
+      false
+    ],
+    [
+      "frontend/data-transform.js",
+      2576,
+      "3b8c1da89c4edfbc23b9b7c1d31b591d93d60f5cee7e6224fb46b21d2bd39e92",
+      false
+    ],
+    [
+      "frontend/data.js",
+      23734,
+      "413c89b8afb7172dc6ff2d2c9661abea0f20e913c3fcf1f7f346d81f63483e57",
+      false
+    ],
+    [
+      "frontend/delimited-engine.js",
+      14180,
+      "1854c56606db4ed7a14e3eb2e3bc7643da08a695c2bf44f7e5c048bc79e9215b",
+      false
+    ],
+    [
+      "frontend/delimited-format.js",
+      1094,
+      "6e97a1c94b8945d8b94e334fb54e6d55153fbe2eb1b3f475c784f06660b9ca40",
+      false
+    ],
+    [
+      "frontend/delimited-grid.css",
+      6983,
+      "65c658706a731d19185b65124bf89ca2904e4ea9f5a5d87364674632e45da24e",
+      false
+    ],
+    [
+      "frontend/delimited-grid.js",
+      32145,
+      "f7f508710ce63bd4d30d5d3f3a3fa557bad7c434daae461609a125c0d0467f8f",
+      false
+    ],
+    [
+      "frontend/delimited-worker.js",
+      4508,
+      "a53ce52bf189d004bbf53a552f82c6d177e0aa5b8c8c2a98b99560f2a6217cc7",
+      false
+    ],
+    [
+      "frontend/device-unlock.js",
+      784,
+      "1406a66e2a1f5c53048f4e4146e6a5d729e995147fcab0af2ab6714d5001110e",
+      false
+    ],
+    [
+      "frontend/direct-tables.js",
+      12492,
+      "cdd4e0769ef105c1f60e3d7d56e44cbfd729802f5ab06650bcf99743b475f726",
+      false
+    ],
+    [
+      "frontend/editor-block-insert.js",
+      3650,
+      "836042fa208b8f6fc02986203c82e1b606f8ff0b5e1b084069a67e12132869bf",
+      false
+    ],
+    [
+      "frontend/editor-block-move.js",
+      5202,
+      "d45e2b8716c1008521c0dae31585b743f48d6e8a6fc6c410bf95a7247abe6199",
+      false
+    ],
+    [
+      "frontend/editor-history.js",
+      8925,
+      "ae67769119051821cd40b59b9ee549d78117a542146edba3cf0c7cc38aa21043",
+      false
+    ],
+    [
+      "frontend/editor-text-move.js",
+      7458,
+      "8a4da9910e2dad2901e27befefd5ea9d79219020e53eb0930143b94c218d2429",
+      false
+    ],
+    [
+      "frontend/editor-text-range.js",
+      2932,
+      "a4c1772c8592727350781ca0023a054c8dfdc9c840ca17170c4e6112ea6af818",
+      false
+    ],
+    [
+      "frontend/editor-text-selection.js",
+      11127,
+      "8beb3584e38887b483f22bfb41fd2f38474d278b0b0b325bdc74635b6caf48f5",
+      false
+    ],
+    [
+      "frontend/editor-view.js",
+      662,
+      "22d4a6c298d3b12bcc02e483d553513ffe833a1edb8f77a0141e8625b28bcee5",
+      false
+    ],
+    [
+      "frontend/editor.css",
+      31596,
+      "3a3cd79031ab4705606fab36ff25c82a923aade6c09dbce6d58f749a84fe26b4",
+      false
+    ],
+    [
+      "frontend/editor.js",
+      111146,
+      "fe30eda24c36ac96b134ea1df5a784a47758ffef1259a3e89be4b50f155e831a",
+      false
+    ],
+    [
+      "frontend/excalidraw-note.js",
+      4524,
+      "8f31fd7406c8148eadbfe996a0c62308994bd4219a89f09e1a9fee4cdc7755fe",
+      false
+    ],
+    [
+      "frontend/excalidraw-source.js",
+      3860,
+      "94ba5a05dcb2a25ac380db46a33fb800119885056d4d79310583766bb9c98eaa",
+      false
+    ],
+    [
+      "frontend/extension-manifest.js",
+      5087,
+      "a6cd1c500a9a9291d3e06852a5116a37c5706ce08e4befe07d35da78e5ca4501",
+      false
+    ],
+    [
+      "frontend/extension-notes.js",
+      4840,
+      "8c6022b4132ea3dd986600b0ed1e2ff7c7288ec04a5f1127665f9486f073780a",
+      false
+    ],
+    [
+      "frontend/extension-sdk.js",
+      2036,
+      "385229abed8c669a4ff697e364ede4654c3fc65745f1dd4c68a7ace26cf6453a",
+      false
+    ],
+    [
+      "frontend/extensions.js",
+      29157,
+      "fd1ebbe20a0c575fa85f3da6ef2098199dcc624354910f97213dd58e3e6928c8",
+      false
+    ],
+    [
+      "frontend/folder-layout.js",
+      7097,
+      "b9973bb225072ae58ae5390b705f910b8c063f9149b3bd76161da2ce4977084f",
+      false
+    ],
+    [
+      "frontend/folder-links.js",
+      2092,
+      "479e8e2945ff66de2645af29c7569e5c42ee3b35e56eb17b85f1132a14757371",
+      false
+    ],
+    [
+      "frontend/folder-migration.js",
+      2716,
+      "942dca60170760e0e05bcbb474ec533aac52c3590129e972fe8a4e73332dd6f0",
+      false
+    ],
+    [
+      "frontend/folder-path.css",
+      2116,
+      "f54bb8943b4d4c4dfe3f241afafadf488e6da23e9d20be1da453eaeb79e1a281",
+      false
+    ],
+    [
+      "frontend/folder-path.js",
+      4359,
+      "cddad2f836cc66d148e23b41d0c1c55621c3deadbd723d025bf1fc229dffc60d",
+      false
+    ],
+    [
+      "frontend/folder-preferences.js",
+      2885,
+      "4c5ef3c0f91c2df175f5cdb989e2a9710eda2eec0e36fe08c1df898c4195dee6",
+      false
+    ],
+    [
+      "frontend/folder-surface.js",
+      40064,
+      "aa2dd4440af4dc0570fe456b4f2b5bee3768d3548c3715f1e0a5155b33195eed",
+      false
+    ],
+    [
+      "frontend/folder-tiles.js",
+      4761,
+      "41515f415f2bc03282d603592988efef7390bd572722210bf888eea18950d2c1",
+      false
+    ],
+    [
+      "frontend/formula-completion.js",
+      6732,
+      "be236544b95850236c7def3f1c5cc37bc68105542c194b0ef92d1709a957cc4e",
+      false
+    ],
+    [
+      "frontend/freehand.js",
+      1176,
+      "fddea0f2c116e0a5ad5a32ab3f857712f8e4b0739a7f111c5b0436f302dc374e",
+      false
+    ],
+    [
+      "frontend/graph.js",
+      100414,
+      "25ab7ec48891f17cef082e7237f6820765e00484f4a23d2dffdb6f53696619cb",
+      true
+    ],
+    [
+      "frontend/i18n.js",
+      6861,
+      "c72d4057fe334eb193645cfacc8777c4a73091d38ba5548c03f8e9ff346c0a21",
+      false
+    ],
+    [
+      "frontend/icon.svg",
+      658,
+      "02d1b9283ceb46706e518edc441791e06d29896a861846cdbe0e264b18586343",
+      false
+    ],
+    [
+      "frontend/icons/lucide-extra.js",
+      30771,
+      "5149ca39261677caacb60b46c5ecbade18a4ecc4d5c8987a93e68d39446b3aaf",
+      false
+    ],
+    [
+      "frontend/icons/node-art.js",
+      10071,
+      "4dd2153918237f063850490347cf837c9cfd257bbdfc1ddac82fa2a39aeb402c",
+      false
+    ],
+    [
+      "frontend/icons/phosphor-extra.js",
+      83237,
+      "f3ac92bd9602db0f959b511b0842c8814d4248d84dfff4e42a120ce2327646ff",
+      false
+    ],
+    [
+      "frontend/icons/vectors.js",
+      25463,
+      "36d6563f0db897ff2af586bb9cfd1b9443747bb90d2901ac90852bb7f28a529e",
+      false
+    ],
+    [
+      "frontend/idle-lock.js",
+      2918,
+      "65b07ee37743dae9badd07d5c9c8ca13428a0a4ee45960be96ad586cf3739048",
+      false
+    ],
+    [
+      "frontend/index.html",
+      16115,
+      "163cb1f291ab89412897c6c7389246e585d8b1e909b23016f2c3a10744fc279c",
+      false
+    ],
+    [
+      "frontend/inline-board.css",
+      3449,
+      "0e4da2018b985ee0aa3e41b4425dfc815a04bc10d3a6058643a6a770c667f430",
+      false
+    ],
+    [
+      "frontend/inline-board.js",
+      6574,
+      "3108620566abebf63a3409623d5ef043aa68f7115e51e1b6bdccb4836557e05d",
+      false
+    ],
+    [
+      "frontend/languages/template.json",
+      117679,
+      "3f6b7d50837c9c3e13a0f7ff52ce9c18ea96ac2e982a117353172c0c2ca4fad2",
+      true
+    ],
+    [
+      "frontend/linked-hover.js",
+      5268,
+      "b6e126752ea9d31f5ce0de9b3ed36a3a44a723f26a868c7a28f81b06ef3ad654",
+      false
+    ],
+    [
+      "frontend/lock-screen.js",
+      2052,
+      "fb31d774280a309c65cb090448eb9c59b8ac570d714687560b1edd1f9a9675be",
+      false
+    ],
+    [
+      "frontend/macos-voice-source.js",
+      2478,
+      "d7a2a0c6624acb8be44337f77fedae09353d877e219860d5c7490720d9205f9b",
+      false
+    ],
+    [
+      "frontend/map-background.js",
+      1811,
+      "9a9b0df4230449a10699b3dade52427c6f3505247c1ffd12d9bcabec4d2df701",
+      false
+    ],
+    [
+      "frontend/map-camera-memory.js",
+      1402,
+      "8a6529f1e5e513db68fc0ad06ea461522d9055c4b4b2f68ab99639770906de5e",
+      false
+    ],
+    [
+      "frontend/map-contours.js",
+      9879,
+      "5cfedcea387322fe88edf259e4476359ca2b6eb4bebda8138df18c0c7a22c555",
+      false
+    ],
+    [
+      "frontend/map-drag-paint.js",
+      1988,
+      "cedf91211f34f58be71ab7992506e4c915c918b62e87d67d88fe2a98991d87f3",
+      false
+    ],
+    [
+      "frontend/map-folder-files.js",
+      3652,
+      "95251c9e1d14d00bc70a639e6ffe363a7e0142b82d50619d6d6c9ca49a102810",
+      false
+    ],
+    [
+      "frontend/map-folder-model.js",
+      3020,
+      "1b71bdd16b88009b0aef55fa888657e69e0295643b9e5e1f3ad8b5cf8bb3029a",
+      false
+    ],
+    [
+      "frontend/map-folder-transfer.js",
+      4731,
+      "09d9f6a2b827b3f3a603d5986b00e7bc014c403d24fbb8c72173f2d759b74770",
+      false
+    ],
+    [
+      "frontend/map-folders.css",
+      15210,
+      "18bb4d8ccffd7682d36d2f69a8320125a75714f839e9d437bd5e43a7e9a2a4af",
+      false
+    ],
+    [
+      "frontend/map-folders.js",
+      17812,
+      "b440bef0a9cf4be0c764db5f9e69a857962b27b4946b8347b534360e5ab9a1b4",
+      false
+    ],
+    [
+      "frontend/map-groups.js",
+      6740,
+      "fa87c93c48656c0025b5fb14c26d592b76afc72357b34117e1edf49c9eeef2eb",
+      false
+    ],
+    [
+      "frontend/map-history.js",
+      14886,
+      "c94e5b156742f098628a13b87ee2135e7617cbe3f89d61876b7398a21645ea91",
+      false
+    ],
+    [
+      "frontend/map-ink-areas.js",
+      1301,
+      "36ad8ea7e7cd1c0ac61a7f214bf821bfdb1338d24302eb7da07c7b3630799b31",
+      false
+    ],
+    [
+      "frontend/map-ink-color.js",
+      7561,
+      "e7b989ba4936faa6cc3d0dc38fde50a02b18c43b60e940e2be6bf1238dcc1c2a",
+      false
+    ],
+    [
+      "frontend/map-ink-resize.js",
+      3227,
+      "510518eeb4f5711ad5526c2dbe0d987beebbe79807e3b04ac20e2ebe1c2fd528",
+      false
+    ],
+    [
+      "frontend/map-ink-text.js",
+      4009,
+      "23536ad94484a5b28ffc4b76d869fb458152471ea638125a86b901c4429b3716",
+      false
+    ],
+    [
+      "frontend/map-ink.css",
+      3272,
+      "a84cc608a30707ef11cc5f2cf528718983cef667e48419856766f34777740487",
+      false
+    ],
+    [
+      "frontend/map-ink.js",
+      20918,
+      "acf468bed5fd61f67e7f20c773b25b67ef4409ce09f41f43bbec4332c2814486",
+      false
+    ],
+    [
+      "frontend/map-metric-source.js",
+      4544,
+      "4546aeb620b4b0feeb4594d583c83008a7f6bfe3b15283cb3ceb1d313f865619",
+      false
+    ],
+    [
+      "frontend/map-metrics.css",
+      3690,
+      "06bbfdb6cc4b993cf2cd753b3bec4124a682be93a87c0bdbdde6ec26e504bf84",
+      false
+    ],
+    [
+      "frontend/map-metrics.js",
+      18617,
+      "802f82d9dd70a89c34cde5dde4022d78a41e4fe2e6e2a631e5a97613975fff2d",
+      false
+    ],
+    [
+      "frontend/map-note-paint.js",
+      7058,
+      "c44fae3fcf25244104597ef6825569ee78aec87d236726889b0b84d6673e0db0",
+      false
+    ],
+    [
+      "frontend/map-palette.js",
+      2141,
+      "21ad084d544bc29ca9277fafc5909a1df2daaeb2aac7ab0cd94afea7d3719aa9",
+      false
+    ],
+    [
+      "frontend/map-quick-entry.js",
+      3138,
+      "1bd7ebdb34e64bcb00e805f15c2bf75f8a76bd873254712427fc6eeed607ea51",
+      false
+    ],
+    [
+      "frontend/map-reading.css",
+      3884,
+      "3fc5641dee309b79ce07bc498575181fdeb57c37e294d749eb8f3e00e0a17054",
+      false
+    ],
+    [
+      "frontend/map-reading.js",
+      22389,
+      "61a097091f26bd222467f7968aa5a2c22532448f791bc6524ea8f4b1c5bde9e1",
+      false
+    ],
+    [
+      "frontend/map-routes.css",
+      4248,
+      "3b30d20db4e9a7caff9a08272dfa39dc24bbee611599d1692b7de21937daebe5",
+      false
+    ],
+    [
+      "frontend/map-routes.js",
+      16687,
+      "8d29ab4184ddfedeaec90590f9c9ef956897a870527c42dc484d3594649afb16",
+      false
+    ],
+    [
+      "frontend/map-search-watch.js",
+      3282,
+      "0bcb5e78f8431e7a7638e7755d78c566b89637b4acc486eb357c162ecc5f319d",
+      false
+    ],
+    [
+      "frontend/map-selection-move.js",
+      4198,
+      "29396ad1b2ec3f6873192322fa0e8707f040df87fa95d92fccac528abca506f0",
+      false
+    ],
+    [
+      "frontend/map-selection.js",
+      4597,
+      "57f9133d5c6468b52d78a37b361f53ece09dc38c019f860158370fb168e04df4",
+      false
+    ],
+    [
+      "frontend/map-slots.js",
+      17151,
+      "5ece6a6b42641b1fd523f8f7c1f36712c9548fc2a8c67a3f8e6e343addecc0b7",
+      false
+    ],
+    [
+      "frontend/map-zoom-preview.js",
+      1317,
+      "95fe8641493f54ef5faf174e4dcbb2124948e106f50d2f9c5331b5fc44276b58",
+      false
+    ],
+    [
+      "frontend/note-attachment.js",
+      1117,
+      "c8831c44adf6a2d06b72e7150eb37039f188b679ac34959255add85ae38a55b4",
+      false
+    ],
+    [
+      "frontend/note-deletion.js",
+      6943,
+      "f1bc375ffe61d62adc0fb5a74e621d13f969aa04d085a6ce028487ab560aecb1",
+      false
+    ],
+    [
+      "frontend/note-export-markdown.js",
+      13335,
+      "d4ce4d1bf185a193fa0447fec587e07d46ca29b829502e9ad33f9bb5164f79b0",
+      false
+    ],
+    [
+      "frontend/note-find-document.js",
+      1483,
+      "6186e3a857c81a114d8d903084b4ffca3c0cc1e61dcdbf1cb90e329caa22922d",
+      false
+    ],
+    [
+      "frontend/note-find-matches.js",
+      4483,
+      "d67f5236eaada52407dc7d694b11b3d82af3f19d09a738985dd7ab75fae32a18",
+      false
+    ],
+    [
+      "frontend/note-find-text.js",
+      3029,
+      "d74de173a0d8dafbf95164b7c0079156a34fd3b677682c5911f3838213514dac",
+      false
+    ],
+    [
+      "frontend/note-find-worker.js",
+      164,
+      "0ed1de8dec0d34ca95fd20c37a26b193caea75d1f0723568fdb6f4a1a7d9fb26",
+      false
+    ],
+    [
+      "frontend/note-find.css",
+      2623,
+      "554099e82e22f0292b8af61351ae583eb25d9d2052054471d394aea4cc782ed2",
+      false
+    ],
+    [
+      "frontend/note-find.js",
+      16916,
+      "59b729a580e17c081fa8bc57041354ba7bb502bee44b22c6565dfc6ff50d85b9",
+      false
+    ],
+    [
+      "frontend/note-history-sessions.js",
+      3546,
+      "9288a183cd195c77b7ce722c3b13bb36e96d775dfb2e4d83c043521d50b42b2d",
+      false
+    ],
+    [
+      "frontend/note-import-markdown.js",
+      14471,
+      "07efb71a35ea481a661a3ea7a886ccd74b0af720a9c46c9ffcd1c14ea325ecfb",
+      false
+    ],
+    [
+      "frontend/note-import.js",
+      9562,
+      "17fe3c7fcc09004e22fdd24a9d9d1264a7efc475cba622ebccb372ff3470aa99",
+      false
+    ],
+    [
+      "frontend/note-label.js",
+      615,
+      "20ce45ee80483670992f87d52929a16fa509b8bf506bf3871afa6d0616c3a4af",
+      false
+    ],
+    [
+      "frontend/note-link-picker.js",
+      1758,
+      "051fa32380acb9bcca20052aa5d70ff1f751a01b8ce999ef3817f7e771c8f476",
+      false
+    ],
+    [
+      "frontend/note-lists.js",
+      4281,
+      "6485faeaa16a3cecf68369ea5568b2932d7b4332fd14983f91829335fbb5c12a",
+      false
+    ],
+    [
+      "frontend/note-preview.css",
+      2990,
+      "473efb94df80235e4861a6e05f53a0b561ffc2fba20cad920918987e8a1d49a4",
+      false
+    ],
+    [
+      "frontend/note-preview.js",
+      9850,
+      "c2b31303d5b3d60e02878f1b74df8c8e196eb746f8a8adbe3b2316e2fcb8de81",
+      false
+    ],
+    [
+      "frontend/note-tabs.css",
+      7219,
+      "64f2ae5f0b4f4ece8ad70e230adcef3a49c89f6860652242763c9c8749639cf8",
+      false
+    ],
+    [
+      "frontend/note-tabs.js",
+      14652,
+      "53ef7f39842763397df17ccd517f8fdb1eeec53219071b4227a93e04a274f55c",
+      false
+    ],
+    [
+      "frontend/note-tags.js",
+      10974,
+      "053445b560cba6b4b89f695bdb7991845d1e95dadd00a5a32416494c5922958c",
+      false
+    ],
+    [
+      "frontend/note-text-dom.js",
+      2013,
+      "88c54123163e94ca80d0f6175b6625d4bb70eeb6d68cd3ea0b80101727bd563b",
+      false
+    ],
+    [
+      "frontend/note-title-particles.js",
+      1833,
+      "a94bba4315e436fb0fdccd291d25013b9f2a243414fd7cfd1975e7a5a74527e9",
+      true
+    ],
+    [
+      "frontend/note-title-spoiler.css",
+      1589,
+      "7419a7dad4c8c8fc4ebff69d89e46c5c58bd531fa2c97a28840c1e4327ac88b1",
+      true
+    ],
+    [
+      "frontend/note-transition.js",
+      3707,
+      "b60d20b53d82858dc164ce188f0f0d8ff439a467f92e6ff3051cbb6dc34817b7",
+      false
+    ],
+    [
+      "frontend/note-vault.js",
+      10143,
+      "5f0e2ae88347451c948876edce6a6fadc41bc541cca0a479324b8bd6a5c9b3b4",
+      false
+    ],
+    [
+      "frontend/python-terminal.js",
+      10263,
+      "269ff3eba68fdf78b49b826c50ab6b8658ff8583db3c6a55d6fddaaee372ff41",
+      false
+    ],
+    [
+      "frontend/quick-look.css",
+      1571,
+      "92baedca548df2119fb2062ef0671aa38d108a74c217d0356c9a0a74d172a7f3",
+      false
+    ],
+    [
+      "frontend/quick-look.js",
+      6976,
+      "c799fe8f5df1c46603c3398c0f37f9e1cf2391cefa533f74728cfcb48fc97ef6",
+      false
+    ],
+    [
+      "frontend/quick-note-capture.css",
+      4644,
+      "dacad33f8027b4556a35113053c6b184b7893259cccbf33e7c90c342ff09d344",
+      false
+    ],
+    [
+      "frontend/quick-note-capture.js",
+      14212,
+      "b3f6329f5b3df890a59fa44d1f9c60f95de7465bbd9a180fd144022fce1e54b0",
+      false
+    ],
+    [
+      "frontend/quick-note-editor.css",
+      3395,
+      "939a86351f04be3eb7cb5008859fcf7bbcc2752a92aecb6bb2e4004e7cd7f787",
+      false
+    ],
+    [
+      "frontend/quick-note-editor.js",
+      29994,
+      "e63453c9c5a88ec93d330b9bdd228630f831f06d01f6556992058f6897f3cb06",
+      false
+    ],
+    [
+      "frontend/quick-note-voice.js",
+      15180,
+      "f6da03d55b0d9c6c226ae3e710fdac6f6e07a8b0bc684692edfef556a8787dc3",
+      false
+    ],
+    [
+      "frontend/quick-note.js",
+      672,
+      "df91c4b3bcb7709b14893fe552199edcac5fe17a0247e4c4b63110e440805b85",
+      false
+    ],
+    [
+      "frontend/reading-mode.js",
+      2788,
+      "a8adf6846a1f905cdd3f665a2bafea0526017ec5582869504bdc3753de4b0829",
+      false
+    ],
+    [
+      "frontend/search-filters.js",
+      5811,
+      "f8c11bb1dc881e6d20930fe221ea67e9412e333095a31d7483a95ae8d1f9a2b9",
+      false
+    ],
+    [
+      "frontend/search-location.js",
+      4618,
+      "8e3c49ae61e211ee90d3802304c811d645e8eec41d73faee294580ac59a3e193",
+      false
+    ],
+    [
+      "frontend/search-occurrences.js",
+      4105,
+      "21a614ece4836513d3d3b0b66ab6f5dfd33a01172d4a002a821d34436e606de4",
+      false
+    ],
+    [
+      "frontend/search-reveal.js",
+      7150,
+      "2b286a52c6dcd739e0c202de6b521d328d1cda5e80dc4a295cd6043c1d6b3bda",
+      false
+    ],
+    [
+      "frontend/search-worker.js",
+      8654,
+      "8ac34ec74dad1f71674c2e36b279a37cf44ba33b8e9b4dcd7aecc2cb0653cec4",
+      false
+    ],
+    [
+      "frontend/search.css",
+      9130,
+      "6e6011e556790f47051ede643046b30a4fcf4694881be8d129693174ac731965",
+      false
+    ],
+    [
+      "frontend/search.js",
+      31557,
+      "6273c74db858bffa6e00ec25beab23828c60999e812d267c0835d7167a4c19ae",
+      false
+    ],
+    [
+      "frontend/server-address.js",
+      960,
+      "d9c4d4f093331fdc873345a0fe0f3d2c26a0ae357792a426c9f2da0f1c8a04b6",
+      false
+    ],
+    [
+      "frontend/server-project-picker.js",
+      23768,
+      "ba48ab0303528bc697ee60b7b5d94a989696d392530056c72753c58f082ceb7c",
+      false
+    ],
+    [
+      "frontend/shape-label.js",
+      5191,
+      "1a395802569507552c2b7ceba9bf37aab9c5d4731bcd57ca1de2dc1ad58b1fdb",
+      false
+    ],
+    [
+      "frontend/shortcuts.js",
+      918,
+      "6eff3810f9ab63e8d9b7683ee79cf1ea684eaaa58201612bd32ae29d06d9e8b3",
+      false
+    ],
+    [
+      "frontend/sidebar-tree.js",
+      12047,
+      "47c35ac39e653b1cf486caf8e7fefb490ea44f9809f935d8a6631e98df422f6d",
+      false
+    ],
+    [
+      "frontend/sidebar-width.js",
+      2763,
+      "82d7cb71073c0e0984266c35c45377cd22cb02c732d0a13f3ec05afa2b198135",
+      false
+    ],
+    [
+      "frontend/space-protection.js",
+      3084,
+      "f889619102f4ca06b3fa796996e44af28929161ce13687065165378c1ccdb9b9",
+      false
+    ],
+    [
+      "frontend/stage-controls.css",
+      2994,
+      "55c404e1ce89572dd6f62b1a6627ab0c8e4b147cd250f968ee8c8bfef166d0f2",
+      false
+    ],
+    [
+      "frontend/stage-controls.js",
+      5008,
+      "a3ea72a8014c5ef3bf389ee38a315dee09160b1df1705d5d885cba09a5cc00ce",
+      false
+    ],
+    [
+      "frontend/stage-insert.js",
+      6780,
+      "ef1f818a51c3980ff8ee9598696d8b004f616435079ee5b1fe17b9c4271a957a",
+      false
+    ],
+    [
+      "frontend/stage-removal.css",
+      588,
+      "1d35fbf84ce47693748e187c7f70d5c805e3400f6a61a0fae7ef80af49f46f07",
+      false
+    ],
+    [
+      "frontend/stage-removal.js",
+      5047,
+      "75caf77f0c3bf4e0473970fc391d93a89a7a67e0bd6837ac3b3a7749b6a4f99f",
+      false
+    ],
+    [
+      "frontend/stage-structure.js",
+      6318,
+      "7b9701d84db0d97279198478957d7df13db2cf3b425de423ea4f4b253fd703e1",
+      false
+    ],
+    [
+      "frontend/style.css",
+      28948,
+      "d388628376b9e88faee7887c310bea5f011c576ef4a75196f30985bed0ba75cd",
+      false
+    ],
+    [
+      "frontend/tab-memory.js",
+      3398,
+      "15ba2f222bb3a076f5a49dd4881eca342844a36e8f8934883d940f1c3eece211",
+      false
+    ],
+    [
+      "frontend/tab-transfer.js",
+      6256,
+      "bb30c1d22001173711122e555dcc4aec58c0b92e23a034095ba4390ecbb85154",
+      false
+    ],
+    [
+      "frontend/table-autofill.js",
+      14922,
+      "6b968bd456c9fb046ee5848d47223f8877cc02d5563ec5c1a2e03e37c7b7f833",
+      false
+    ],
+    [
+      "frontend/table-canvas-footer.js",
+      3862,
+      "4256fbbb13f3d1dd3d703c8a024a835f08362bbe8f83cde9c60aae4102c6a9c2",
+      false
+    ],
+    [
+      "frontend/table-charts.css",
+      1957,
+      "c0757e83b1f5b0f9cd232ffdf03e82b8db9e3d2f85f4bdf46c41305027aaaa97",
+      false
+    ],
+    [
+      "frontend/table-charts.js",
+      23767,
+      "99bbd6f09851152efc5935989044ac15d819d5c6ce57bd167c4a690a9149f4e7",
+      false
+    ],
+    [
+      "frontend/table-controls.js",
+      12755,
+      "40a7be8f78042bad7ede0894c670212bba63a76c25a24b7a72c89a564af3091b",
+      false
+    ],
+    [
+      "frontend/table-engine.js",
+      25057,
+      "0f398314b2608be7990e9886727268a75d3e0ea58c5f3bac1f72dde370d2973c",
+      false
+    ],
+    [
+      "frontend/table-fill-gesture.js",
+      8456,
+      "1922c3f642208d3b38c53cae84bbde9ded5f53838e26744a10e4eb2ede5dad8b",
+      false
+    ],
+    [
+      "frontend/table-formula-suggestions.js",
+      9170,
+      "3614a2ead6410925b47657b5a6645277fe63cd96f8a5ca39f8c061d07db65b12",
+      false
+    ],
+    [
+      "frontend/table-reference-pick.js",
+      2871,
+      "02fb52be2b9ba5c9183b4610c03fe9c4c313b81d019cdd17ad11852ca6e05345",
+      false
+    ],
+    [
+      "frontend/table-references.css",
+      1764,
+      "c411ac5fa0be7d0d23c158b9eb80b73b21fd027da02a4ec20f28acaf595e08f7",
+      false
+    ],
+    [
+      "frontend/table-references.js",
+      7258,
+      "149bd99098a99905e0b9eb579ec7248916a2e0a22ecab6ce27eb2c784259baa7",
+      false
+    ],
+    [
+      "frontend/table-view.css",
+      15513,
+      "180cf4061d21bf1dabb5efdf8f3991e950c45c3137131613639bf5b5165d4749",
+      false
+    ],
+    [
+      "frontend/table-view.js",
+      59427,
+      "796eddac8c59e61117a4b48944efdd0b1cf32343da52867f30c35ecb38cb0345",
+      false
+    ],
+    [
+      "frontend/task-preview.js",
+      876,
+      "fae7f05355bc8b5b69b0e48462ca9743e5d3aa5c8d0840761df44c5cc48a0a9a",
+      false
+    ],
+    [
+      "frontend/theme.js",
+      1561,
+      "0ae1df5f4e8046c34ccc62f9eebe27b686d877d50cc9472ac760602654368d52",
+      false
+    ],
+    [
+      "frontend/tree-deletion.js",
+      5392,
+      "54c346fb0ae2185b2aff716aca9346fea0c10405f0d40fa1a85301d1ea04738c",
+      false
+    ],
+    [
+      "frontend/vault-password-field.js",
+      2054,
+      "2c94ebe67304d93b05a80c73eab5d4afd443318e47290fe3cf904e53b49c94cf",
+      false
+    ],
+    [
+      "frontend/vault-ui.js",
+      38382,
+      "4be11de388c53bc8f391263463f0f5dcd12a8f0a904db076e7ed28fe08a1c324",
+      true
+    ],
+    [
+      "frontend/vault.css",
+      6381,
+      "c80cb36afe4eedc74d5f2491a77317ed1b7bce5543c1463c990ab77cc3a847bf",
+      true
+    ],
+    [
+      "frontend/vendor/codemirror/editor-core.js",
+      586269,
+      "ec95a1e07702eb1c53ae2840b2ed6bdacfdc91ffc0da95f458c6c951eab553d2",
+      false
+    ],
+    [
+      "frontend/vendor/perfect-freehand/index.js",
+      3770,
+      "0ddf0e44c727ab39d7211af95685bf12234236f0e2eca376091e5791a71626e4",
+      false
+    ],
+    [
+      "frontend/vendor/roughjs/rough.esm.js",
+      27748,
+      "e921535f216ebc93d422489d614da955b5286812220b3149fc70978f4cb5bd45",
+      false
+    ],
+    [
+      "frontend/vertical-reorder.js",
+      5376,
+      "2ec5a451ac292bd09c934331b650a12d38514fd9cdb6cb119610b13eaa5faf44",
+      false
+    ],
+    [
+      "frontend/voice-capture.js",
+      16950,
+      "685688fd356bfc4e8d1ae653af8c04a1b873e155ca9a654cd46bf7d20b8af3bd",
+      false
+    ],
+    [
+      "frontend/voice-processor.js",
+      1071,
+      "a3b8046bf6e84d4eb0618bf37ce053c5b5e8b842ca4cb1a036c5e9879c0a73ca",
+      false
+    ],
+    [
+      "frontend/voice-refinement.js",
+      4298,
+      "b65e265731e84c2c22c7bf76bc882c4dc410859e062ef7dd2dbcca001c5ff952",
+      false
+    ],
+    [
+      "frontend/voice-segments.js",
+      5356,
+      "29d224aa51253aa17f9bc109c273764a1d2f0aa53df26cf48da7c34cd5439e70",
+      false
+    ],
+    [
+      "frontend/voice-settings.js",
+      10532,
+      "e380b6b94af0080edecdc0a5cc03146985177795d3f842288955408ca0967226",
+      false
+    ],
+    [
+      "frontend/voice-stream.js",
+      1852,
+      "db402b45999e1f823b7cf3464de825d14d818ef2f97c119a1093c2c3c5b8977e",
+      false
+    ],
+    [
+      "frontend/workspace-activity.js",
+      485,
+      "7a1adf48a71b3907d7d5605ed61a6307d04607c01b498bf51a21843367a0b0ae",
+      false
+    ],
+    [
+      "frontend/workspace-backups.js",
+      11095,
+      "7374a8949906fc68ab8d750ec0a23d949c543cf1637f9761ba7f0b62813eacf9",
+      false
+    ],
+    [
+      "frontend/workspace-conflicts.css",
+      5376,
+      "76e086902c667ebd538cea75c88115cd691374c9fdf2aceaab7f37f57bf4e34f",
+      false
+    ],
+    [
+      "frontend/workspace-conflicts.js",
+      24985,
+      "601dd77cad70c87966143d60cc885fce2c6565744dd255c53335bb75ae4a2c9d",
+      false
+    ],
+    [
+      "frontend/workspace-merge.js",
+      9100,
+      "fc751728e79ad20d37d6ea7df6d17a0e4e4ba69286e36d85c2f5d437092a4168",
+      false
+    ],
+    [
+      "frontend/workspace-note-export.js",
+      6944,
+      "93004276d03ffef809a62dbac9178204b2476c958a00b9605f2c82b81874fb34",
+      false
+    ],
+    [
+      "frontend/workspace-reconcile.js",
+      3447,
+      "98545a8e00162818de15f7e4141cf699f8fa5d5e4e208addf8eca6f2413bbf0d",
+      false
+    ],
+    [
+      "frontend/workspace-records.js",
+      9651,
+      "5680c1aa5c9fee16a95286c44cb556b9abe6159fe74e82b058699ff73dc8c367",
+      false
+    ],
+    [
+      "frontend/workspace-server-ui.css",
+      5078,
+      "3bbc153e3534e1799e8531a127d0845861b8e6e13a280f8a3b7dbd791ed7c1f0",
+      false
+    ],
+    [
+      "frontend/workspace-server-ui.js",
+      27877,
+      "c787d662b5b5ae2dda637353c86f76f8b5f7f1c9cdf51f008dfbf4244b61219a",
+      false
+    ],
+    [
+      "frontend/workspace-status.css",
+      5171,
+      "8281e840a52d839f69308166b1880b9e04f262c2947c76985f499f0966a020c3",
+      false
+    ],
+    [
+      "frontend/workspace-status.js",
+      17136,
+      "a187b89ff37a2f63e893b6d35d9cce6f7b6100aca5488a36ba939cabb8e78b24",
+      false
+    ],
+    [
+      "frontend/workspace-storage.js",
+      7405,
+      "a1eb45d3d9dada7b833eb59b132c9d58aa4820539e768af279cbc1409ac573eb",
+      false
+    ],
+    [
+      "frontend/workspace-tasks.js",
+      7575,
+      "bd35c5e8db0627d345f07018c385313992dd5025878a0af0b5c71a14321df80d",
+      false
+    ],
+    [
+      "frontend/workspace-ui.css",
+      6710,
+      "3e608f6b51d5af5ff83141b3be1c5b8330c0dd0d249982ec26dcc1500a064daf",
+      false
+    ],
+    [
+      "frontend/workspace-ui.js",
+      17141,
+      "6bd359022e18a9ab1ca388d204b852d2117c1dab7e360eebc972971a8fb227e0",
+      false
+    ],
+    [
+      "go.mod",
+      1823,
+      "1ccdcbd11487d53470be6de1b1560241a732982008856bd4cf4ba0f4507bbe5c",
+      false
+    ],
+    [
+      "go.sum",
+      8122,
+      "f435104b70b506e096322ce4a52d8200f46e9729bc7a2c3b9648be7ca1f44bd8",
+      false
+    ],
+    [
+      "internal/acp/process_other.go",
+      134,
+      "0976d313c19084a7d6b739e017c46f4d64a182591e55c24145cfbb5c75d031bd",
+      false
+    ],
+    [
+      "internal/acp/process_windows.go",
+      1565,
+      "4044d71c15cb0d4ce7a8aa84308c3cb058a3a575bfd8af7b577288007ff5f89a",
+      false
+    ],
+    [
+      "internal/acp/process_windows_test.go",
+      1190,
+      "8a938589e07d734863d0dacdf009fd86b9e75dd63be48fc58aa857bc493771b9",
+      false
+    ],
+    [
+      "internal/acp/protocol.go",
+      5714,
+      "d5795f084f081a865a20a38608d2dc995f900770575167743f0c1efd07eaac2b",
+      false
+    ],
+    [
+      "internal/acp/run.go",
+      10504,
+      "840c2e2f94e8628a14b29bc3749f9de828a566fba22208fce2eb552cfc83f9cc",
+      false
+    ],
+    [
+      "internal/acp/run_test.go",
+      10585,
+      "8da6a0c3656d432f493d912bac9c9c2c561349f1fc827f2df3ab5120fbfb5674",
+      false
+    ],
+    [
+      "internal/agentmcp/clients.go",
+      5289,
+      "1268a785bd0d8e9742805718d2ae8d1167826bdee3482101710a78eabd372c09",
+      false
+    ],
+    [
+      "internal/agentmcp/grant.go",
+      4737,
+      "f07708d81c92783398add1b08a6b5960abeedb13f8bb4f154f859101ec8c9646",
+      false
+    ],
+    [
+      "internal/agentmcp/mcp_test.go",
+      6306,
+      "c3d801f44f77613f0281cd48774b9cfdc392089fe9e00d4b6ca724ba5a1f188f",
+      false
+    ],
+    [
+      "internal/agentmcp/paired.go",
+      6977,
+      "5210bfe07589a6cb9e673cb46575c110c04d77594d5021b449b2378006e63c1a",
+      false
+    ],
+    [
+      "internal/agentmcp/paired_test.go",
+      7485,
+      "300db343af6fac29460764a3bba2e12d962ee6c66394456a747417b8ef95fc67",
+      false
+    ],
+    [
+      "internal/agentmcp/protocol.go",
+      7261,
+      "650adc23ff3a07bdce27307262d57791c182c6d157d8fced0847fbbd45ac214d",
+      false
+    ],
+    [
+      "internal/agentmcp/stdio.go",
+      2509,
+      "3429acc3cc4ee1fb1b39fc8d8407a13dcecebb394bf1668dc671a288e95473a8",
+      false
+    ],
+    [
+      "internal/backupvault/backup.go",
+      8013,
+      "1472a01f015a72e33eed33ebe0487170b02e66a3ee1f94d02526c5b623fc2502",
+      false
+    ],
+    [
+      "internal/backupvault/backup_test.go",
+      6879,
+      "52a945d0b361163661395eb7697439471ddb3bfd97dcc3ce40e807a9221759b0",
+      false
+    ],
+    [
+      "internal/client/agent_acp.go",
+      885,
+      "54da3b0cc4c6fd6e2446d5cdc5e0ce0833dc65ce54a08d35c981f80eafdc4cd5",
+      false
+    ],
+    [
+      "internal/client/agent_mcp.go",
+      1984,
+      "774923cf6bbafb37a25ee9c5bde95525e319ef01f36ef13e57b327bf3389a686",
+      false
+    ],
+    [
+      "internal/client/agent_mcp_test.go",
+      1241,
+      "e68b08a0d3e6f0e28eb719a0f72fc5ff0144d61b58525343fa3686f651736537",
+      false
+    ],
+    [
+      "internal/client/agent_pair_test.go",
+      5917,
+      "ae0422fff0768a6afa7bfa4f101068727e21e14771de399c29be29ec28aabd2a",
+      false
+    ],
+    [
+      "internal/client/app.go",
+      5603,
+      "a22ed90239a1356ab5e0c2f8f1310303dc857ac25aa98c8d0e81d6c6d9fae9ab",
+      false
+    ],
+    [
+      "internal/client/files.go",
+      3518,
+      "063a3390a628bb517144852f760def8ab452277e93238f725e87f9e17b00a426",
+      false
+    ],
+    [
+      "internal/client/files_test.go",
+      2845,
+      "f0762cb2d8bf81b1fbc3091bd59c11e15444e01016c977d978ab252cf415dbc1",
+      false
+    ],
+    [
+      "internal/client/folder_merge_api.go",
+      1314,
+      "06c8939f77859c2ca73c50ff83a312b3f8973ea1541611deb105637f0d420846",
+      false
+    ],
+    [
+      "internal/client/folder_merge_test.go",
+      8026,
+      "98368015459e94c2705bdb9185139898ec129e3e67bc59f2ee84c5a754433ff4",
+      false
+    ],
+    [
+      "internal/client/folder_replica_test.go",
+      18408,
+      "323401eaeca446e014a7c872d3e28907fde4729f4ae23d74482aa34e59144351",
+      false
+    ],
+    [
+      "internal/client/folder_server.go",
+      5733,
+      "ea8d5de3946a0589639759ecc4e554ad32066e8b7b50f2d3fb068940b651bd23",
+      false
+    ],
+    [
+      "internal/client/folder_server_test.go",
+      28091,
+      "fb36bfd78c2ad643226a00d34ae5e3bdcbddc515be76bc474387854295cb7a10",
+      false
+    ],
+    [
+      "internal/client/folder_space.go",
+      4157,
+      "406e35efeaa8c3dd61c91fdc7f9414191c27a73807fa53570aba767cd9d056b0",
+      false
+    ],
+    [
+      "internal/client/folder_space_test.go",
+      6658,
+      "71308bdd50347792215405d80267a90c0f302a53bb9ae126db7cfda7c59d431f",
+      false
+    ],
+    [
+      "internal/client/library_api.go",
+      4595,
+      "08f995fdca403d9f3d037f91caaf27610637dbc7eeb8bcc3ab3885c315d9e37f",
+      false
+    ],
+    [
+      "internal/client/managed_space.go",
+      2374,
+      "c56673c55982f1bb06d4c2e13257befe6bd1df30e61bda7d2fb70c4422b2b21b",
+      false
+    ],
+    [
+      "internal/client/managed_space_test.go",
+      3726,
+      "1a93e0aeb1d3b84cba680b8fa86d8f1b7c0bf67ad818fa81d0860658a220d093",
+      false
+    ],
+    [
+      "internal/client/native_stream_voice.go",
+      589,
+      "e85479b53d8d3d3cb1133f18503300a32edb94d39c93de448e4f2c3871f6ad2a",
+      false
+    ],
+    [
+      "internal/client/native_voice.go",
+      953,
+      "61a0e4555fe6abccc9df2c40fef5d11609964ae2fe910c1bf9a5fc70577ec7eb",
+      false
+    ],
+    [
+      "internal/client/note_export.go",
+      2240,
+      "3f6ff24d8c983e5901f5fb335a38b25bd90bab00f5c081fb2dc0d7fb3f20fb68",
+      false
+    ],
+    [
+      "internal/client/note_export_test.go",
+      2664,
+      "ca107b13581a2122af4497d432f54f607bd1eb232de3aa7a9f83cedbd50ce9c2",
+      false
+    ],
+    [
+      "internal/client/note_import.go",
+      960,
+      "098888f10dd25339df0dc0e687b5c1125629aefb81d0df417cbe6d5b1fa943b4",
+      false
+    ],
+    [
+      "internal/client/note_import_test.go",
+      2274,
+      "baf5c47d2aefdcd06b631e8d8c0e4bf0549fe4544186e5a5d953290b79935bc0",
+      false
+    ],
+    [
+      "internal/client/note_session.go",
+      3666,
+      "e9a5b00bf3eaf420d54dab79cf9ab0f6377f81990096c573341bc09afc0e5764",
+      false
+    ],
+    [
+      "internal/client/note_session_test.go",
+      3249,
+      "930454072f53090c0f523406d9c2249553f7faf62b79572610428aff3d71f597",
+      false
+    ],
+    [
+      "internal/client/patch_receipt_test.go",
+      1694,
+      "c169f41da6315249fa383cb6c826c100cfc2d286f9fed253be5848bc21c1ca32",
+      false
+    ],
+    [
+      "internal/client/project_store_test.go",
+      17293,
+      "ef7b21adb84219945310b9ed3a0f730be6c40e1170e8190dc94cba25db7cd268",
+      false
+    ],
+    [
+      "internal/client/python.go",
+      715,
+      "07779dca295406eb3b1e92b9e51632022e733aa31dcd39aaa16a1a8694e5dfe2",
+      false
+    ],
+    [
+      "internal/client/python_test.go",
+      1389,
+      "dc952c0962c477dd848c436835df9be83b196178d43367dbc9cc3a631d6501d3",
+      false
+    ],
+    [
+      "internal/client/saved_unlock.go",
+      5298,
+      "3efb3fa5c7a9346d7604f2348b4e3e2feadbe49d548f4cfffbd1dbfee228c2e8",
+      true
+    ],
+    [
+      "internal/client/saved_unlock_test.go",
+      7092,
+      "e6ca6cf03ba7f14e9b94b13764839bc69a738db455b014d96d990229b31951c3",
+      true
+    ],
+    [
+      "internal/client/saved_unlock_windows_test.go",
+      4940,
+      "bf126bfb1b1b6f150c9b18e5766682a930b0ebc259ea2b8010d013ca8528b3da",
+      true
+    ],
+    [
+      "internal/client/server_backups.go",
+      3690,
+      "1c6e1340a3ee52136225234135a8b5a0a362ba7a2cbdf8101f3e9fb10565f020",
+      false
+    ],
+    [
+      "internal/client/server_backups_test.go",
+      3705,
+      "93a2ec8d21324aecf12d27542beffe08e96696043c88350efbc677c3c373638e",
+      false
+    ],
+    [
+      "internal/client/server_policy_test.go",
+      2619,
+      "49efcee9bb1f24aa3f40db910606276fa8f873ed28e0f09f680c97f2e7dcf60a",
+      false
+    ],
+    [
+      "internal/client/space_protection.go",
+      5600,
+      "87e0848f4c1a91c1dad6357920dbfe8362ee81a39c965b049e42b266466dc277",
+      false
+    ],
+    [
+      "internal/client/space_protection_test.go",
+      5694,
+      "cf67d62477711daf6659c3b100d456c52c7eaf7f8f1018864ec29e9fe8467e74",
+      false
+    ],
+    [
+      "internal/client/sync_project_switch_test.go",
+      6227,
+      "4879ae600d42d7a22ad26cb3d93b110cda096a47110cf79d7afd28f44f76af86",
+      false
+    ],
+    [
+      "internal/client/sync_projects.go",
+      4695,
+      "05ad8a81e0fc8c510d431209a9d884c130a1d482361f7cdcd737ca254fa4ce68",
+      false
+    ],
+    [
+      "internal/client/sync_projects_test.go",
+      9965,
+      "0ed033167c834a9a5270c9ada2808ee2f3e145e1c573451436d7f318cfda6f7f",
+      false
+    ],
+    [
+      "internal/client/touch_id.go",
+      8171,
+      "8ad34ec5f0580ffc11d16c1221145fcea59c55fef5c9e4ec3f991d1ae2ee467c",
+      true
+    ],
+    [
+      "internal/client/touch_id_test.go",
+      4234,
+      "8680ce3f2ea4ee897d5396970cc13a28ee238e877f098ad3afffb7db58c0f651",
+      false
+    ],
+    [
+      "internal/client/vault_server_storage_test.go",
+      2626,
+      "0d2f77f6832bb093e848e1674dffd60635a670580152547c2ce13f8f1e7d0496",
+      false
+    ],
+    [
+      "internal/client/voice.go",
+      1918,
+      "a3d85a327f1a5835d238406ab4e5dcf4214acdd303a54cc5b58855002924fb42",
+      false
+    ],
+    [
+      "internal/desktop/folder.go",
+      2004,
+      "9724db3db2bb1aadb46b100b5e590a32dc09995b5d393b66de0b8bd985ef470a",
+      false
+    ],
+    [
+      "internal/desktop/folder_other.go",
+      473,
+      "a108c4c9c9aeacdd3b5ec674626f2343fc5a461bcd22c9738a3dafe28081b600",
+      false
+    ],
+    [
+      "internal/desktop/folder_test.go",
+      1097,
+      "22c3a61a04510f7c2761d5eb05a40a0b1253e2c4177d014f8dc67f31d7db76f1",
+      false
+    ],
+    [
+      "internal/desktop/folder_windows.go",
+      975,
+      "446ef5b77ca672e9eba1a9756cfde1601680ecdacb8c56109de73b8068a1bdc6",
+      false
+    ],
+    [
+      "internal/desktop/microphone.go",
+      703,
+      "138cdd5e522f5bddc401d49d6fd4ee1ce1a2c4d64a44df240fc8367d4a83aec0",
+      false
+    ],
+    [
+      "internal/desktop/microphone_linux.go",
+      2416,
+      "6cba1fabcb877c9d24b5ff44e61c75ae9820e7fc6453ef35abe96d64d2e4eaab",
+      false
+    ],
+    [
+      "internal/desktop/microphone_other.go",
+      71,
+      "3ac60e0d77fb499848b96f5773fb8a2aa55ae2009d8c046148ebe2a249e80bc9",
+      false
+    ],
+    [
+      "internal/desktop/session_lock_other.go",
+      166,
+      "19022d4db954079e25022e2818cd6dd6eb603ee6fcfc2ac1797e66ce137700a2",
+      false
+    ],
+    [
+      "internal/desktop/session_lock_windows.go",
+      4375,
+      "ce3fa8a1ad38f3a7dbae1c6516b5f129af554b49f4c52ef0ceeaf3f71a40b050",
+      false
+    ],
+    [
+      "internal/desktop/session_lock_windows_test.go",
+      1810,
+      "1159144bd6d9acbe9a6af112da3dbe6eafd5b05a33d661aeb89167305f90c0fa",
+      false
+    ],
+    [
+      "internal/desktop/voice_capture_darwin.go",
+      3840,
+      "7080c04c357981f05101f97ec6e372330adf77144939de172d95f47d0d0a44c7",
+      false
+    ],
+    [
+      "internal/desktop/voice_capture_darwin.h",
+      507,
+      "5af0db082c67b6d6b5c9659fdd11691d2233b8b26b5d979f0d44ded170512466",
+      false
+    ],
+    [
+      "internal/desktop/voice_capture_darwin.m",
+      7343,
+      "bb9d2a6424cc2cc625d84cb33b50046c7a9796ddf5eb5175c484492fbb3421cc",
+      false
+    ],
+    [
+      "internal/desktop/voice_capture_stub.go",
+      675,
+      "706587390ccac0d90db195b1179f980fa5b28405c3b4afb0153335edbcc65fd2",
+      false
+    ],
+    [
+      "internal/desktop/window_state.go",
+      1901,
+      "aac6ef1c5325c2fc24a689182fdc645974d482672f65af170241c1194779f708",
+      false
+    ],
+    [
+      "internal/desktop/window_state_other.go",
+      1320,
+      "42d8f370e64a37e36bdaeea17677d13997d80c0dfe56d69662dec80701a71883",
+      false
+    ],
+    [
+      "internal/desktop/window_state_windows.go",
+      2218,
+      "aaa2de888216520c70ad54646f2d95e479bfcde2af6556ad4dcec808a238ee32",
+      false
+    ],
+    [
+      "internal/foldersession/session.go",
+      7017,
+      "16b37ed83601bd570bef64833b4b617cb043766d00abdf476b0368e7e246ac25",
+      false
+    ],
+    [
+      "internal/foldersession/session_test.go",
+      6644,
+      "97adc9434ca1c7bc47a57b24a198ab5e20c4c7b3ad5ec6980843bf51abee8c1f",
+      false
+    ],
+    [
+      "internal/library/autosave_windows_test.go",
+      2535,
+      "b2643a56ffcfe5977f14426bd3fd8c0e0602fd9a4c1ecf2db8620aa0c12743a5",
+      false
+    ],
+    [
+      "internal/library/library.go",
+      4528,
+      "101b243bf6c119bea4bc5395c2d43a4beca8389187b1c80c22c762082ff7f600",
+      false
+    ],
+    [
+      "internal/library/library_test.go",
+      13095,
+      "31f9ba081d9b62960ffe3562f67e22d2f656337b7fecdd50054d69c7172bb699",
+      false
+    ],
+    [
+      "internal/library/patch_test.go",
+      9299,
+      "87688e8cb6e306ba2bdce69eee45c69d20a6aca12a7caf2a5b934281ff75a58f",
+      false
+    ],
+    [
+      "internal/localprotect/protect_other.go",
+      320,
+      "c94cc61f31fd77175177ca72fb0b3eb19166da81c67367bb480cd2d7012f9301",
+      false
+    ],
+    [
+      "internal/localprotect/protect_windows.go",
+      907,
+      "fbe9ca6bd12a4393fa6c622cb0a8a6d59e6dbca37e32dacda3b48b569c620018",
+      false
+    ],
+    [
+      "internal/noteexport/export.go",
+      11529,
+      "9c7553b17bdb6dc51c0ef5c99f33c7bc4e129650225449eccfdf21c5b7795e83",
+      false
+    ],
+    [
+      "internal/noteexport/export_test.go",
+      8511,
+      "db68fc02470a290c2ad51664fb5e5bd70004cb1011b783108c9687ceab6dca89",
+      false
+    ],
+    [
+      "internal/noteexport/filename.go",
+      538,
+      "0d4b7d6b3feeaaf231e4f6637de6934ba05b5928572099da0570032ebe7c63c0",
+      false
+    ],
+    [
+      "internal/noteexport/publish_darwin.go",
+      281,
+      "621ba7b590a7569a2472e719e5ca4fb5c1dc52d4cf8be83065c405413ee526ef",
+      false
+    ],
+    [
+      "internal/noteexport/publish_linux.go",
+      284,
+      "08f577b0c428d3bcd4dfc28dcac9ac836ec6b33e34df575050c0e0c41ba899b6",
+      false
+    ],
+    [
+      "internal/noteexport/publish_other.go",
+      140,
+      "9b692470e2d765ab3a357c61fd7db55d46af3c34cba1963e7d814c23e724810f",
+      false
+    ],
+    [
+      "internal/noteexport/publish_windows.go",
+      1277,
+      "52f225a027100cfb7e5144566100f6d6e2fcb6fc155ca456be7963d01fbf7ec9",
+      false
+    ],
+    [
+      "internal/noteimport/import.go",
+      10076,
+      "0d4ff45d7c7b6852ae704db4a8598259ac018294027dfa9a0e97b0d0ba5d9aed",
+      false
+    ],
+    [
+      "internal/noteimport/import_test.go",
+      7948,
+      "8a46fcb10ff966cc1288a6e8eeabd68085aadac0db021857cd8ef4dc35d5fa5d",
+      false
+    ],
+    [
+      "internal/notesession/history.go",
+      4449,
+      "44cdff7aa40e8e40d2b9fe81c4325f95892c6e64407d413e55f4c080988b6888",
+      false
+    ],
+    [
+      "internal/notesession/history_test.go",
+      5244,
+      "3c943c718aa83c0062558b714eac3dc76dc3ff981a5bc9e4d145645ec74d0615",
+      false
+    ],
+    [
+      "internal/notesession/keys.go",
+      9017,
+      "e774836c031cf325db9f8f6069d70c3bd6a20feeac5dbf1d8b7c593b6da9fdab",
+      false
+    ],
+    [
+      "internal/notesession/keys_test.go",
+      5635,
+      "efefd214a3bfd6e1f650d666a18eb8aa9f684db3e787c9cf0255bdf360470d5d",
+      false
+    ],
+    [
+      "internal/notesession/preview_test.go",
+      887,
+      "2c78262c94c1834a0e5cc7e1301e8d17849a177f25c5391e8e056187555f155a",
+      false
+    ],
+    [
+      "internal/processtree/tree_other.go",
+      286,
+      "159061cecf8d44abfaf6fa9e568d79a0c196c806222c5d6263c0d254c7ebd2a7",
+      false
+    ],
+    [
+      "internal/processtree/tree_windows.go",
+      1067,
+      "74a2b7f0e96aa1a2de319e12e9d0f1de38cb738fd05de02606bae4a9449d90e6",
+      false
+    ],
+    [
+      "internal/projectbackup/files.go",
+      5866,
+      "e32f4b68ae9af71e9d6eb11c4b991ab4cc5f8a880ca52a68393a7a244abcad02",
+      false
+    ],
+    [
+      "internal/projectbackup/project_test.go",
+      9924,
+      "be5d4b2c2978bcb849c7bc5bf30bbe71b9e914c1c74713641f17c315ef5219f7",
+      false
+    ],
+    [
+      "internal/projectbackup/protect.go",
+      7338,
+      "9ccf34d36b8c6bdfd39509d82bb9224b1c2d876623f5601e82431caa2a83176f",
+      false
+    ],
+    [
+      "internal/projectbackup/restore.go",
+      3502,
+      "a74604569c131d15e634f09482cd26cc7bfc3362dd3d21efbb0cdda1950007d3",
+      false
+    ],
+    [
+      "internal/pythonrun/interpreter.go",
+      2564,
+      "f0bf79ed5069d94fe60a4fb8de9c06ee1000b1db5767e1a5f602daf18923577e",
+      false
+    ],
+    [
+      "internal/pythonrun/run.go",
+      6857,
+      "fd76681a33bf15866f6957c567745ddb115caf48f2595bab23e5a0d15de525e2",
+      false
+    ],
+    [
+      "internal/pythonrun/run_test.go",
+      7222,
+      "bde000e60304782a608e3beba0e04928086865d364044dbc485d68c401f8cc7b",
+      false
+    ],
+    [
+      "internal/savedunlock/keychain.h",
+      480,
+      "1a092e77d0a4b6fd22ec68977a948f3fce4707567ee3ae6f581d6c261eb15c10",
+      false
+    ],
+    [
+      "internal/savedunlock/keychain_darwin.c",
+      6229,
+      "12814c3bd6dbc041497cc264d3baf70d93dda17486ba33109bf5bfd4e36ae5e1",
+      false
+    ],
+    [
+      "internal/savedunlock/savedunlock.go",
+      647,
+      "67b7a996b66e81f1e468041d247d23d92a4b785f3b21302a63e9a7f2f9cae593",
+      false
+    ],
+    [
+      "internal/savedunlock/savedunlock_darwin.go",
+      1946,
+      "7ee2cdbfbe389a5bbf5d9c0204619d34cff6d786dcc5a532e56526851329a87a",
+      false
+    ],
+    [
+      "internal/savedunlock/savedunlock_linux.go",
+      2453,
+      "a650d09919d9978eacd1c5f8bb5550bcb91c88a6d8fa2caec87f49c0b2551f16",
+      true
+    ],
+    [
+      "internal/savedunlock/savedunlock_linux_test.go",
+      2835,
+      "8b69a07482c9aae7574c7885aed619c12bb7f937d3d556fa241df7f55167ad96",
+      true
+    ],
+    [
+      "internal/savedunlock/savedunlock_other.go",
+      311,
+      "a93b5e0acde49670548d07dc592e69959c3f6aa8669142da8cb5b330f9dedb06",
+      true
+    ],
+    [
+      "internal/savedunlock/savedunlock_other_test.go",
+      800,
+      "805c18584858231491b5cd4959ff4420966023c720cadfc79765592498c92a62",
+      true
+    ],
+    [
+      "internal/savedunlock/savedunlock_test.go",
+      443,
+      "6efbee7ff98d87dd021d5fb0ea8f1512532c27974062d0e26ae92be2902b123b",
+      true
+    ],
+    [
+      "internal/savedunlock/savedunlock_windows.go",
+      3329,
+      "309dc4b073ab8a708e936f3a2e5139e69582ced8c678c8eecc007ea0fab46b76",
+      true
+    ],
+    [
+      "internal/savedunlock/savedunlock_windows_test.go",
+      2198,
+      "339027898699596adede5929707921eea33190cc9b2d5a40711fc70ab4588d66",
+      true
+    ],
+    [
+      "internal/savedunlock/secret_linux.c",
+      6454,
+      "c0ccf050dfdc78446b47a05e908a9e7d6e8e6882a8ade18f81829e7b2a2c127c",
+      true
+    ],
+    [
+      "internal/savedunlock/secret_linux.h",
+      424,
+      "cdc3cdcccf1aa5efd539bf1c8f87f78f38c82c7ed4c4af1205ec187ccff4ae46",
+      true
+    ],
+    [
+      "internal/syncauth/opaque.go",
+      4915,
+      "b4169f6ad9c8cc8681a44405ba98c82a9178161a41d059907403be804ee97746",
+      false
+    ],
+    [
+      "internal/syncclient/backups.go",
+      3151,
+      "573e508ac74fc748bdc7b753f6276a91559f3ccf2894e692a6a8e41acabfc537",
+      false
+    ],
+    [
+      "internal/syncclient/backupwire/types.go",
+      594,
+      "83bd21363059f8d6ba2f1f914151fa282a549a7f8b278b0cb37f93f344c8b3cf",
+      false
+    ],
+    [
+      "internal/syncclient/devices.go",
+      3641,
+      "6ec216f193c9c541c1279a68f1057a6d2469ff3daf3fef384482c344bc00db60",
+      false
+    ],
+    [
+      "internal/syncclient/devices_test.go",
+      5679,
+      "6735cdb994ea4b2b7fcd4ece6d826803bff92daadc77461ea490c4caa821edc8",
+      false
+    ],
+    [
+      "internal/syncclient/exchange.go",
+      7640,
+      "e8625ffc4e837976e6dbf4462e9e5779dc0e8b9f687bf018bb517a3204f3912e",
+      false
+    ],
+    [
+      "internal/syncclient/index.go",
+      7070,
+      "f036287cc605b538062fbaebe5fd216adfe383908ef98a52d25875c850312b07",
+      false
+    ],
+    [
+      "internal/syncclient/index_test.go",
+      8655,
+      "c65d725047e1078cde81d54d0ddba3dd61fb50d4bd748740888a81f175f1b33a",
+      false
+    ],
+    [
+      "internal/syncclient/login.go",
+      6794,
+      "95a1618d4192f3dc3501a9432030dc3a76a1421a4fafd0b15b1987aa146e591b",
+      false
+    ],
+    [
+      "internal/syncclient/profile.go",
+      2795,
+      "0f3139e623c25094b93b5f7e16a0159a977277d62079677c66b3f132ca9d21cb",
+      false
+    ],
+    [
+      "internal/syncclient/profile_store.go",
+      1698,
+      "e01682fa58f99930860248d69b4224f0c0e8728a84aa8edcbfc078910d42f6e8",
+      false
+    ],
+    [
+      "internal/syncclient/projects.go",
+      7311,
+      "58f6aba0abc948093555e2698ff1f2e6b985fb10a8879ccac4d6eb773ac5dcef",
+      false
+    ],
+    [
+      "internal/syncclient/projects_test.go",
+      3450,
+      "c1170ae61ef5ef33effccb2151d015a8374826f10d1ded4afafe99bac64f4595",
+      false
+    ],
+    [
+      "internal/syncclient/protect.go",
+      7448,
+      "49c8da9ca4f329fc1572c7bc679c59ec655ca71ffaac0555d11732f20d7d4120",
+      false
+    ],
+    [
+      "internal/syncclient/protect_test.go",
+      8205,
+      "dde87efff5f04d664ffd21fafcef92af64e7f0af963927231f9bd44a12641781",
+      false
+    ],
+    [
+      "internal/syncclient/protectwire/wire.go",
+      3116,
+      "21f615e5dbde1d27fb73488e1e334297c1feb4b8bdfe737e0aa259696b03fc4d",
+      false
+    ],
+    [
+      "internal/syncclient/request.go",
+      5641,
+      "c658e9bfc1e6c44f90fb98318f825633c92a96e32ce05ee41abbeec09f225c8b",
+      false
+    ],
+    [
+      "internal/syncclient/synctest/server.go",
+      2148,
+      "5c54147a8f6913e61e4a188a8513a0acd9be0b7ad1ec87ba0d86dc739b468f5e",
+      false
+    ],
+    [
+      "internal/syncclient/transport.go",
+      8130,
+      "242d0c9f225cced952ee2a3214bc549346b2ee3c97a62f91bc397de2a299aab5",
+      false
+    ],
+    [
+      "internal/syncclient/transport_test.go",
+      12908,
+      "6ffc27a5b9b77283ba044d6c7f784eb463e0332d1b6c10bead968e4205650dc4",
+      false
+    ],
+    [
+      "internal/syncserver/backup_api.go",
+      11030,
+      "b0e49f4405602ca9ccaecbf38ddae175a1d73fe5baedbb5201b2f7e929d8bbc8",
+      false
+    ],
+    [
+      "internal/syncserver/backup_api_test.go",
+      3365,
+      "c8e69d823c20310a1beaad89d4e81397a8bdba92d18bb015c8f74d9f72767c2c",
+      false
+    ],
+    [
+      "internal/syncserver/backups.go",
+      10322,
+      "260bd38b7a30933d76284c8d22ef03cdf370da92098f08cdfa9aab0f0f9ec6f7",
+      false
+    ],
+    [
+      "internal/syncserver/backups_test.go",
+      11044,
+      "5376f6806e1f7e1bd2bb939fc778e88a0932741cafa17dbfd79988b1e42fb026",
+      false
+    ],
+    [
+      "internal/syncserver/data_permissions_test.go",
+      2232,
+      "7669249952b09be2a07cdf377dcf16ac9cba67fc42456f5cb3b767be7d8f93de",
+      false
+    ],
+    [
+      "internal/syncserver/devices.go",
+      8693,
+      "d432655b77e979f0b8afc1e2dbad98fdb77b1248718a3066185d1a29a53a7e6b",
+      false
+    ],
+    [
+      "internal/syncserver/devices_test.go",
+      6739,
+      "edb2fbb97a2b2c704f8b1bdfb507752b39d6120903d3aebcb2b0d856c0186d9a",
+      false
+    ],
+    [
+      "internal/syncserver/durability.go",
+      891,
+      "17c2fbecb755ef742e5157abc0a125058a3ac8e0f792e8c0812d329a63c33527",
+      false
+    ],
+    [
+      "internal/syncserver/durability_test.go",
+      4004,
+      "27922b85b28cd38b4677c7f6625e00bd09c1eaa144708ac832b8a7ee1ed1bb9a",
+      false
+    ],
+    [
+      "internal/syncserver/durability_unix.go",
+      211,
+      "35e3097c80ef31584acfdf85da3ec5ae1ec6bb3a2a55f11030ab85fd1de34b63",
+      false
+    ],
+    [
+      "internal/syncserver/durability_windows.go",
+      249,
+      "032a7ae0d4e5b1d3ae3071ec943c8b9896a1f8e32dc6be8b19b59911a898c827",
+      false
+    ],
+    [
+      "internal/syncserver/enrollment.go",
+      3655,
+      "2cd290a08b71715fbea75c74d1c45bad876a1b90cc1813cfa837ba1fecaaa276",
+      false
+    ],
+    [
+      "internal/syncserver/enrollment_test.go",
+      8576,
+      "d2db3b901822b2e5d2d47b0f925a6c2dd7f7181028d3b053cbfda396826113df",
+      false
+    ],
+    [
+      "internal/syncserver/http.go",
+      13207,
+      "576d185af82525509b30c396215ea0dc22ec60c4a9c76618d463263c237cc099",
+      false
+    ],
+    [
+      "internal/syncserver/identity.go",
+      4244,
+      "d64d3a0c9841d49c5d572ab39b6a8c34481c8e37c4b474b2a71627f3c7267938",
+      false
+    ],
+    [
+      "internal/syncserver/index_test.go",
+      9896,
+      "4fc75c204fa02ed339831d235bce61761464e235100101eede475f5852fb940a",
+      false
+    ],
+    [
+      "internal/syncserver/landing.html",
+      10341,
+      "7a3df0669864d825fa50feddaf2870e980d9935281d5f6673e457cbc51a5d6b5",
+      false
+    ],
+    [
+      "internal/syncserver/landing.js",
+      7680,
+      "48847fdc1900e66a6f2a7f24e9dd757aade7ee54fb8069a0b93c6315e0b0b64e",
+      false
+    ],
+    [
+      "internal/syncserver/lock.go",
+      671,
+      "e112b674b8584655d2e74d5be186302ac900c23ab9fb42db2f0555187c07c61b",
+      false
+    ],
+    [
+      "internal/syncserver/lock_unix.go",
+      183,
+      "dec23714736caceff9ea405a334a0b3811aada379ab123dd9aebe80d230a995e",
+      false
+    ],
+    [
+      "internal/syncserver/lock_windows.go",
+      257,
+      "98b2c9e354dcc2cfe63e2d226949230cb3cd5ea39a87c5a78f4a7d8d964f47e6",
+      false
+    ],
+    [
+      "internal/syncserver/projects.go",
+      14746,
+      "23daf7b2426a46a11ef9fb792ba0cc461a494aabd6776ab9147a5ec164ab074d",
+      false
+    ],
+    [
+      "internal/syncserver/projects_test.go",
+      17474,
+      "d9b6273f1e9fd8fbcbd372621739e12e4e32d8a699b07244858151503ec7427f",
+      false
+    ],
+    [
+      "internal/syncserver/protect.go",
+      9892,
+      "d0c299c77c0a74a530ee69e34e6aac1967659f3d5cc89939ffc76834af8bda46",
+      false
+    ],
+    [
+      "internal/syncserver/protect_storage.go",
+      7019,
+      "f0bf204df01c802259ea7046c0a04ae06249a86e1fa3b077b778e69eca164ecc",
+      false
+    ],
+    [
+      "internal/syncserver/protect_test.go",
+      12167,
+      "0f84e19df33d25516ab80c93956c0d579fd0b97bd1ee72e4ed83f5a736c4b2fd",
+      false
+    ],
+    [
+      "internal/syncserver/rotation.go",
+      6041,
+      "de8df4da0966b0d9892d3ff51d670ba2c1e56899a504c687cb63ecd9c8a15416",
+      false
+    ],
+    [
+      "internal/syncserver/rotation_index.go",
+      9000,
+      "98e72519263cb7ad9ca641d5b67e7c14ff6334c2b6af8f1aa8858d5196d21abf",
+      false
+    ],
+    [
+      "internal/syncserver/rotation_test.go",
+      14907,
+      "290c5e8ed7a0c1f050c5a1dc2684a6e3db2f925d913d5b2ba109750382e26543",
+      false
+    ],
+    [
+      "internal/syncserver/server.go",
+      10143,
+      "1ce70958b454c516489153cc327c3bbb6d4aa567bc96d8d74b76eeb7d59e6744",
+      false
+    ],
+    [
+      "internal/syncserver/server_test.go",
+      13791,
+      "266e225cdcc1ab5c3cfed71a34cd1345d619aa445bec1e68e66d7a607be8ebce",
+      false
+    ],
+    [
+      "internal/syncserver/storage_recovery.go",
+      1563,
+      "69477fb9ac504c3f6a3f1e6238a3a035b9f5d1abf0c45a8138aa9ce446e20e8b",
+      false
+    ],
+    [
+      "internal/syncserver/storage_recovery_test.go",
+      2555,
+      "8e582e75acb308f36619b84df92c95470c5243280951f0e4e33000bc750b885c",
+      false
+    ],
+    [
+      "internal/syncserver/store.go",
+      10171,
+      "04f3c350835d3b95b417c413acc0428c1ea8cab20eec1ecb2687ce5adf2ae9e6",
+      false
+    ],
+    [
+      "internal/syncserver/tunnel_web.go",
+      3400,
+      "8b5c962be3b5dfda3cbe38e7da51f38b3a3f829a24c430a49f637279363ad66f",
+      false
+    ],
+    [
+      "internal/syncserver/tunnel_web_test.go",
+      4816,
+      "228448ab34d29e3263ba22c8fae8a362d5214a6a40e4e388578bf70a04dad22b",
+      false
+    ],
+    [
+      "internal/syncworkspace/candidates.go",
+      2601,
+      "15d111959e6e10a110462ebe2c4b8b5dd29d8b7a4fcc6ba69cbe85266d4ba91e",
+      false
+    ],
+    [
+      "internal/syncworkspace/candidates_test.go",
+      1855,
+      "f1c2d05fdde59dbd48b36ba8c2828261fcff6ffb4fdbc08fd057f6b7a743a58a",
+      false
+    ],
+    [
+      "internal/syncworkspace/connection.go",
+      5956,
+      "7c3f2e13f79e3ced52bc47c559c746856cbb7ed314afbd854acac2e8fcab4d8e",
+      false
+    ],
+    [
+      "internal/syncworkspace/connection_test.go",
+      10041,
+      "afd48e30b1ba91ab51c9ea1acd6a6691c1319d3518c2e15645579d7e84ebd8b2",
+      false
+    ],
+    [
+      "internal/syncworkspace/device_lookup.go",
+      2482,
+      "1660a8b778044a121f50bfca8160a4cb1c7a91cbe60584b4a4b18cd9918a0068",
+      false
+    ],
+    [
+      "internal/syncworkspace/device_lookup_test.go",
+      3415,
+      "f869872cdd75dcd382a2f1c91c8391f26942c53c9ec820709471635153a45723",
+      false
+    ],
+    [
+      "internal/syncworkspace/enrollment_test.go",
+      6644,
+      "e3418df89e9f7d828c5bc04ae5c50d393b4ed21c4dd17c8b183e6366e343a396",
+      false
+    ],
+    [
+      "internal/syncworkspace/exchange.go",
+      3997,
+      "edd8724147f12e434d805b21f550dc5682909001f563b4cf578d116adc14cc78",
+      false
+    ],
+    [
+      "internal/syncworkspace/join.go",
+      4071,
+      "70d51fc00dc0cea0311b4ef387b05ff87ad63e35238e58d3333edb1fbb52fdb5",
+      false
+    ],
+    [
+      "internal/syncworkspace/password_rotation_test.go",
+      3490,
+      "f517754d505d9aad58b5e6acc7d38ba1f6acb4e5b2dd4c2fe60096aad84d2b03",
+      false
+    ],
+    [
+      "internal/syncworkspace/profiles.go",
+      4152,
+      "7cdff10c3b06a8822c91334f9b806070915a37013762d95859ab59fb475490b5",
+      false
+    ],
+    [
+      "internal/syncworkspace/profiles_test.go",
+      1009,
+      "8ea769969435bce46c702090871ff012a77508675e9cd8ee00d9c53e03d2627e",
+      false
+    ],
+    [
+      "internal/syncworkspace/projects.go",
+      3398,
+      "5dd2b6e185542e8cc4d2576245f887a78cfeb979c3c0520195137e38d0f20d38",
+      false
+    ],
+    [
+      "internal/syncworkspace/protection.go",
+      7212,
+      "fd2c2dcf693701357f179946d2b24689d2301ed695ea6326f1a9be68018108e5",
+      false
+    ],
+    [
+      "internal/syncworkspace/protection_test.go",
+      9624,
+      "8f4a42f8ec51f44334943f71e75765595b29a5a6e8d4ad392515af4390a519a5",
+      false
+    ],
+    [
+      "internal/syncworkspace/tickets.go",
+      4427,
+      "77dd1c5fb508af7b7dfdccee9c71b3f3fc534039a544cf03845ba39dab4febe6",
+      false
+    ],
+    [
+      "internal/syncworkspace/tickets_test.go",
+      2678,
+      "08212bd2859321be7f2b6e2d42dfe9d3cdae42a695c213cf530b18d3b32f7053",
+      false
+    ],
+    [
+      "internal/syncworkspace/transport_policy.go",
+      1448,
+      "5d59129b52bbd0aab031aef962f0aa7c2340579f1a5b39a4c9112c0e6cd30c2a",
+      false
+    ],
+    [
+      "internal/touchid/touchid.go",
+      341,
+      "65dae2c0d10f14e0ca565dc94011b7a240160d2c1e9826bbd71b742f11d341a6",
+      false
+    ],
+    [
+      "internal/touchid/touchid_darwin.go",
+      3745,
+      "ad2a33300638120adf21f74573410743633888538b94e7e57fc8285091b070dc",
+      false
+    ],
+    [
+      "internal/touchid/touchid_other.go",
+      380,
+      "f8976cffc648041538ed0d685c2f730e23b4e70d7bfe454dc5c2763b1838881f",
+      false
+    ],
+    [
+      "internal/vault/appearance.go",
+      1169,
+      "32e5630be8523c8e217d37622baa6d258d1d536e0c9b01c53a89ca6e84f08bfa",
+      false
+    ],
+    [
+      "internal/vault/crypto_test.go",
+      3335,
+      "29165983e1176e2f6445a67aaab282e83c99691f1d76d54db8275361af1fffd4",
+      false
+    ],
+    [
+      "internal/vault/envelope.go",
+      3549,
+      "fd091f30bc88b633f21ea8dac4480cb16deaf6267e58940aa08d2bfd124b1868",
+      false
+    ],
+    [
+      "internal/vault/key.go",
+      3698,
+      "a0af0e5861bbcb7bf09afb3e9022a5fd01aa173e0c678871bbaa7712529d9978",
+      false
+    ],
+    [
+      "internal/vault/note.go",
+      5170,
+      "9e5e8212f63628808b3fdca08d39a0fa780bdc05fd41300c1f245631d7e2e0be",
+      false
+    ],
+    [
+      "internal/vault/note_test.go",
+      3042,
+      "671ecd22cec9c19fdee8add45f39e198897eff9804ee7257162a19f1d4c5a3ea",
+      false
+    ],
+    [
+      "internal/vault/testdata/v0.47.0/library.json",
+      1004,
+      "856551a834d4749cdbbc069ad8ff1fd127e8836527266ed5b9f65587cb9379a5",
+      false
+    ],
+    [
+      "internal/voicetranscribe/assets.go",
+      7361,
+      "ac819ef2702c111808c8a196f006f105ec8c0cf0db3f233bd175412ee939a9ae",
+      false
+    ],
+    [
+      "internal/voicetranscribe/engine.go",
+      12753,
+      "88e914cc1c378ea62b790d30ee719542fa95736ac74f7c2cf6d82bd6690f9b64",
+      false
+    ],
+    [
+      "internal/voicetranscribe/engine_test.go",
+      9305,
+      "17b7e3f3a75c0a57d6998bcbc39155c1b2de87c5fcb5941281369df56a1d474d",
+      false
+    ],
+    [
+      "internal/voicetranscribe/models_other.go",
+      391,
+      "3dcff3a0cd707a689b283dfd5ead3ac7fea9fe2b5d8fa37f38be219f5d6e5153",
+      false
+    ],
+    [
+      "internal/voicetranscribe/models_windows.go",
+      2948,
+      "9fc320e2cfe3121c3c5274eddb1bf99d37ba73cbde27f21c55f6ee69550428d0",
+      false
+    ],
+    [
+      "internal/voicetranscribe/models_windows_test.go",
+      2378,
+      "dccd9a87346ffb2f2aa58513a11e68b6e7745cac9cfab69323e842d190fe7070",
+      false
+    ],
+    [
+      "internal/voicetranscribe/process_other.go",
+      171,
+      "814a4491c2fcd307960d8a88cffa178ccc256704a419fdc7c2438d87ff0a35ae",
+      false
+    ],
+    [
+      "internal/voicetranscribe/process_windows.go",
+      383,
+      "b4240f00f7a18bc4416c4a9432bf582385eabdb36fbcb07e184a7c804800d4bb",
+      false
+    ],
+    [
+      "internal/voicetranscribe/stream.go",
+      5308,
+      "a1a2ca746892dcd9199b99adefd9d97b73f8d738eefed03741c575eaeda57b78",
+      false
+    ],
+    [
+      "internal/voicetranscribe/stream_assets.go",
+      6323,
+      "03a04acfe14cf1a374422ab0d3b42c3fba1db4cbcbadbd2771179c47170ed7e6",
+      false
+    ],
+    [
+      "internal/voicetranscribe/stream_assets_manifest.go",
+      6443,
+      "ecd550543d0951fd90f482aee8569a1695d6efe817c8a616e84ea98f0f8bcc4e",
+      false
+    ],
+    [
+      "internal/voicetranscribe/stream_assets_other.go",
+      212,
+      "a3a8b0185e944d77b8c30aa21378db38d984a85c8226cf7b2e596e5680e7b469",
+      false
+    ],
+    [
+      "internal/voicetranscribe/stream_assets_test.go",
+      4817,
+      "c7a410adfec774ab1b08df8e1bccaf7d46cf98cc43b133c52a147ecd808da61c",
+      false
+    ],
+    [
+      "internal/voicetranscribe/stream_assets_unix.go",
+      1340,
+      "127c9ade4a10695d3677159155012fcf9cf138edb582a8d351f4232a4d6c691d",
+      false
+    ],
+    [
+      "internal/voicetranscribe/stream_assets_windows.go",
+      451,
+      "7669e8903fed872f372533c68bdc34bfa4c302d4c3e3fd53d9bf87cfa344acd2",
+      false
+    ],
+    [
+      "internal/voicetranscribe/stream_native_stub.go",
+      221,
+      "ef74157cf4bafd1a1f4c20bb4891e293d67073c76dbe3a02a0e18a082174b7df",
+      false
+    ],
+    [
+      "internal/voicetranscribe/stream_native_unix.go",
+      3824,
+      "9893359693f0f538f36ebe139b1a39ae5903d56a97c8909d741b943ed9ebf2bc",
+      false
+    ],
+    [
+      "internal/voicetranscribe/stream_native_windows_amd64.go",
+      4494,
+      "560921e49837114afaac5d0e06b5692db2d845fd89611ac7e0cb2ae9397073ae",
+      false
+    ],
+    [
+      "internal/voicetranscribe/stream_native_windows_amd64_test.go",
+      750,
+      "f76f890c9004cdac2df7f312d23268ce0592ce645a5aefab5ea1b0204e12d71d",
+      false
+    ],
+    [
+      "internal/voicetranscribe/stream_test.go",
+      4051,
+      "60b40e40ca16c9988112b1b32a27ad821ae66fa9f5947e5981101e6c477baf50",
+      false
+    ],
+    [
+      "internal/workspacemerge/merge.go",
+      16582,
+      "56901f035f3721b064479e484b2337028a0d765009a5369ee6a0f544cd72377f",
+      false
+    ],
+    [
+      "internal/workspacemerge/merge_test.go",
+      10618,
+      "1250baca2903d024bfc601da39b41fd413f9b12e86592f0ddce403d10e9b1830",
+      false
+    ],
+    [
+      "internal/workspacemerge/normalize.go",
+      7389,
+      "74678da037770feb4790796aec3eee7fbd437d0d381039966cb486727077e86d",
+      false
+    ],
+    [
+      "internal/workspacemerge/patch.go",
+      1677,
+      "4ff9ac9b89d9e944f0333c6d8bb324b3daa88644f83dc7dd9e6485ae922eecb6",
+      false
+    ],
+    [
+      "internal/workspacestore/archive.go",
+      3114,
+      "a9d634486f5f939688fce54702733c6a72f911d995244d851817cd8b26753585",
+      false
+    ],
+    [
+      "internal/workspacestore/atomic.go",
+      1266,
+      "e86aaca90ef747868aadcdec24324e8fd9899e181df9c06cb32b853cf1baa4df",
+      false
+    ],
+    [
+      "internal/workspacestore/catalog.go",
+      9902,
+      "c215109d0b70b6e6bca4c07e12533b4d16a25a8e6b51240c3292e1a17c6943d4",
+      false
+    ],
+    [
+      "internal/workspacestore/catalog_patch.go",
+      15676,
+      "43c16449556ba3ba7df2cc633f9a6250ea9c196bce916c4c193b42dc3a973112",
+      false
+    ],
+    [
+      "internal/workspacestore/catalog_patch_test.go",
+      5430,
+      "3003d6ef270e442a59044ac6049dd8af8b0d842a79f706964cbef41c637134b6",
+      false
+    ],
+    [
+      "internal/workspacestore/history.go",
+      18191,
+      "890c13569d88bcff2957441d957d323131762daffdaebb82f7c3b2bf7189b88a",
+      false
+    ],
+    [
+      "internal/workspacestore/history_test.go",
+      12698,
+      "3818705667ab147278ef9f232fc2eed0207a01d9105be7f7d54439a77a9aa42f",
+      false
+    ],
+    [
+      "internal/workspacestore/merge.go",
+      6477,
+      "621b844caa485533431c3cdfac3cfcd75af491ff9fc55f2687162cbc7fad8998",
+      false
+    ],
+    [
+      "internal/workspacestore/merge_test.go",
+      2020,
+      "d63126b19038320285c6da2b7dae9a27544dd150e68806ea0019c8b2148a303b",
+      false
+    ],
+    [
+      "internal/workspacestore/move.go",
+      7975,
+      "7199da7b156daa7011823a25cde7ceb38da5535dcc2a570a0bda24ac955f85a3",
+      false
+    ],
+    [
+      "internal/workspacestore/move_test.go",
+      2713,
+      "c9c5df528cf0a148ed015da09eec4328f265ed72206d2e299a1aabbd7caefd39",
+      false
+    ],
+    [
+      "internal/workspacestore/patch.go",
+      2348,
+      "b5025b92b25155ccf1ad4af5c6edfbc72070eec51a2b0c26b95f919ff15bc3a4",
+      false
+    ],
+    [
+      "internal/workspacestore/patch_test.go",
+      2111,
+      "b8dc7ebcafa66e8a0a40766caa37c95bc348b026be34fe54dbaf6098037903f2",
+      false
+    ],
+    [
+      "internal/workspacestore/protection.go",
+      8113,
+      "009fbd53fd3d262c313dd8dcade648ad72293cae8148244fbad5b4669dd6e747",
+      false
+    ],
+    [
+      "internal/workspacestore/protection_cleanup.go",
+      4971,
+      "2dae715eebc51aca02d8d2f510c92315c0a2a68d40f021f6368252c7a882e297",
+      false
+    ],
+    [
+      "internal/workspacestore/protection_history.go",
+      6942,
+      "23dc8df5f7ed238a525cda1abde86eba1cf07a21dcc66d84d6efb42833ddfb85",
+      false
+    ],
+    [
+      "internal/workspacestore/protection_test.go",
+      10608,
+      "8a08f8ee663abfad579885d5e40dc21f676b02ba251de3f6e04474cc3b298e6a",
+      false
+    ],
+    [
+      "internal/workspacestore/publish_other.go",
+      2195,
+      "57d87bcaaa4c5d57f9ff6d3fb5c5bb418763eebde90199bf39cfaaabe30b57e9",
+      false
+    ],
+    [
+      "internal/workspacestore/publish_windows.go",
+      5845,
+      "e6b67c45e46b31d4bdef8afc5b688c96e66ecd1214ec24a743cced395fd2f596",
+      false
+    ],
+    [
+      "internal/workspacestore/publish_windows_test.go",
+      1332,
+      "f0127490135214d58bda93d63308d553c87fddd804cdef7cbf3ed54b7a63cf91",
+      false
+    ],
+    [
+      "internal/workspacestore/records.go",
+      7347,
+      "af0f067686b0c18fbc26525a4f512f91811a2816ecfc6b7a021a5a384b8bd96e",
+      false
+    ],
+    [
+      "internal/workspacestore/restore.go",
+      9671,
+      "c4f44358ba66b3640c7f809e253aa34d7d44b09fa0714cab4e41eaf0891b5b12",
+      false
+    ],
+    [
+      "internal/workspacestore/restore_test.go",
+      10185,
+      "e25ad6c3beb992ac28dfb77054d07413807ce5165674454be42e237d03eb3099",
+      false
+    ],
+    [
+      "internal/workspacestore/space.go",
+      11508,
+      "1d7f59621a87f68864a0129be0a518b1ac721aca5a4044270253a09ac083531b",
+      false
+    ],
+    [
+      "internal/workspacestore/space_test.go",
+      5279,
+      "663a5d60f71b471643a4e15a911c97539f72088f68f54e9296a6e70c4c823591",
+      false
+    ],
+    [
+      "internal/workspacestore/transfer.go",
+      5333,
+      "59d0a6a460e7d9421ea63b304346df56696abe85b1bad3fb4ca0f5ca505cc0bc",
+      false
+    ],
+    [
+      "main.go",
+      1748,
+      "73af57e74d39ffd459fc9d7130a18f77db925f6b6c8312a3636642e9824600ae",
+      false
+    ],
+    [
+      "tests/agent-session.test.mjs",
+      12730,
+      "2e8df3d444f7ed1a97eb3fe60e9ada5dc9712c30b805336c1993811ace80974f",
+      false
+    ],
+    [
+      "tests/agent-tasks.test.mjs",
+      7395,
+      "6a3d4e28ecacf2f2e24ad5dfdc9bb0093354463312239b65518f770effa56d22",
+      false
+    ],
+    [
+      "tests/ai-note-export.test.mjs",
+      6236,
+      "cbf61e3c15c5066ecf0afab05e14fd4e31fb866f91b7388c4f8834db4c126ff7",
+      false
+    ],
+    [
+      "tests/area-grid.test.mjs",
+      11477,
+      "01cfd73bc1c867b70825ffcac5126f617bd529aba2d43e362570ad58b8a5837e",
+      false
+    ],
+    [
+      "tests/area-physics.test.mjs",
+      3751,
+      "aa0e1b87e06e60a23030d8f90d80e5f20300ae0d9323467181aac5e16d955f93",
+      false
+    ],
+    [
+      "tests/area-visibility.test.mjs",
+      4453,
+      "7a0c42a4e46405f408a452ae1bba1b5899f3fde662e6db78b9720cc93430e396",
+      false
+    ],
+    [
+      "tests/areas.test.mjs",
+      6361,
+      "05663975fe2ee4d9d4dc5428199d68865d6764eaf6e4850b9f1bab23803138fd",
+      false
+    ],
+    [
+      "tests/board-format.test.mjs",
+      20895,
+      "f68dae84979e3530f1478bb343c004a7df64b3d05b890a55c6b4c80b719670ea",
+      false
+    ],
+    [
+      "tests/canvas-note-find.test.mjs",
+      2260,
+      "bef9c991a4d662b1fb8fb749bc1c5897da77d80a1c3fe655462fd8172ddcc223",
+      false
+    ],
+    [
+      "tests/catalog-records.test.mjs",
+      9740,
+      "8e21a9d7d11ecfb617cfee48aef9cd27a3a80d76987cd5e205b78cc87e218ce2",
+      false
+    ],
+    [
+      "tests/clipboard-runs.test.mjs",
+      4001,
+      "1e161b46ebd7e8ddcd5e1930e19b636ea4d5fb706593215a5af692c60f7d383c",
+      false
+    ],
+    [
+      "tests/code-block.test.mjs",
+      4813,
+      "5e9a2875a9dc7991e75a511a380427c55b51353c8ba6c8c5d67339ba73c8e19a",
+      false
+    ],
+    [
+      "tests/conflict-diff.test.mjs",
+      1633,
+      "6591a489c7da43910f62f66039eb46c47151237fd3da7bc7933541b58662241c",
+      false
+    ],
+    [
+      "tests/connector-path.test.mjs",
+      3212,
+      "db4b90e6a720d0b840f76bfdc835504094125de45468883022b4fc2066ed4ee6",
+      false
+    ],
+    [
+      "tests/contour-label.test.mjs",
+      3593,
+      "3db1b3ea74e7d4300551b7e8a1ab5bcd19a634f4bc7743fe0a30a871d1d66d14",
+      false
+    ],
+    [
+      "tests/data-editor-history.test.mjs",
+      6107,
+      "1ba6d8a6fdb97137a1e0d580d344f379e6a405aceb9afe68c41be5e07c34502e",
+      false
+    ],
+    [
+      "tests/data-line-endings.test.mjs",
+      4692,
+      "26b0bac4f1e89e68c4120b6f196241a44709259a213ded9f35395cd84f03cb26",
+      false
+    ],
+    [
+      "tests/data-note.test.mjs",
+      3181,
+      "8fd046d1979e35a80f2454f3a8a1e24eb9dd33e933c826dcebb4e0b534d3dedd",
+      false
+    ],
+    [
+      "tests/data-transform.test.mjs",
+      3769,
+      "3899f3db34f73aad01d654265f147e82bc3f91eeb97e5ec5cd1cce3334222711",
+      false
+    ],
+    [
+      "tests/delimited-engine.test.mjs",
+      8045,
+      "f920551d9dfb5cff91169ed2e9dcab1a1c5dbd27f23bb26bec1f37330412d953",
+      false
+    ],
+    [
+      "tests/delimited-format.test.mjs",
+      1047,
+      "b46fdb320a75d2090c87740ce24eb618cf642f8c4c4bf4dbc0c2065aee0c7ed2",
+      false
+    ],
+    [
+      "tests/editor-history.test.mjs",
+      7301,
+      "40aeb6cb9e5fa582d947d1ee6d81d6539a2bbd8b8b59a902452cf0277b3542b1",
+      false
+    ],
+    [
+      "tests/editor-save-status.test.mjs",
+      1859,
+      "476f50029beb46833d9ec2798bcdeaf38919c8b71cc82b5c100c3af2a4627be0",
+      false
+    ],
+    [
+      "tests/editor-text-range.test.mjs",
+      2015,
+      "26799f65cf896434eb2bdf8504e1f447bb8fdf659802f8e0e202221f1a89de2e",
+      false
+    ],
+    [
+      "tests/extension-manifest.test.mjs",
+      4656,
+      "9403ce93656c1a1c35ced3fa95917563d86578066088e04730ea1252ed66cb28",
+      false
+    ],
+    [
+      "tests/extension-notes.test.mjs",
+      5291,
+      "208a22ee46ab9912c3668d91cfd25edda1e046a349936cdd02eccbd6cff935c8",
+      false
+    ],
+    [
+      "tests/extensions.test.mjs",
+      5112,
+      "38a686d18f43af7f49635deda466b211e0f417163c734263a508e3cbc227b475",
+      false
+    ],
+    [
+      "tests/folder-arrange.test.mjs",
+      5455,
+      "32ac1aa7a0ed90795c5caeb3773930d9f601f4d0c9964f4eb27f410b37ad2101",
+      false
+    ],
+    [
+      "tests/folder-layout.test.mjs",
+      1791,
+      "2595dbe7b25eb817dc21fcd01e34b8cffcb7369ed02321bb5c70336f7c6ba5cd",
+      false
+    ],
+    [
+      "tests/folder-migration.test.mjs",
+      3376,
+      "8605c882cf7cebea1d04491e0bfc57f4aa6ab19ef40a1cb3da433c85e1e5ed59",
+      false
+    ],
+    [
+      "tests/folder-preferences.test.mjs",
+      4363,
+      "e1911fa838a5c29b59a6c250eda5c1f50c20c19885fe208b3881d856d7cf9cc4",
+      false
+    ],
+    [
+      "tests/formula-completion.test.mjs",
+      6283,
+      "dd3ae640bc7710d986dbef7a07b6e82a7b15670d287c288bc03378cd45c497a4",
+      false
+    ],
+    [
+      "tests/i18n.test.mjs",
+      4127,
+      "d35f2953aa41dc72ed01eacb6865c419b6dbbd1e2edb0b39a3a2c51e33d45a48",
+      false
+    ],
+    [
+      "tests/idle-lock.test.mjs",
+      4154,
+      "3aeb624353b84c9990dd6c1ee9a395f5a3defb1b9595daa80aa9ad763c1e583c",
+      false
+    ],
+    [
+      "tests/macos-voice-source.test.mjs",
+      5270,
+      "7d7aa6556fefa42d1f8791a1644d33111fea1fbbe3dbb71eb28a56f0a48966d9",
+      false
+    ],
+    [
+      "tests/map-camera-memory.test.mjs",
+      2082,
+      "65f96301b6c1b84c3fc6ecfe5f08eb0c0bee38d3e905111c2d0cc84634420f22",
+      false
+    ],
+    [
+      "tests/map-contours.test.mjs",
+      33497,
+      "41b5beec5b878d38b5b4067d998188489cf2b2ad44ae5bc95e3efbe403e9a727",
+      false
+    ],
+    [
+      "tests/map-drag-paint.test.mjs",
+      1826,
+      "324bcb70fe82d3ef3b4166bbff8d5d7251271908c21837af87da53220d9b248a",
+      false
+    ],
+    [
+      "tests/map-drift.test.mjs",
+      2684,
+      "adf395271896a2bf721f9ffceb2bd92a4282590a773b2d2fab0c5175dd5d201c",
+      false
+    ],
+    [
+      "tests/map-folders.test.mjs",
+      9828,
+      "aaea821bdad978a24107561df4302dc0958ac8cfd40116a877abb71eb3c3cdf8",
+      false
+    ],
+    [
+      "tests/map-groups.test.mjs",
+      5179,
+      "a1883e0a7d952081cddaaf909c474fd665b6ed0d251fbe7865d3a3222f0dc4e6",
+      false
+    ],
+    [
+      "tests/map-history.test.mjs",
+      20853,
+      "3b6b7cbd197fac543d0e91e8c67ec76b5448242cf46b8d00e3e029d577eeda9a",
+      false
+    ],
+    [
+      "tests/map-ink-color.test.mjs",
+      3747,
+      "aaefe2dc1aada5557882676eab2655ac45f20ce3da963dfbf6cf3588a4590348",
+      false
+    ],
+    [
+      "tests/map-ink-resize.test.mjs",
+      3030,
+      "0529f177b176975515f9490f26345c47ebbffef2d4d449ce1724ccd43a2e3aa8",
+      false
+    ],
+    [
+      "tests/map-ink-text.test.mjs",
+      1374,
+      "a2b925a23e0c3b114f5db9a2f6ceb7c13ebb15457f15455451b11ba6509f5409",
+      false
+    ],
+    [
+      "tests/map-metrics.test.mjs",
+      4785,
+      "d29c177111e3d039c3c71ce0d0ee726e0fb2ea4b5644a64512697daa81861774",
+      false
+    ],
+    [
+      "tests/map-note-paint.test.mjs",
+      9380,
+      "21497ea65c251e38c759415f20ccd45b8704b35161d64f2cc0a79e6c8c73315c",
+      false
+    ],
+    [
+      "tests/map-note-return.test.mjs",
+      3828,
+      "bc8092308dd71c0d2b70c35ac748eeb4c5df3707e232d57f8b90003c91a2ac9d",
+      false
+    ],
+    [
+      "tests/map-reading.test.mjs",
+      7226,
+      "0fc6d3dc20905f43933ec6775300e3c8862453ba72737603343546c328361b31",
+      false
+    ],
+    [
+      "tests/map-routes.test.mjs",
+      2249,
+      "84adc763c2afa28caa45a8fa231d1bf8b14f7d671738e6b9c597cef57707e5c5",
+      false
+    ],
+    [
+      "tests/map-selection.test.mjs",
+      11435,
+      "ce88d9d4274b34ff80be07f5092d305d93967adf114a2ddf9ff8120bc617be1e",
+      false
+    ],
+    [
+      "tests/map-slots.test.mjs",
+      8573,
+      "d0aaed6e3e0a212264bd2bb6c4c2663b6e820c90daf7ee2a093a60739dd56602",
+      false
+    ],
+    [
+      "tests/map-zoom-preview.test.mjs",
+      3145,
+      "273b3358912548078771f7b9f2f6e68b0ac3b5eb01e2bc11063e54930ce84ee2",
+      false
+    ],
+    [
+      "tests/note-attachment.test.mjs",
+      1011,
+      "612fdf5ff5128551583f5812bcabd9aab928ca8f7b8d2a27689a6cc228868d22",
+      false
+    ],
+    [
+      "tests/note-deletion.test.mjs",
+      4729,
+      "b4afdb97b24457f1afaa9c99bff1729eb7c79cec8571603811cc9292ed98f8a6",
+      false
+    ],
+    [
+      "tests/note-export-markdown.test.mjs",
+      8278,
+      "64d6b296a400ce962523b774df1a502883e833b63c3b07fc763cb70650dc803a",
+      false
+    ],
+    [
+      "tests/note-find-text.test.mjs",
+      2518,
+      "dba73298e4836f633c59327f1ee6a02374e9948f3dca09223d3b9da90afe6255",
+      false
+    ],
+    [
+      "tests/note-find.test.mjs",
+      3304,
+      "6a31471a5cb9c116c83b850601c5ea068a222b9d58c1aa9a38d10d9164cd7c78",
+      false
+    ],
+    [
+      "tests/note-history-sessions.test.mjs",
+      3974,
+      "f6b3a0ab4ce73d6a60537b64c49c75383e84dc2d570b6ea6001c6cdddc5ad0c3",
+      false
+    ],
+    [
+      "tests/note-import-markdown.test.mjs",
+      8703,
+      "8c24e30b775d3807754a1d90d6d139f9a32df5f732e8fd86b6edc897f3fc5afe",
+      false
+    ],
+    [
+      "tests/note-import.test.mjs",
+      11250,
+      "ed2134df46d3b4f8759b87e2ec0c632a9ded3f859bb23fecd0ea73276f09bcd0",
+      false
+    ],
+    [
+      "tests/note-lists.test.mjs",
+      5360,
+      "f1cb92219c01c1b5d72ae26583e8941109c50c4084f5c1c7f51b4be9ae0565bf",
+      false
+    ],
+    [
+      "tests/note-physics.test.mjs",
+      8802,
+      "46165c1b17949edc849985d6554ad68d49dc16ae9aaaeecd6eb4c1bc9c083f9c",
+      false
+    ],
+    [
+      "tests/note-preview.test.mjs",
+      6614,
+      "77273f817c3786da9ca39b4a11a1ce55e95210ca57edac4dab6f24d647968fba",
+      false
+    ],
+    [
+      "tests/note-tags.test.mjs",
+      1670,
+      "7ba54e8005461c77cfd52383b7f5e6c17ef70d8a9fffb346f16fa39c00e7fdfb",
+      false
+    ],
+    [
+      "tests/note-vault.test.mjs",
+      25502,
+      "5ece15ca5c6759f451e1f3822069833411e51746c1b5f72f81a0544852f0493c",
+      false
+    ],
+    [
+      "tests/quick-note-editor-history.test.mjs",
+      2295,
+      "e3339d78ed8b00ff729ad8f3321a2317274934226b613e2a150f0d5bcd2b9988",
+      false
+    ],
+    [
+      "tests/quick-note.test.mjs",
+      1434,
+      "9577a28758f9afd5fbec6d16c9aae15b8ad07f35578f5db56505eca646fa529b",
+      false
+    ],
+    [
+      "tests/search-location.test.mjs",
+      12207,
+      "10d6bb3b234d13b0ea5b49ec905bfc775abd555ce0d07161a08ad37382683cca",
+      false
+    ],
+    [
+      "tests/server-address.test.mjs",
+      2040,
+      "084391aca9560417aeb55ecc86ab21537bd77a58339d2132115d8734e1afeb7d",
+      false
+    ],
+    [
+      "tests/shortcuts.test.mjs",
+      1473,
+      "a6a97a93372182174865108e51de43d2e01bc75a213d0ca135e42717635b0bd8",
+      false
+    ],
+    [
+      "tests/sidebar-tree.test.mjs",
+      2409,
+      "4db0e8ac0d4cc37c8c1b5ae00d151f1be298d24f23ba07c831a5650fcf833a03",
+      false
+    ],
+    [
+      "tests/space-protection.test.mjs",
+      1987,
+      "aab8710072023e445df7c2785a3bc66b4fc2dbaf2b20acad5f0334bb3f5f48b4",
+      false
+    ],
+    [
+      "tests/stage-controls.test.mjs",
+      912,
+      "785ef7628ff62e59c874f4b25e287b947f3413c0b6f27f2d3912c64c70677b7d",
+      false
+    ],
+    [
+      "tests/stage-insert-controls.test.mjs",
+      949,
+      "3ee1f358a253a1112adcf0a38ccc153abcd0f44b6bc6337574ba12d9f129121d",
+      false
+    ],
+    [
+      "tests/stage-reorder-gesture.test.mjs",
+      6610,
+      "cfdf5f75059a6654feeeacd5c4ce2690d195f1d7a67ed651e25cae539b1ae7e4",
+      false
+    ],
+    [
+      "tests/stage-reorder-render.test.mjs",
+      4550,
+      "f6abf1aeb6745fa8036717eae2703587063458ca8a53e220537eb777c0644c97",
+      false
+    ],
+    [
+      "tests/stage-reorder.test.mjs",
+      3378,
+      "6564944d863b052714ced02b61619e1506536017194bfb81a2c7db6285772ed9",
+      false
+    ],
+    [
+      "tests/stage-structure.test.mjs",
+      7822,
+      "8076e6e321808e0a61886d2a661aca4caed7d963d56b0bf0ee8acc01e4e8bd12",
+      false
+    ],
+    [
+      "tests/stage-track-drag.test.mjs",
+      14125,
+      "d53c159af768482db1d169c1a5bd637e00dc39b3a95c25b2539d157a62f142d9",
+      false
+    ],
+    [
+      "tests/stage-track.test.mjs",
+      3365,
+      "f667e402bf0ffd24cef1e7bf258a6da04c26b0eed2e712890e0f793707e60da8",
+      false
+    ],
+    [
+      "tests/tab-memory.test.mjs",
+      2375,
+      "bf1a1187fa899345f448fa7d88575bb40a4220cc37caa71defcd757a90c2b54c",
+      false
+    ],
+    [
+      "tests/table-autofill.test.mjs",
+      8692,
+      "b176930a1a754decd7d5ee533d609b887eb2285ebbdeb0d8beb9d2bf3a1334b4",
+      false
+    ],
+    [
+      "tests/table-charts.test.mjs",
+      3016,
+      "2009145bb0cd069f3f68472160125e4f19dcecbf65d655e54647347796636775",
+      false
+    ],
+    [
+      "tests/table-editing.test.mjs",
+      4133,
+      "13950eb744bb8e74241bd231320855bda80afcc427a3cf696dcd5158de82ab73",
+      false
+    ],
+    [
+      "tests/table-engine.test.mjs",
+      6445,
+      "368c81541147bc2cb72ceecbfc71c3913c88981078550b30ca28d545c83d3268",
+      false
+    ],
+    [
+      "tests/table-reference-pick.test.mjs",
+      2609,
+      "5a5a59d8be5901278158e27f5692acdab6e5bd51d9e0222cddfee777f7f1396c",
+      false
+    ],
+    [
+      "tests/table-references.test.mjs",
+      1625,
+      "1afa6e89ee6b724ca4ab0f84544614e0f28334ceeed00050fe2cfc028ccb942e",
+      false
+    ],
+    [
+      "tests/theme.test.mjs",
+      2238,
+      "c9c3e4fa46da7fa54dbadd9dde1df95d8ff8961f8ccd212148d0500963b1c32d",
+      false
+    ],
+    [
+      "tests/tree-deletion.test.mjs",
+      5673,
+      "a401a46456532fe5cd9fc202ba6e9324dafdec75dadc0351f2121d0c76a26912",
+      false
+    ],
+    [
+      "tests/voice-capture.test.mjs",
+      13739,
+      "9c52131f95b8517690fcb75a79d48220acc2e08f580ab4b954d2c2a748561421",
+      false
+    ],
+    [
+      "tests/voice-refinement.test.mjs",
+      1604,
+      "75a72c5e68d38d80d2a661e6628b2ad20a015709e8f4bb8db65a9d2d3cd9260b",
+      false
+    ],
+    [
+      "tests/voice-stream.test.mjs",
+      12922,
+      "ddb87bf3a693a095f2c0512b3713a7da873e8c3abaf0f46c43d90d89097caa24",
+      false
+    ],
+    [
+      "tests/workspace-activity.test.mjs",
+      2525,
+      "4824f4f60cb9b1398985d13517dc249b2216ec0fafa1145342b6187a7307de01",
+      false
+    ],
+    [
+      "tests/workspace-backups.test.mjs",
+      4416,
+      "4cb08b904384bdd76173eb6ac5438a97b68344be87e9f4b3ea5015075b1109d1",
+      false
+    ],
+    [
+      "tests/workspace-merge.test.mjs",
+      6796,
+      "5402f37f958c40514e1b9d53bc918589517c0fd6fa6a6c4969d2981571526766",
+      false
+    ],
+    [
+      "tests/workspace-reconcile.test.mjs",
+      5220,
+      "2de36e04e81e144b5df2de5f3c48a4a639a8c4db4df41e91dc8bb7e54b8b3f94",
+      false
+    ],
+    [
+      "tests/workspace-storage.test.mjs",
+      9246,
+      "02f0a885c7db38b61b385ca8bbb6d14fe21cd0cbc655ff6a2d199285a21d69e9",
+      false
+    ],
+    [
+      "tests/workspace-tasks.test.mjs",
+      1888,
+      "3e5ae98c99ed934a0cbc9709f7305b10fdf25790eb6bb58da23c8a86ee199230",
+      false
+    ],
+    [
+      "tools/build-touch-id-helper.sh",
+      934,
+      "1f2ee2a71d082c6fafac9c477d2779858c652a1a89ee726b45ecd7c557f53a9f",
+      false
+    ],
+    [
+      "tools/build-voice-runtime.sh",
+      2398,
+      "b3aeec49f47fb211e88eb1a48f57b145cdbcfe54395fd440bb635a8be011cebc",
+      false
+    ],
+    [
+      "tools/codemirror/bundle.mjs",
+      1194,
+      "694f0179f877ec292fecca71b0a3e126bdb4c49ebe55423918bb787ba949cc42",
+      false
+    ],
+    [
+      "tools/codemirror/editor-core.mjs",
+      1006,
+      "aa48ab11b2fb3f85f82074432db1070c6b5ee2f9d1e72ba335e77879ad49cb46",
+      false
+    ],
+    [
+      "tools/codemirror/package-lock.json",
+      25818,
+      "dc2b6d29d700e8952182efa10ddb1ca135e239b1533043e6af2d7d2f4c6377b1",
+      false
+    ],
+    [
+      "tools/codemirror/package.json",
+      669,
+      "86074edf04f038553792e0e01f2d8963e57a82f10be62c35ece3a780ea3dd05c",
+      false
+    ],
+    [
+      "tools/i18n/generate.mjs",
+      4312,
+      "7488234bed5a6df779f6a22dc17486d605f399a917a1d27441b0c3a5a72dccd5",
+      false
+    ],
+    [
+      "tools/i18n/package-lock.json",
+      1556,
+      "cd507d542ae54191290248fd61b3199c26c00fc5322cc14f2ae8471eadabe865",
+      false
+    ],
+    [
+      "tools/i18n/package.json",
+      252,
+      "a83eb641faccc4eca7bfd5073bf1a8a21fbbde5a1831ddc4bd634e3f7ab06e21",
+      false
+    ],
+    [
+      "tools/ui-check/audit/board.mjs",
+      40832,
+      "8a6c86571b036c84cc2b29d5c8d6889e21a9c6d7f24f70a5d2c0026bbfb64221",
+      false
+    ],
+    [
+      "tools/ui-check/audit/canvas-add-ux.mjs",
+      4706,
+      "b0b906ffe3a9aabd56096495167eb500648b8ba4c8fd3dad7ebf26c358ce4c5e",
+      false
+    ],
+    [
+      "tools/ui-check/audit/canvas-table-ux.mjs",
+      3551,
+      "e47e14da5a192ddc720caa6c880c9b87686f1cb9088c34cbee4fff60db8b8fae",
+      false
+    ],
+    [
+      "tools/ui-check/audit/canvas-text-ux.mjs",
+      3217,
+      "b829ef6d52cc513a63955711de6bbf84dbb0f9860a1bfab669bfbb9b900527c6",
+      false
+    ],
+    [
+      "tools/ui-check/audit/conflict-choice-ux.mjs",
+      7861,
+      "6dfdc480e8819cda949adf0da7411f6007deacb2792cea6f74b8a0a35e1bd4bb",
+      false
+    ],
+    [
+      "tools/ui-check/audit/conflict-diff-ux.mjs",
+      2360,
+      "f32eb8b0f7276e09f6d8c76e6ea78a8c51069a8fd0bd21ebb4ac91bb5ab34d72",
+      false
+    ],
+    [
+      "tools/ui-check/audit/conflict-later-ux.mjs",
+      3955,
+      "9dee3b45a721676b367b2c8c3c4004161f4c48dd5d95c78640b5810017cd3869",
+      false
+    ],
+    [
+      "tools/ui-check/audit/conflict-private-ux.mjs",
+      3408,
+      "dd9603617aa1451b3884b20497ef5de5cd2ac4c0d0d9e8d1e50328dddea68223",
+      false
+    ],
+    [
+      "tools/ui-check/audit/credential-add-ux.mjs",
+      3345,
+      "b595d40c9ca8e94b70b144c80b404c4a79c0832b2e92f9cb2010d4f840bdecf7",
+      false
+    ],
+    [
+      "tools/ui-check/audit/credential-copy-ux.mjs",
+      5155,
+      "4c7d5bd8f1061fef9eaabfbadfcd6df047bf9bdc2782e5caa12c09362d6fa824",
+      false
+    ],
+    [
+      "tools/ui-check/audit/credential-search-ux.mjs",
+      5103,
+      "0907830ea4657d961382d61b9832e6ee9c301a629030650ad82ab7b7a66bb294",
+      false
+    ],
+    [
+      "tools/ui-check/audit/data-dedupe-ux.mjs",
+      5961,
+      "42568c730239ffbd1831b03c4e3e9a098f71314ed6f9a3e3a9996cafa931e8e4",
+      false
+    ],
+    [
+      "tools/ui-check/audit/data-sort-ux.mjs",
+      3988,
+      "9b98e0036048858b7284e5a782b168fa81fd9a9fb6d90ad133ae6b106d4aac7d",
+      false
+    ],
+    [
+      "tools/ui-check/audit/data-view-ux.mjs",
+      6754,
+      "a7e83212c8d7df96311efef77ca22c4f7d5df9ddcac32c76a44b1558f3c3c9b7",
+      false
+    ],
+    [
+      "tools/ui-check/audit/editor-insert-ux.mjs",
+      4597,
+      "191219f4fbb1482c450e6d48df1e823b64263b895c4d1b9cd768a6124f0352f6",
+      false
+    ],
+    [
+      "tools/ui-check/audit/editor-move-ux.mjs",
+      9834,
+      "b811a44259a23705d7bc703643da7892fccfba1e5e86da67fc163b3666bce24e",
+      false
+    ],
+    [
+      "tools/ui-check/audit/editor-toolbar-ux.mjs",
+      10997,
+      "cb43e664a0dc59844fdc25d0c869ad9f7edc2dff59e0683cf9bc76245ab510dd",
+      false
+    ],
+    [
+      "tools/ui-check/audit/editor.mjs",
+      45353,
+      "c932f0c8de1a22d8954f4394ebe8b0f5eb843109036a660ddc43a598039bb93f",
+      false
+    ],
+    [
+      "tools/ui-check/audit/folder-files-ux.mjs",
+      3271,
+      "fc9e2ba9c58f32cedd545ae94da39a45431f5f02f3b13962b3067ffa64cb20b0",
+      false
+    ],
+    [
+      "tools/ui-check/audit/idea-tasks-ux.mjs",
+      7259,
+      "9adebcbbc1644d91468ff0ca5e2ba3300b7622766a2793df404fc68b89e9ae11",
+      false
+    ],
+    [
+      "tools/ui-check/audit/import-map-ux.mjs",
+      4869,
+      "d04bdb241b669b503038cc7a9b1b8292d36a798d1e7b1f9b41379a418c94504c",
+      false
+    ],
+    [
+      "tools/ui-check/audit/map-grid-ux.mjs",
+      6481,
+      "eab89d5d6637d453071e910f4917af69b8b1a0d2dea1f6a1d59f23e13324377f",
+      false
+    ],
+    [
+      "tools/ui-check/audit/map-move-ux.mjs",
+      3985,
+      "5a7f76b4c03a7216026719e8f0840d3acdd9defe21345bd7815ade3fd5f3506f",
+      false
+    ],
+    [
+      "tools/ui-check/audit/map-selection-ux.mjs",
+      5791,
+      "474a39e5d345486f2bd6e7f1bfa40fda1ea661e1ede5e22c6dc669d1351eb56a",
+      false
+    ],
+    [
+      "tools/ui-check/audit/map.mjs",
+      46532,
+      "fdc4f08446c0357cea4adeca63a44f75ce2a247141204ae7c2ddba47af9ddf84",
+      false
+    ],
+    [
+      "tools/ui-check/audit/note-export-ux.mjs",
+      5123,
+      "4cdd324ec01e5181effb380a19624c03cb6aa188abcdab7fec15617a990f3169",
+      false
+    ],
+    [
+      "tools/ui-check/audit/note-import-ux.mjs",
+      4990,
+      "e210c1a82566d601d34654dba871852617fb615f67555dee6de0b14c64483d00",
+      false
+    ],
+    [
+      "tools/ui-check/audit/open-tasks-ux.mjs",
+      5904,
+      "8bc235f81d380172753e41703816b6aefe99995edc9d58307bfa8b6207a0f988",
+      false
+    ],
+    [
+      "tools/ui-check/audit/python-terminal.mjs",
+      4237,
+      "99787c296cd752b360767861ab130241aa42e0a70ab86fe9a723784e118927bc",
+      false
+    ],
+    [
+      "tools/ui-check/audit/quick-find-ux.mjs",
+      4939,
+      "1993ed7019ff06a5a4c6d169e9c2ca5f759f76fe732313d0cbf80db445598fa4",
+      false
+    ],
+    [
+      "tools/ui-check/audit/quick-map-ux.mjs",
+      5676,
+      "17186750aeb56fac8e38652f7c6a1b15cf9d9e4d542a43246c8ddb4e642eb755",
+      false
+    ],
+    [
+      "tools/ui-check/audit/quick-voice-ux.mjs",
+      6287,
+      "7be186ba2d50290fd151a7e4d35ca88dc3f8bde0561e5d5b1ce648412039895a",
+      false
+    ],
+    [
+      "tools/ui-check/audit/search-filter-ux.mjs",
+      4764,
+      "355803def25ca4b83d1d7f7cce6b3c9d8311ac2aaa19999d4cc42ce7ede622bc",
+      false
+    ],
+    [
+      "tools/ui-check/audit/search-map-ux.mjs",
+      5983,
+      "ac7b29d9e7946d554e555854c612ba14da9b4e22b663955a98aebd841dcbbfb7",
+      false
+    ],
+    [
+      "tools/ui-check/audit/search-occurrences-ux.mjs",
+      5576,
+      "cdc96e93b7210905352343267bd46c02a24ba9bb15613ab0fd4d6e1398d958b7",
+      false
+    ],
+    [
+      "tools/ui-check/audit/search.mjs",
+      18957,
+      "b58fa93eac122d8aec46746659e95fb6cb1c0e88d036e038eebcf6e618188ddd",
+      false
+    ],
+    [
+      "tools/ui-check/audit/spatial-folder-ux.mjs",
+      13886,
+      "3827121d7b3a1a3dbeddf4955a934c239416c809006cfb1f7e5d82a05687b3b4",
+      false
+    ],
+    [
+      "tools/ui-check/audit/touch-id-ux.mjs",
+      12756,
+      "cc2adebd83b564fa753b37e0a13189619fe71c2279a393d975c681fbfe8afc14",
+      true
+    ],
+    [
+      "tools/ui-check/audit/vault-form-ux.mjs",
+      2597,
+      "ac148ae7f53870ee91e27fb0cbe60f749959bcd9d9d1705891ab0f08985d861e",
+      false
+    ],
+    [
+      "tools/ui-check/audit/vault-idle-ux.mjs",
+      5452,
+      "37ed9340110dcaf7a317779e96e288a4afb744e0301443a39a4fb9b6d6c9cd4c",
+      false
+    ],
+    [
+      "tools/ui-check/audit/vault-note-ux.mjs",
+      7049,
+      "6ce50d3c3b3148f98534d792d0b3811ec131c0e23ebdb608f523a705a122547a",
+      false
+    ],
+    [
+      "tools/ui-check/audit/vault-space-ux.mjs",
+      7737,
+      "6e854095217ab936b2a74e184f3bd2df68bb7b58f130a826ff00b5016ca0043d",
+      false
+    ],
+    [
+      "tools/ui-check/audit/workspace-connect-ux.mjs",
+      6838,
+      "afe6f0ff9b87e94f0ea453584e15d467bb0fbbdb9b7a60104deb9ddfe182df7a",
+      false
+    ],
+    [
+      "tools/ui-check/audit/workspace-create-ux.mjs",
+      5357,
+      "50ee3d148be9b6b696c881d81a41df221129eb177d3b748196f86a4e7cb0aab2",
+      false
+    ],
+    [
+      "tools/ui-check/audit/workspace-status-ux.mjs",
+      12194,
+      "929c5c61d70f1f9eafad1f3392c213458ddc50f4874180e95b79a9ee6490295f",
+      false
+    ],
+    [
+      "tools/ui-check/audit/workspace-sync.mjs",
+      23386,
+      "e6c7a41329ec50df91f5a38f6b4146a5e2f2a5536fccb7975f00723e3da5dfdd",
+      false
+    ],
+    [
+      "tools/ui-check/audit/workspace.mjs",
+      12019,
+      "1f6f36798ab53c49323b5b203ad63f66d38010f0f9ac34555e97d0fa21dd4bec",
+      false
+    ],
+    [
+      "tools/ui-check/catalog/board.json",
+      36629,
+      "500ffdb31c43a7c65c88b790a7fba57de0955522ceace5a4cbc31decbb80736c",
+      false
+    ],
+    [
+      "tools/ui-check/catalog/editor.json",
+      38173,
+      "ad22ada1a048a1d0be630a618a2b998c9c63b7a5b7e940f504f2501bd013dcf2",
+      false
+    ],
+    [
+      "tools/ui-check/catalog/map.json",
+      32109,
+      "d3b4608a1c77f31cb98ebb67e5d09b68b67e61126a8b0d69010f889004f628bb",
+      false
+    ],
+    [
+      "tools/ui-check/catalog/native.json",
+      14620,
+      "9c6450ec1f5e8e3f424161432df077e7b28802000d5001de36659d8993c6c59c",
+      false
+    ],
+    [
+      "tools/ui-check/catalog/search.json",
+      10277,
+      "dbe5290d80c4bdd4ce50e091dd70c425155d48b881303fffb202898f49375a08",
+      false
+    ],
+    [
+      "tools/ui-check/catalog/workspace.json",
+      37183,
+      "c79c267f0647bac429d15d9ae564b10fb7c6e88d75fd4745ed5c4b520ba6fc5a",
+      false
+    ],
+    [
+      "tools/ui-check/credential-edge-regressions.mjs",
+      6175,
+      "fb444af774cde12435dfbab303210ab8c8636fb270c50b8df9fe34226a2cb3cc",
+      false
+    ],
+    [
+      "tools/ui-check/data-cursor-regressions.mjs",
+      4235,
+      "949be99f0e398aa0a96818b1ea6d85d5480d532b1f5cb153c5901e12d38599f2",
+      false
+    ],
+    [
+      "tools/ui-check/editor-regressions.mjs",
+      7387,
+      "7441423552dd86e817dd12f33c8563d75378a8ff795f68b891ae7fba51ae39d6",
+      false
+    ],
+    [
+      "tools/ui-check/editor-view-regressions.mjs",
+      8502,
+      "72eecc65376808b926bca4c637df7f02c3e5977ceaf8a6743555b4f23af61141",
+      false
+    ],
+    [
+      "tools/ui-check/folder-path-regressions.mjs",
+      3859,
+      "d4c8f690fa4b26d1d44a927c1a77336ad45b10a6d73c0b41f52939c39467f7c1",
+      false
+    ],
+    [
+      "tools/ui-check/folder-regressions.mjs",
+      25735,
+      "6b9a5d87f38d47f5f81e462fa27c858ddfab9068f76b31ea9d57385b2387e970",
+      false
+    ],
+    [
+      "tools/ui-check/idle-map-regressions.mjs",
+      4477,
+      "e15425ac56e81a18188a7badb7ef8a5b76da298c9f7bb22eeabd1967113fbe2d",
+      true
+    ],
+    [
+      "tools/ui-check/interface-settings.mjs",
+      583,
+      "16a3dd6500fa089f1c67a570a16341f573e47f81ebad2bb8777d18403ba96d3e",
+      false
+    ],
+    [
+      "tools/ui-check/list-range-regressions.mjs",
+      3829,
+      "4bbce46d1723ecb967654dade89ab9d525c6115d020ec5151079e53d4a8c5424",
+      false
+    ],
+    [
+      "tools/ui-check/native-audit.mjs",
+      2443,
+      "306968a9730187d56baed969aa718dd7257449c8144b636d86298ff3d5ce9876",
+      false
+    ],
+    [
+      "tools/ui-check/navigation-regressions.mjs",
+      9092,
+      "eb09ecb399f5df84de57f8004d6b0f1b5ae8e5970476070337e997f53aa73b9c",
+      false
+    ],
+    [
+      "tools/ui-check/package-lock.json",
+      662,
+      "e17882a32fdca1615da3be6429bd8a9974fb6da8cfb6dd18ceec2ec924eeeef1",
+      false
+    ],
+    [
+      "tools/ui-check/package.json",
+      880,
+      "4fe86e1f5b384c6e0c11d464893d24a4c30fd7831985f89da1615e854d97c116",
+      true
+    ],
+    [
+      "tools/ui-check/quick-draft-regressions.mjs",
+      12603,
+      "fe3eaa22fa346a1c458c427a68e7e5da301b07ff7c82bc56670567de9619ce52",
+      false
+    ],
+    [
+      "tools/ui-check/quick-look-regressions.mjs",
+      6968,
+      "622d018bb746b89535523b68749f9b47a59bbf39226934e69941298be96f0d3e",
+      false
+    ],
+    [
+      "tools/ui-check/quick-regressions.mjs",
+      6410,
+      "a67deae1afe96b890b1334171ce349a594c5828761ec073ef5e7f9d79191677b",
+      false
+    ],
+    [
+      "tools/ui-check/reading-mode-regressions.mjs",
+      3985,
+      "95d3b190d1d3d2c27dc50a66ed39c4dab808469410dd4b2501b5dfc1f35129b9",
+      false
+    ],
+    [
+      "tools/ui-check/render-audit.mjs",
+      9618,
+      "e6cf5369feed4bdaa2f007f937d7ce01a2b91183397d007770ac547a4fa31395",
+      false
+    ],
+    [
+      "tools/ui-check/review.mjs",
+      2122,
+      "e59493a1969346495f442047516b2c98f0c910c27b36e67fdf7257dca32b4546",
+      false
+    ],
+    [
+      "tools/ui-check/run-audit.mjs",
+      5892,
+      "ff60b25d415df8f01a091391738a4c5c8ac1d1c2d35390525f82c7e2ec9da857",
+      false
+    ],
+    [
+      "tools/ui-check/scenarios.mjs",
+      25879,
+      "bba6b291ec6a360c60243a4b47ffc6f61a9f7f0f0f1583f59b7642624802e557",
+      false
+    ],
+    [
+      "tools/ui-check/search-actions-regressions.mjs",
+      12696,
+      "8517f4969c3561ffaba519907c4cde47d611c17b3e8495b5e661e74b97244780",
+      false
+    ],
+    [
+      "tools/ui-check/selection-scope.mjs",
+      2958,
+      "aa04c945b66285ce456371088c0b2f4bc5b583b0ab37a6590f45ef496e89a733",
+      false
+    ],
+    [
+      "tools/ui-check/serve-frontend.mjs",
+      1493,
+      "b2ba5d43279f9c05deace2c19cb8ea12f0efbd6dfdf58471441bc0c351e4b47c",
+      false
+    ],
+    [
+      "tools/ui-check/sheet-edge-regressions.mjs",
+      6435,
+      "99e4d3cb0d019e167a301597ef10bf3c4f26c91c704eecd6573e4a1cecf19d43",
+      false
+    ],
+    [
+      "tools/ui-check/tab-transfer-regressions.mjs",
+      9504,
+      "9a2fd32bc7f16e9d6fef69a5bada587b2e320c4102cefcff0daa541f85e6523e",
+      false
+    ],
+    [
+      "tools/ui-check/tasks-return-regressions.mjs",
+      3935,
+      "1c5057651b0528d68acb3ac64c396331a760c6c8473b3b39c5a7c8daa2ba52d4",
+      false
+    ],
+    [
+      "tools/ui-check/travel-regressions.mjs",
+      13941,
+      "2b21db775994a103551a8b5e959f66dcc374fd06b6a38fc7a452ee4a93c37238",
+      false
+    ],
+    [
+      "tools/ui-check/windows-clipboard.go",
+      5023,
+      "4207c3dac0136742125ba67ad450804fa8f72700d71b4b10cab09ad63ff0960a",
+      false
+    ],
+    [
+      "tools/ui-check/windows-credentials.mjs",
+      12833,
+      "869827a2ab9fc1a3f486e78a4aef6dd19ae6db95cab8ee324849bd3ed621b3d4",
+      false
+    ],
+    [
+      "tools/ui-check/windows-desktop.mjs",
+      5520,
+      "779fee0893b1e88fb7816c3b095da6db042b728d335c930855ac6c5c2e8ede23",
+      false
+    ],
+    [
+      "tools/ui-check/windows-folder.mjs",
+      3119,
+      "8669593b0cb9f3e3ce41716451e31e89e0a10cae070914eb8baf641222cf7667",
+      false
+    ],
+    [
+      "tools/ui-check/windows-folder.ps1",
+      5043,
+      "d6f47201196047fad119268b9814c52361a8da04bfa475ec6ce19a68514dc30b",
+      false
+    ],
+    [
+      "tools/ui-check/windows-note-transfer.mjs",
+      10798,
+      "3a34236ab02c9b1694a2b51db0e24576511ab2b2eba2fc01f5792632dfe7bc6b",
+      false
+    ],
+    [
+      "tools/ui-check/windows-python.mjs",
+      3529,
+      "f669499602fe2d040c22c6bf185ff5d1b29c694895937ca66af0599ae607d4b6",
+      false
+    ],
+    [
+      "tools/ui-check/windows-sync.mjs",
+      34611,
+      "9d1c5e895a284cd67526b27e3fe96f12b7871dcdc634a2ea80104bcf4d5fe9ae",
+      false
+    ],
+    [
+      "tools/ui-check/windows-vault.mjs",
+      8775,
+      "43812866b74fe684420d54d8774ce28b5a44c2863462f4a8ff6cd02116751fbf",
+      false
+    ],
+    [
+      "wails.json",
+      412,
+      "a43223183d353ed36cd7555e5861bc0636485eeb0ec8ebe9b592c16a4a707c9e",
+      false
+    ]
+  ],
+  "documents": {
+    "Videron-0.42-source": [
+      [
+        "BUILD-MACOS.md",
+        "01572108226fc6daa0f8431563fecd11c0f95d0aa09467a64da41ef442d604d2",
+        16,
+        []
+      ],
+      [
+        "README.md",
+        "0c0c75e52cff2148b251527422127019a7175b9907c8dd5ebd1c2801bc5239da",
+        171,
+        [
+          "Запуск в Windows",
+          "Работа с картой",
+          "Списки и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ],
+      [
+        "docs/server-setup.md",
+        "feac7a56172cb85dde53bf24d347c38d73284f57654515d202f8ab09ba453c67",
+        84,
+        [
+          "Установка на Linux",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "a8ad9e4257494604905d44fd0e6349b68bac2fff5c70258c2b7dff9fe9371e95",
+        30,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ]
+    ],
+    "Videron-0.43-source": [
+      [
+        "BUILD-MACOS.md",
+        "c6f6cb631f758fb4bfead26faf6ab6fb73b53e1a3974048ff634c5a410ad27ee",
+        16,
+        []
+      ],
+      [
+        "docs/server-setup.md",
+        "feac7a56172cb85dde53bf24d347c38d73284f57654515d202f8ab09ba453c67",
+        84,
+        [
+          "Установка на Linux",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "a8ad9e4257494604905d44fd0e6349b68bac2fff5c70258c2b7dff9fe9371e95",
+        30,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ],
+      [
+        "README.md",
+        "01181bcf7bd9cae68381f52744f44c85d58b0849bed349a998f74a54e2182272",
+        181,
+        [
+          "Запуск в Windows",
+          "Области и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ]
+    ],
+    "Videron-0.44-source": [
+      [
+        "BUILD-MACOS.md",
+        "0456680fdafd9362e56b3b5eca4dfce8ee63ec861975d66e3aca9d3b18bd57e0",
+        16,
+        []
+      ],
+      [
+        "docs/server-setup.md",
+        "feac7a56172cb85dde53bf24d347c38d73284f57654515d202f8ab09ba453c67",
+        84,
+        [
+          "Установка на Linux",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "a8ad9e4257494604905d44fd0e6349b68bac2fff5c70258c2b7dff9fe9371e95",
+        30,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ],
+      [
+        "README.md",
+        "8bf0923ab08c2502ee783531ead26d34079513cbc7741ccb5d265abbebeb7707",
+        185,
+        [
+          "Запуск в Windows",
+          "Области и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ]
+    ],
+    "Videron-0.45-source": [
+      [
+        "BUILD-MACOS.md",
+        "f34cee4e0b1f3d76f71cc09cfe0d6d747edcc624ac8e64c9100e73ee4b76666b",
+        16,
+        []
+      ],
+      [
+        "docs/server-setup.md",
+        "feac7a56172cb85dde53bf24d347c38d73284f57654515d202f8ab09ba453c67",
+        84,
+        [
+          "Установка на Linux",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "a8ad9e4257494604905d44fd0e6349b68bac2fff5c70258c2b7dff9fe9371e95",
+        30,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ],
+      [
+        "README.md",
+        "8bf0923ab08c2502ee783531ead26d34079513cbc7741ccb5d265abbebeb7707",
+        185,
+        [
+          "Запуск в Windows",
+          "Области и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ]
+    ],
+    "Videron-0.46-source": [
+      [
+        "BUILD-MACOS.md",
+        "85573a2a24c9c2445ff8508e7c5195e2e38270700d77b261c64f55e93de6779c",
+        16,
+        []
+      ],
+      [
+        "docs/server-setup.md",
+        "18d221af32297bd007eedce0a515c2cd8d524013acbf6a1a4336ccb702bd33cd",
+        86,
+        [
+          "Установка на Linux",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "a8ad9e4257494604905d44fd0e6349b68bac2fff5c70258c2b7dff9fe9371e95",
+        30,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ],
+      [
+        "README.md",
+        "12bd1be11b7ddf3cfc4bdef9fff5212fdd284fd5753bd89ce038089e3a0f0ba4",
+        185,
+        [
+          "Запуск в Windows",
+          "Области и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ]
+    ],
+    "Videron-0.47-source": [
+      [
+        "BUILD-MACOS.md",
+        "26afc979c56fc14d580413a1a47d7a60c782cd98c0794efc5bf71bc1efaff055",
+        16,
+        []
+      ],
+      [
+        "docs/server-setup.md",
+        "ff0807d4e36909c816609afa28519758f2929a37cb993cade7397a3ae1f348cb",
+        96,
+        [
+          "Установка на Linux",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "a8ad9e4257494604905d44fd0e6349b68bac2fff5c70258c2b7dff9fe9371e95",
+        30,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ],
+      [
+        "README.md",
+        "020ce5bf11118ecb19186cd91faeb1c30396f069622297bac7973ca48afb97b5",
+        185,
+        [
+          "Запуск в Windows",
+          "Области и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ]
+    ],
+    "v0.47.0": [
+      [
+        "README.md",
+        "bf843ec8b162cf50d03001dce107c2e253941b1c7cb4aeceabcb161050992845",
+        51,
+        [
+          "Что можно делать",
+          "Сборка приложения",
+          "Свой сервер",
+          "Руководство"
+        ]
+      ],
+      [
+        "docs/guide.ru.md",
+        "adbaedd136ffaee2509ed0c298afdff7bddf33c1c4a0d0b385154bbd1ba34ed6",
+        185,
+        [
+          "Запуск в Windows",
+          "Области и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ],
+      [
+        "docs/server-setup.md",
+        "ff0807d4e36909c816609afa28519758f2929a37cb993cade7397a3ae1f348cb",
+        96,
+        [
+          "Установка на Linux",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "a8ad9e4257494604905d44fd0e6349b68bac2fff5c70258c2b7dff9fe9371e95",
+        30,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ]
+    ],
+    "v0.48.0": [
+      [
+        "README.md",
+        "9e51274e753854369af2e787c9897d3d1263a75dabda3702af9c10c8eeb228d2",
+        66,
+        [
+          "Working with notes",
+          "Encryption",
+          "Sync across computers",
+          "Build the desktop app",
+          "Run your own sync server",
+          "User guide"
+        ]
+      ],
+      [
+        "README.ru.md",
+        "6de17e2ae28460ebf0542bf8d9b0b0f57859c1a87c3e968ea0e2f2498618dd29",
+        66,
+        [
+          "Что можно делать",
+          "Шифрование",
+          "Синхронизация между компьютерами",
+          "Сборка приложения",
+          "Свой сервер",
+          "Руководство"
+        ]
+      ],
+      [
+        "docs/guide.md",
+        "ca368f84fd45b818789a72324132399788a7ece55d8b6218e814b4306d885df1",
+        209,
+        [
+          "Run Videron on Windows",
+          "Areas and notes",
+          "Data notes",
+          "Use the map",
+          "Lists, tags and folder links",
+          "Code and JSON in text notes",
+          "Canvas notes and drawings",
+          "Floating tables",
+          "Content and storage",
+          "Encryption",
+          "Extensions",
+          "Build from source"
+        ]
+      ],
+      [
+        "docs/guide.ru.md",
+        "f1baeb66662b5fd845e3796e21abda67ed2976a20acb4867083f5baaa625b510",
+        200,
+        [
+          "Запуск в Windows",
+          "Области и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ],
+      [
+        "docs/server-setup.md",
+        "4ef718b612063d9962a96f048a7783f050d9938acc33be5dbd491ef061713654",
+        100,
+        [
+          "Install on Linux",
+          "Choose what a browser displays",
+          "Connect from home through OpenWrt",
+          "Connect from home through Cloudflare Tunnel",
+          "Connect two computers",
+          "Maintain the server"
+        ]
+      ],
+      [
+        "docs/server-setup.ru.md",
+        "0c2ea3c1cfa979bfdb729367a8be5854a830a3bc19473cf566654dbbfdb6f669",
+        100,
+        [
+          "Установка на Linux",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "c49563faf90a62443bcce3986235498d5f3144fa4bb563362588591fd6048c27",
+        32,
+        [
+          "Changes verified in 0.11",
+          "Tasks completed in the review",
+          "Follow-up work identified during the review"
+        ]
+      ],
+      [
+        "docs/usability-0.11.ru.md",
+        "ab10e9845814d66022d25c1f193b6a643da251b752286ba9489c81f5f066f189",
+        32,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ]
+    ],
+    "v0.48.1": [
+      [
+        "README.md",
+        "bde8911b9b36a58da53f9e7049c7cfd20c6125974663c8ce4b0efaac71ff2c20",
+        66,
+        [
+          "Working with notes",
+          "Encryption",
+          "Sync across computers",
+          "Build the desktop app",
+          "Run your own sync server",
+          "User guide"
+        ]
+      ],
+      [
+        "README.ru.md",
+        "da4221632975cec59438ab9034bf9b2a635e6ba029284155f273f43cef232c24",
+        66,
+        [
+          "Что можно делать",
+          "Шифрование",
+          "Синхронизация между компьютерами",
+          "Сборка приложения",
+          "Свой сервер",
+          "Руководство"
+        ]
+      ],
+      [
+        "docs/guide.md",
+        "ca368f84fd45b818789a72324132399788a7ece55d8b6218e814b4306d885df1",
+        209,
+        [
+          "Run Videron on Windows",
+          "Areas and notes",
+          "Data notes",
+          "Use the map",
+          "Lists, tags and folder links",
+          "Code and JSON in text notes",
+          "Canvas notes and drawings",
+          "Floating tables",
+          "Content and storage",
+          "Encryption",
+          "Extensions",
+          "Build from source"
+        ]
+      ],
+      [
+        "docs/guide.ru.md",
+        "f1baeb66662b5fd845e3796e21abda67ed2976a20acb4867083f5baaa625b510",
+        200,
+        [
+          "Запуск в Windows",
+          "Области и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ],
+      [
+        "docs/server-setup.md",
+        "4ef718b612063d9962a96f048a7783f050d9938acc33be5dbd491ef061713654",
+        100,
+        [
+          "Install on Linux",
+          "Choose what a browser displays",
+          "Connect from home through OpenWrt",
+          "Connect from home through Cloudflare Tunnel",
+          "Connect two computers",
+          "Maintain the server"
+        ]
+      ],
+      [
+        "docs/server-setup.ru.md",
+        "0c2ea3c1cfa979bfdb729367a8be5854a830a3bc19473cf566654dbbfdb6f669",
+        100,
+        [
+          "Установка на Linux",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "c49563faf90a62443bcce3986235498d5f3144fa4bb563362588591fd6048c27",
+        32,
+        [
+          "Changes verified in 0.11",
+          "Tasks completed in the review",
+          "Follow-up work identified during the review"
+        ]
+      ],
+      [
+        "docs/usability-0.11.ru.md",
+        "ab10e9845814d66022d25c1f193b6a643da251b752286ba9489c81f5f066f189",
+        32,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ]
+    ],
+    "v0.49.0": [
+      [
+        "README.md",
+        "5564e3a39430ec11f1501f346fdd28a5b9b2a2553ae89f1979e5b4d9f53af884",
+        78,
+        [
+          "Download Videron 0.49.0",
+          "Working with notes",
+          "Encryption",
+          "Sync across computers",
+          "Build the desktop app",
+          "Run your own sync server",
+          "User guide"
+        ]
+      ],
+      [
+        "README.ru.md",
+        "062640e5455edf47f1c386111f8dfc1d341c768324a4d27e0e96d17c168f9735",
+        78,
+        [
+          "Скачать Videron 0.49.0",
+          "Что можно делать",
+          "Шифрование",
+          "Синхронизация между компьютерами",
+          "Сборка приложения",
+          "Свой сервер",
+          "Руководство"
+        ]
+      ],
+      [
+        "docs/guide.md",
+        "95906734af32636f80122a541bbaf968e40caa4af5bf5cfa1e457be4b7aa8cfd",
+        211,
+        [
+          "Run Videron on Windows",
+          "Areas and notes",
+          "Data notes",
+          "Use the map",
+          "Lists, tags and folder links",
+          "Code and JSON in text notes",
+          "Canvas notes and drawings",
+          "Floating tables",
+          "Content and storage",
+          "Encryption",
+          "Extensions",
+          "Build from source"
+        ]
+      ],
+      [
+        "docs/guide.ru.md",
+        "c5f8514a7d8a9c734ecfdd2760c66752806021857ef936d48fd084529654b7e6",
+        202,
+        [
+          "Запуск в Windows",
+          "Области и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ],
+      [
+        "docs/server-setup.md",
+        "4bd62344cd94a7b080f24c66f4633774d00a0c104c1c0986fe023c4e9e086f40",
+        118,
+        [
+          "Install on Linux",
+          "Run on Windows or macOS",
+          "Choose what a browser displays",
+          "Connect from home through OpenWrt",
+          "Connect from home through Cloudflare Tunnel",
+          "Connect two computers",
+          "Maintain the server"
+        ]
+      ],
+      [
+        "docs/server-setup.ru.md",
+        "26b800a0cd1bad3dd93bc0c91f3734ea30d8ddf2bb06f2e089f12b0f441fb4db",
+        118,
+        [
+          "Установка на Linux",
+          "Запуск на Windows и macOS",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "c49563faf90a62443bcce3986235498d5f3144fa4bb563362588591fd6048c27",
+        32,
+        [
+          "Changes verified in 0.11",
+          "Tasks completed in the review",
+          "Follow-up work identified during the review"
+        ]
+      ],
+      [
+        "docs/usability-0.11.ru.md",
+        "ab10e9845814d66022d25c1f193b6a643da251b752286ba9489c81f5f066f189",
+        32,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ]
+    ],
+    "v0.50.0": [
+      [
+        "README.md",
+        "b9827169ec898cecececc100bec0a5d1ec4ca4729beff068f2befe9d49b087db",
+        80,
+        [
+          "Download Videron 0.50.0",
+          "Working with notes",
+          "Encryption",
+          "Sync across computers",
+          "Build the desktop app",
+          "Run your own sync server",
+          "User guide"
+        ]
+      ],
+      [
+        "README.ru.md",
+        "056a53aa51fdbaf2081320428b6ed82af6de3e6f840868668dc8f08e1d7fbf13",
+        80,
+        [
+          "Скачать Videron 0.50.0",
+          "Что можно делать",
+          "Шифрование",
+          "Синхронизация между компьютерами",
+          "Сборка приложения",
+          "Свой сервер",
+          "Руководство"
+        ]
+      ],
+      [
+        "docs/README.md",
+        "8ff19aea89842bfc8399a34e951f4bc585d9f85dd4cfc90dd7cc0c64481575bb",
+        12,
+        []
+      ],
+      [
+        "docs/guide.md",
+        "7a0ff6dff7698659f890ed6b78e8ffae244b1a0c40c0d3443ce1991c9791b51a",
+        305,
+        [
+          "Run Videron on Windows",
+          "Areas and notes",
+          "Data notes",
+          "Use the map",
+          "Lists, tags and folder links",
+          "Code and JSON in text notes",
+          "Canvas notes and drawings",
+          "Floating tables",
+          "Content and storage",
+          "Encryption",
+          "AI agents and notes",
+          "Extensions",
+          "Build from source"
+        ]
+      ],
+      [
+        "docs/guide.ru.md",
+        "b9bde7f707a6e38548d40814f55c2eb13aec584f6ae70f5deae28de96af30d0f",
+        311,
+        [
+          "Запуск в Windows",
+          "Области и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки, теги и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "ИИ-агенты и заметки",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ],
+      [
+        "docs/server-setup.md",
+        "4924d61bfb1cfc5272d7b6931103529cf1bb9a5a6882398aacc87804712470fb",
+        118,
+        [
+          "Install on Linux",
+          "Run on Windows or macOS",
+          "Choose what a browser displays",
+          "Connect from home through OpenWrt",
+          "Connect from home through Cloudflare Tunnel",
+          "Connect two computers",
+          "Maintain the server"
+        ]
+      ],
+      [
+        "docs/server-setup.ru.md",
+        "31d767df674988117bdd8fa4221afa15fc5f79dc1a9b948c60d6ea335af2c23c",
+        118,
+        [
+          "Установка на Linux",
+          "Запуск на Windows и macOS",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "c49563faf90a62443bcce3986235498d5f3144fa4bb563362588591fd6048c27",
+        32,
+        [
+          "Changes verified in 0.11",
+          "Tasks completed in the review",
+          "Follow-up work identified during the review"
+        ]
+      ],
+      [
+        "docs/usability-0.11.ru.md",
+        "ab10e9845814d66022d25c1f193b6a643da251b752286ba9489c81f5f066f189",
+        32,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ]
+    ],
+    "v0.51.0": [
+      [
+        "README.md",
+        "2fdda466ae6d5a549c5e398c2ab2fa327b87324705bdf3c0df35995cc61c5c83",
+        104,
+        [
+          "Download Videron 0.51.0",
+          "Working with notes",
+          "Encryption",
+          "Sync across computers",
+          "Build the desktop app",
+          "Run your own sync server",
+          "User guide"
+        ]
+      ],
+      [
+        "README.ru.md",
+        "ff713b60fdac11349fd985925b835502a3ec2e7a5d78096f11277ca49038f6e1",
+        104,
+        [
+          "Скачать Videron 0.51.0",
+          "Что можно делать",
+          "Шифрование",
+          "Синхронизация между компьютерами",
+          "Сборка приложения",
+          "Свой сервер",
+          "Руководство"
+        ]
+      ],
+      [
+        "docs/README.md",
+        "8ff19aea89842bfc8399a34e951f4bc585d9f85dd4cfc90dd7cc0c64481575bb",
+        12,
+        []
+      ],
+      [
+        "docs/guide.md",
+        "0adfbe182477c814404569d0e5ed379dcc77c67117d0ca84f55f73fdfb0dd189",
+        329,
+        [
+          "Run Videron on Windows",
+          "Areas and notes",
+          "Data notes",
+          "Use the map",
+          "Lists, tags and folder links",
+          "Code and JSON in text notes",
+          "Canvas notes and drawings",
+          "Floating tables",
+          "Content and storage",
+          "Encryption",
+          "AI agents and notes",
+          "Extensions",
+          "Build from source"
+        ]
+      ],
+      [
+        "docs/guide.ru.md",
+        "790b3d1bcc8213a096376e973986d6d905a3448baa7860a8bd501474e7129fd7",
+        335,
+        [
+          "Запуск в Windows",
+          "Области и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки, теги и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "ИИ-агенты и заметки",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ],
+      [
+        "docs/server-setup.md",
+        "1ceeab29c40009125ec8adafc1e743ef6e4f5481e1b38ef81f0d7e6c57f5d3ec",
+        118,
+        [
+          "Install on Linux",
+          "Run on Windows or macOS",
+          "Choose what a browser displays",
+          "Connect from home through OpenWrt",
+          "Connect from home through Cloudflare Tunnel",
+          "Connect two computers",
+          "Maintain the server"
+        ]
+      ],
+      [
+        "docs/server-setup.ru.md",
+        "6c0ff00327477a402b159593e5d8ad94c22fc42888171a820836ca96d1b0727a",
+        118,
+        [
+          "Установка на Linux",
+          "Запуск на Windows и macOS",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "c49563faf90a62443bcce3986235498d5f3144fa4bb563362588591fd6048c27",
+        32,
+        [
+          "Changes verified in 0.11",
+          "Tasks completed in the review",
+          "Follow-up work identified during the review"
+        ]
+      ],
+      [
+        "docs/usability-0.11.ru.md",
+        "ab10e9845814d66022d25c1f193b6a643da251b752286ba9489c81f5f066f189",
+        32,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ]
+    ],
+    "v0.51.1": [
+      [
+        "README.md",
+        "a98afe92c6ecd3c1c526e1c2b629ac0bbf1140aee9217725b41dba284e704e0c",
+        104,
+        [
+          "Download Videron 0.51.1",
+          "Working with notes",
+          "Encryption",
+          "Sync across computers",
+          "Build the desktop app",
+          "Run your own sync server",
+          "User guide"
+        ]
+      ],
+      [
+        "README.ru.md",
+        "567ba117017a34da7bbf6c551aa6150907d3bbb60055aa7adec0e503c1253875",
+        104,
+        [
+          "Скачать Videron 0.51.1",
+          "Что можно делать",
+          "Шифрование",
+          "Синхронизация между компьютерами",
+          "Сборка приложения",
+          "Свой сервер",
+          "Руководство"
+        ]
+      ],
+      [
+        "docs/README.md",
+        "8ff19aea89842bfc8399a34e951f4bc585d9f85dd4cfc90dd7cc0c64481575bb",
+        12,
+        []
+      ],
+      [
+        "docs/guide.md",
+        "0adfbe182477c814404569d0e5ed379dcc77c67117d0ca84f55f73fdfb0dd189",
+        329,
+        [
+          "Run Videron on Windows",
+          "Areas and notes",
+          "Data notes",
+          "Use the map",
+          "Lists, tags and folder links",
+          "Code and JSON in text notes",
+          "Canvas notes and drawings",
+          "Floating tables",
+          "Content and storage",
+          "Encryption",
+          "AI agents and notes",
+          "Extensions",
+          "Build from source"
+        ]
+      ],
+      [
+        "docs/guide.ru.md",
+        "790b3d1bcc8213a096376e973986d6d905a3448baa7860a8bd501474e7129fd7",
+        335,
+        [
+          "Запуск в Windows",
+          "Области и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки, теги и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "ИИ-агенты и заметки",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ],
+      [
+        "docs/server-setup.md",
+        "ec3777cd419a50e0582d049452fa3e131ee1ee0bc25c372612cb55473a22480f",
+        118,
+        [
+          "Install on Linux",
+          "Run on Windows or macOS",
+          "Choose what a browser displays",
+          "Connect from home through OpenWrt",
+          "Connect from home through Cloudflare Tunnel",
+          "Connect two computers",
+          "Maintain the server"
+        ]
+      ],
+      [
+        "docs/server-setup.ru.md",
+        "d68f4edbe8e8bcd2ab22bb415a73c79fec610a3971178357325593c78fd13b5f",
+        118,
+        [
+          "Установка на Linux",
+          "Запуск на Windows и macOS",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "c49563faf90a62443bcce3986235498d5f3144fa4bb563362588591fd6048c27",
+        32,
+        [
+          "Changes verified in 0.11",
+          "Tasks completed in the review",
+          "Follow-up work identified during the review"
+        ]
+      ],
+      [
+        "docs/usability-0.11.ru.md",
+        "ab10e9845814d66022d25c1f193b6a643da251b752286ba9489c81f5f066f189",
+        32,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ]
+    ],
+    "v0.52.0": [
+      [
+        "README.md",
+        "f330dfe943c80ec2e1674384bac984a1449610225baece088d9f9eba4bfe8849",
+        106,
+        [
+          "Download Videron 0.52.0",
+          "Working with notes",
+          "Encryption",
+          "Sync across computers",
+          "Build the desktop app",
+          "Run your own sync server",
+          "User guide"
+        ]
+      ],
+      [
+        "README.ru.md",
+        "e244092d9c10145dc12fffc0270afbb0e430d2098af518b9a967998145e0645c",
+        106,
+        [
+          "Скачать Videron 0.52.0",
+          "Что можно делать",
+          "Шифрование",
+          "Синхронизация между компьютерами",
+          "Сборка приложения",
+          "Свой сервер",
+          "Руководство"
+        ]
+      ],
+      [
+        "docs/README.md",
+        "8ff19aea89842bfc8399a34e951f4bc585d9f85dd4cfc90dd7cc0c64481575bb",
+        12,
+        []
+      ],
+      [
+        "docs/guide.md",
+        "998c4507d2736886363273629ac297904526972cd1ed81a01dc3b8d6137fcdfc",
+        349,
+        [
+          "Run Videron on Windows",
+          "Areas and notes",
+          "Data notes",
+          "Use the map",
+          "Lists, tags and folder links",
+          "Code and JSON in text notes",
+          "Canvas notes and drawings",
+          "Floating tables",
+          "Content and storage",
+          "Encryption",
+          "AI agents and notes",
+          "Extensions",
+          "Build from source"
+        ]
+      ],
+      [
+        "docs/guide.ru.md",
+        "e3ac5bb5e26a63e4071b9c65c9a71c76b7aad94300213dd58ebc050341d6f39b",
+        355,
+        [
+          "Запуск в Windows",
+          "Области и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки, теги и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "ИИ-агенты и заметки",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ],
+      [
+        "docs/server-setup.md",
+        "57accc734c665c45c34c997ca3ed4ebcca66dcb3190a5d452e2fc49378af169b",
+        118,
+        [
+          "Install on Linux",
+          "Run on Windows or macOS",
+          "Choose what a browser displays",
+          "Connect from home through OpenWrt",
+          "Connect from home through Cloudflare Tunnel",
+          "Connect two computers",
+          "Maintain the server"
+        ]
+      ],
+      [
+        "docs/server-setup.ru.md",
+        "3d2b2c1a9eaca44f73d47a1bc7bb877ac6fbe7f333daafe0185432f6f2ac5126",
+        118,
+        [
+          "Установка на Linux",
+          "Запуск на Windows и macOS",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "c49563faf90a62443bcce3986235498d5f3144fa4bb563362588591fd6048c27",
+        32,
+        [
+          "Changes verified in 0.11",
+          "Tasks completed in the review",
+          "Follow-up work identified during the review"
+        ]
+      ],
+      [
+        "docs/usability-0.11.ru.md",
+        "ab10e9845814d66022d25c1f193b6a643da251b752286ba9489c81f5f066f189",
+        32,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ]
+    ],
+    "v0.53.0": [
+      [
+        "README.md",
+        "a9a509e9af4918fe13a407a83e384e0b29e6aacb5c0e39b89dfebfa94e78177e",
+        106,
+        [
+          "Download Videron 0.53.0",
+          "Working with notes",
+          "Encryption",
+          "Sync across computers",
+          "Build the desktop app",
+          "Run your own sync server",
+          "User guide"
+        ]
+      ],
+      [
+        "README.ru.md",
+        "a6b9a085d576a7c4b18b2c555c23f2d3e8a9a8ba7d5b12b6b8ee98e3d70ca478",
+        106,
+        [
+          "Скачать Videron 0.53.0",
+          "Что можно делать",
+          "Шифрование",
+          "Синхронизация между компьютерами",
+          "Сборка приложения",
+          "Свой сервер",
+          "Руководство"
+        ]
+      ],
+      [
+        "docs/README.md",
+        "8ff19aea89842bfc8399a34e951f4bc585d9f85dd4cfc90dd7cc0c64481575bb",
+        12,
+        []
+      ],
+      [
+        "docs/guide.md",
+        "9acae1da1ea0eb06672a22e02d75d89e3ee99fac5361e6653f41b2e9808cede2",
+        366,
+        [
+          "Run Videron on Windows",
+          "Areas and notes",
+          "Data notes",
+          "Use the map",
+          "Lists, tags and folder links",
+          "Code and JSON in text notes",
+          "Canvas notes and drawings",
+          "Floating tables",
+          "Content and storage",
+          "Encryption",
+          "AI agents and notes",
+          "Extensions",
+          "Build from source"
+        ]
+      ],
+      [
+        "docs/guide.ru.md",
+        "e20f1bdeff030422ec2579fa4451f92ed8a976b5a0c5ef8af19933f9bee40f9a",
+        372,
+        [
+          "Запуск в Windows",
+          "Области и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки, теги и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "ИИ-агенты и заметки",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ],
+      [
+        "docs/server-setup.md",
+        "834c7d563a1886beecf42fc19ff6a747b3f636bb0e51c6ed505207aa8cf1a096",
+        118,
+        [
+          "Install on Linux",
+          "Run on Windows or macOS",
+          "Choose what a browser displays",
+          "Connect from home through OpenWrt",
+          "Connect from home through Cloudflare Tunnel",
+          "Connect two computers",
+          "Maintain the server"
+        ]
+      ],
+      [
+        "docs/server-setup.ru.md",
+        "17d005ad276ce926d590affa0875dd21912f30e2530574f74eb15cf5dc7cb83f",
+        118,
+        [
+          "Установка на Linux",
+          "Запуск на Windows и macOS",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "c49563faf90a62443bcce3986235498d5f3144fa4bb563362588591fd6048c27",
+        32,
+        [
+          "Changes verified in 0.11",
+          "Tasks completed in the review",
+          "Follow-up work identified during the review"
+        ]
+      ],
+      [
+        "docs/usability-0.11.ru.md",
+        "ab10e9845814d66022d25c1f193b6a643da251b752286ba9489c81f5f066f189",
+        32,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ]
+    ],
+    "v0.54.0": [
+      [
+        "README.md",
+        "d4d1c8613f8613491d823676e2f84cb16b0088ca0be34711fce1e19f510a815f",
+        113,
+        [
+          "Download Videron 0.54.0",
+          "Working with notes",
+          "Encryption",
+          "Sync across computers",
+          "Build the desktop app",
+          "Run your own sync server",
+          "User guide"
+        ]
+      ],
+      [
+        "README.ru.md",
+        "4d53823ce2c28a039d48ba8d910ebdd2a3ab7d0f694300baab60b1064d384ce3",
+        113,
+        [
+          "Скачать Videron 0.54.0",
+          "Что можно делать",
+          "Шифрование",
+          "Синхронизация между компьютерами",
+          "Сборка приложения",
+          "Свой сервер",
+          "Руководство"
+        ]
+      ],
+      [
+        "docs/README.md",
+        "8ff19aea89842bfc8399a34e951f4bc585d9f85dd4cfc90dd7cc0c64481575bb",
+        12,
+        []
+      ],
+      [
+        "docs/guide.md",
+        "a3ba280afc188b02cf0a46233240ec2e1767c5e1b9c69be701c0a3071c9e8dcd",
+        381,
+        [
+          "Run Videron on Windows",
+          "Areas and notes",
+          "Data notes",
+          "Use the map",
+          "Lists, tags and folder links",
+          "Code and JSON in text notes",
+          "Canvas notes and drawings",
+          "Floating tables",
+          "Content and storage",
+          "Encryption",
+          "AI agents and notes",
+          "Extensions",
+          "Build from source"
+        ]
+      ],
+      [
+        "docs/guide.ru.md",
+        "ec79469abb5da6cf26d2b50989b4aba15dcbcf88b7c8edb6f41ed4c783da4e93",
+        387,
+        [
+          "Запуск в Windows",
+          "Области и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки, теги и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "ИИ-агенты и заметки",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ],
+      [
+        "docs/server-setup.md",
+        "59a3c6da9494042b1cec8d65dc830c20f6299660de6599f8cd26fc143e359a7c",
+        120,
+        [
+          "Install on Linux",
+          "Run on Windows or macOS",
+          "Choose what a browser displays",
+          "Connect from home through OpenWrt",
+          "Connect from home through Cloudflare Tunnel",
+          "Connect two computers",
+          "Maintain the server"
+        ]
+      ],
+      [
+        "docs/server-setup.ru.md",
+        "4f32de09b8973ad38c90576a87f2c4440c1941634e01ce0c737684f6f43237a0",
+        120,
+        [
+          "Установка на Linux",
+          "Запуск на Windows и macOS",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "c49563faf90a62443bcce3986235498d5f3144fa4bb563362588591fd6048c27",
+        32,
+        [
+          "Changes verified in 0.11",
+          "Tasks completed in the review",
+          "Follow-up work identified during the review"
+        ]
+      ],
+      [
+        "docs/usability-0.11.ru.md",
+        "ab10e9845814d66022d25c1f193b6a643da251b752286ba9489c81f5f066f189",
+        32,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ]
+    ],
+    "v0.55.0": [
+      [
+        "README.md",
+        "b9e4f3c809c83e591de609ffa47de28b7e789c7980f30fd9757de7c73879844b",
+        115,
+        [
+          "Download Videron 0.55.0",
+          "Working with notes",
+          "Encryption",
+          "Sync across computers",
+          "Build the desktop app",
+          "Run your own sync server",
+          "User guide"
+        ]
+      ],
+      [
+        "README.ru.md",
+        "6976952cfe9f2f0518a2724fffef85496a2fa5fdc038f449a46dfcf8123e69f7",
+        115,
+        [
+          "Скачать Videron 0.55.0",
+          "Что можно делать",
+          "Шифрование",
+          "Синхронизация между компьютерами",
+          "Сборка приложения",
+          "Свой сервер",
+          "Руководство"
+        ]
+      ],
+      [
+        "docs/README.md",
+        "8ff19aea89842bfc8399a34e951f4bc585d9f85dd4cfc90dd7cc0c64481575bb",
+        12,
+        []
+      ],
+      [
+        "docs/guide.md",
+        "d61a93fed1329d7cdec90de43f258dc92878a0037e6bfe7e83d627d4d8ce4032",
+        397,
+        [
+          "Run Videron on Windows",
+          "Folders and notes",
+          "Data notes",
+          "Use the map",
+          "Lists, tags and folder links",
+          "Code and JSON in text notes",
+          "Canvas notes and drawings",
+          "Floating tables",
+          "Content and storage",
+          "Encryption",
+          "AI agents and notes",
+          "Extensions",
+          "Build from source"
+        ]
+      ],
+      [
+        "docs/guide.ru.md",
+        "1ba7ebf490cc1a626b9bc36996fcdc328ac7ae043ff44ecc208276b1b28caffe",
+        403,
+        [
+          "Запуск в Windows",
+          "Папки и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки, теги и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "ИИ-агенты и заметки",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ],
+      [
+        "docs/server-setup.md",
+        "f3e3aa4071ae130ab58614d228f8e0a29ce8a99bb9da2b25ce2e11d6a3209e10",
+        120,
+        [
+          "Install on Linux",
+          "Run on Windows or macOS",
+          "Choose what a browser displays",
+          "Connect from home through OpenWrt",
+          "Connect from home through Cloudflare Tunnel",
+          "Connect two computers",
+          "Maintain the server"
+        ]
+      ],
+      [
+        "docs/server-setup.ru.md",
+        "7d530fcd4a29d1b1bd19e1848e195a4ea599ca6e42a06db0b0d1bb6c303b683c",
+        120,
+        [
+          "Установка на Linux",
+          "Запуск на Windows и macOS",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "c49563faf90a62443bcce3986235498d5f3144fa4bb563362588591fd6048c27",
+        32,
+        [
+          "Changes verified in 0.11",
+          "Tasks completed in the review",
+          "Follow-up work identified during the review"
+        ]
+      ],
+      [
+        "docs/usability-0.11.ru.md",
+        "ab10e9845814d66022d25c1f193b6a643da251b752286ba9489c81f5f066f189",
+        32,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ]
+    ],
+    "v0.56.0": [
+      [
+        "README.md",
+        "e9b11a52542dcdbf7dbdc2cceafaabba32ca1e7ad0497013bccee03daa317c4a",
+        123,
+        [
+          "Download Videron 0.56.0",
+          "Working with notes",
+          "Encryption",
+          "Sync across computers",
+          "Build the desktop app",
+          "Run your own sync server",
+          "User guide"
+        ]
+      ],
+      [
+        "README.ru.md",
+        "cb36b66c831117601a254334ecb0e9771d4726a0e3740af87175397adae77c54",
+        123,
+        [
+          "Скачать Videron 0.56.0",
+          "Что можно делать",
+          "Шифрование",
+          "Синхронизация между компьютерами",
+          "Сборка приложения",
+          "Свой сервер",
+          "Руководство"
+        ]
+      ],
+      [
+        "docs/README.md",
+        "8ff19aea89842bfc8399a34e951f4bc585d9f85dd4cfc90dd7cc0c64481575bb",
+        12,
+        []
+      ],
+      [
+        "docs/guide.md",
+        "842ef1191f9d82b519f8a72608c9834e4cf5e9badd0de1a61a9deeb3e72f75e9",
+        452,
+        [
+          "Run Videron on Windows",
+          "Folders and notes",
+          "Data notes",
+          "Use the map",
+          "Lists, tags and folder links",
+          "Code and JSON in text notes",
+          "Canvas notes and drawings",
+          "Floating tables",
+          "Content and storage",
+          "Encryption",
+          "AI agents and notes",
+          "Extensions",
+          "Build from source"
+        ]
+      ],
+      [
+        "docs/guide.ru.md",
+        "665eb9c55147d2fe040953cda83b136001944a8eb138fb5eab487b125b4dbddf",
+        458,
+        [
+          "Запуск в Windows",
+          "Папки и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки, теги и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "ИИ-агенты и заметки",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ],
+      [
+        "docs/server-setup.md",
+        "5e5fa5e7d7f2030f4700ef8b7e99438e450c6b97d872e03e0e1f55e3ae079bf6",
+        162,
+        [
+          "Install on Linux",
+          "Run on Windows or macOS",
+          "Choose what a browser displays",
+          "Connect from home through OpenWrt",
+          "Connect from home through Cloudflare Tunnel",
+          "Connect two computers",
+          "Manage devices",
+          "Maintain the server"
+        ]
+      ],
+      [
+        "docs/server-setup.ru.md",
+        "7b1db45abf9352f924b52bba7a12e75971b477603e57ab7d55c8412b810f6a3c",
+        162,
+        [
+          "Установка на Linux",
+          "Запуск на Windows и macOS",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Управление устройствами",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "c49563faf90a62443bcce3986235498d5f3144fa4bb563362588591fd6048c27",
+        32,
+        [
+          "Changes verified in 0.11",
+          "Tasks completed in the review",
+          "Follow-up work identified during the review"
+        ]
+      ],
+      [
+        "docs/usability-0.11.ru.md",
+        "ab10e9845814d66022d25c1f193b6a643da251b752286ba9489c81f5f066f189",
+        32,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ]
+    ],
+    "v0.56.1": [
+      [
+        "README.md",
+        "59a84eaa575e42b8e54fd66b38d1e590543182084d2357bb37b2ab88610ebeb8",
+        123,
+        [
+          "Download Videron 0.56.1",
+          "Working with notes",
+          "Encryption",
+          "Sync across computers",
+          "Build the desktop app",
+          "Run your own sync server",
+          "User guide"
+        ]
+      ],
+      [
+        "README.ru.md",
+        "e3a090515757f543287baf9dbab5fb1ebe0dcdb4e7c483f4c805920d822aca0e",
+        123,
+        [
+          "Скачать Videron 0.56.1",
+          "Что можно делать",
+          "Шифрование",
+          "Синхронизация между компьютерами",
+          "Сборка приложения",
+          "Свой сервер",
+          "Руководство"
+        ]
+      ],
+      [
+        "docs/README.md",
+        "8ff19aea89842bfc8399a34e951f4bc585d9f85dd4cfc90dd7cc0c64481575bb",
+        12,
+        []
+      ],
+      [
+        "docs/guide.md",
+        "842ef1191f9d82b519f8a72608c9834e4cf5e9badd0de1a61a9deeb3e72f75e9",
+        452,
+        [
+          "Run Videron on Windows",
+          "Folders and notes",
+          "Data notes",
+          "Use the map",
+          "Lists, tags and folder links",
+          "Code and JSON in text notes",
+          "Canvas notes and drawings",
+          "Floating tables",
+          "Content and storage",
+          "Encryption",
+          "AI agents and notes",
+          "Extensions",
+          "Build from source"
+        ]
+      ],
+      [
+        "docs/guide.ru.md",
+        "665eb9c55147d2fe040953cda83b136001944a8eb138fb5eab487b125b4dbddf",
+        458,
+        [
+          "Запуск в Windows",
+          "Папки и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки, теги и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "ИИ-агенты и заметки",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ],
+      [
+        "docs/server-setup.md",
+        "cec7fad6d8e464eb55d365398062088b39192c4f562b2bf8cd8b32174ae32c12",
+        162,
+        [
+          "Install on Linux",
+          "Run on Windows or macOS",
+          "Choose what a browser displays",
+          "Connect from home through OpenWrt",
+          "Connect from home through Cloudflare Tunnel",
+          "Connect two computers",
+          "Manage devices",
+          "Maintain the server"
+        ]
+      ],
+      [
+        "docs/server-setup.ru.md",
+        "13d151ad4eb7fba9a1ae0899b6aeae65e8dcc5236fab323d55b086f585cd4a4c",
+        162,
+        [
+          "Установка на Linux",
+          "Запуск на Windows и macOS",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Управление устройствами",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "c49563faf90a62443bcce3986235498d5f3144fa4bb563362588591fd6048c27",
+        32,
+        [
+          "Changes verified in 0.11",
+          "Tasks completed in the review",
+          "Follow-up work identified during the review"
+        ]
+      ],
+      [
+        "docs/usability-0.11.ru.md",
+        "ab10e9845814d66022d25c1f193b6a643da251b752286ba9489c81f5f066f189",
+        32,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ]
+    ],
+    "v0.56.2": [
+      [
+        "README.md",
+        "b8e2d335b5784b91e7c09569263ae55cfe2d49e41ede596e5579a8f484b2f1be",
+        122,
+        [
+          "Download Videron 0.56.2",
+          "Working with notes",
+          "Encryption",
+          "Sync across computers",
+          "Build the desktop app",
+          "Run your own sync server",
+          "User guide"
+        ]
+      ],
+      [
+        "README.ru.md",
+        "6eaed41c118d9c9e2129a23e4a345ee39b2b3f3c455ca27ab80ccfbe0347830e",
+        122,
+        [
+          "Скачать Videron 0.56.2",
+          "Что можно делать",
+          "Шифрование",
+          "Синхронизация между компьютерами",
+          "Сборка приложения",
+          "Свой сервер",
+          "Руководство"
+        ]
+      ],
+      [
+        "docs/README.md",
+        "1692a3531e7e03ae91efa27a9c1d7065b98690df3dca64871a3d8b93ba5a8fc4",
+        20,
+        []
+      ],
+      [
+        "docs/guide.md",
+        "d334b553735c85dbdbb1b8404b0ec9727c849671c090fd20a774d2ef233dbbd8",
+        458,
+        [
+          "Run Videron on Windows",
+          "Folders and notes",
+          "Data notes",
+          "Use the map",
+          "Lists, tags and folder links",
+          "Code and JSON in text notes",
+          "Canvas notes and drawings",
+          "Floating tables",
+          "Content and storage",
+          "Encryption",
+          "AI agents and notes",
+          "Extensions",
+          "Build from source"
+        ]
+      ],
+      [
+        "docs/guide.ru.md",
+        "41ae652adc0e776549f095bc7182a8d6b3e4c3314e348dffc65f9be3c6142fe8",
+        464,
+        [
+          "Запуск в Windows",
+          "Папки и заметки",
+          "Заметки с данными",
+          "Работа с картой",
+          "Списки, теги и ссылки на папки",
+          "Код и JSON в текстовой заметке",
+          "Заметки-холсты и рисунки",
+          "Плавающие таблицы",
+          "Содержимое и хранение",
+          "Шифрование",
+          "ИИ-агенты и заметки",
+          "Расширения",
+          "Сборка из исходников"
+        ]
+      ],
+      [
+        "docs/server-setup.md",
+        "95f948df3820c3c4fa2ed91c497114d2868f6a0ad1f78f4dc61c56d8aa01bb46",
+        162,
+        [
+          "Install on Linux",
+          "Run on Windows or macOS",
+          "Choose what a browser displays",
+          "Connect from home through OpenWrt",
+          "Connect from home through Cloudflare Tunnel",
+          "Connect two computers",
+          "Manage devices",
+          "Maintain the server"
+        ]
+      ],
+      [
+        "docs/server-setup.ru.md",
+        "7ac92f92703fb665914b4d04cb241a2e0d6a2ea603cfc41ca61e87f5aba0afa9",
+        162,
+        [
+          "Установка на Linux",
+          "Запуск на Windows и macOS",
+          "Что увидит посетитель в браузере",
+          "Дома за OpenWrt",
+          "Дома через Cloudflare Tunnel",
+          "Подключение двух компьютеров",
+          "Управление устройствами",
+          "Обновление и обслуживание"
+        ]
+      ],
+      [
+        "docs/usability-0.11.md",
+        "c49563faf90a62443bcce3986235498d5f3144fa4bb563362588591fd6048c27",
+        32,
+        [
+          "Changes verified in 0.11",
+          "Tasks completed in the review",
+          "Follow-up work identified during the review"
+        ]
+      ],
+      [
+        "docs/usability-0.11.ru.md",
+        "ab10e9845814d66022d25c1f193b6a643da251b752286ba9489c81f5f066f189",
+        32,
+        [
+          "Что мешало работе и что изменилось",
+          "Что удалось сделать без обходных путей",
+          "Что стоит сделать дальше"
+        ]
+      ]
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "apiVersion": 1,
+  "type": "language",
+  "id": "example.fr",
+  "name": "Français",
+  "locale": "fr",
+  "description": "Partial sample · Videron",
+  "messages": {
+    "Map": "Carte",
+    "List": "Liste",
+    "Folders and notes": "Dossiers et notes",
+    "Settings": "Paramètres",
+    "Extensions": "Extensions",
+    "Interface language": "Langue de l’interface",
+    "Languages": "Langues",
+    "Language packs": "Packs de langue",
+    "Missing translations will appear in English.": "Les traductions manquantes apparaîtront en anglais.",
+    "Current language": "Langue actuelle",
+    "Built-in": "Intégré",
+    "Theme": "Thème",
+    "Save language template…": "Enregistrer le modèle…",
+    "Import translation…": "Importer une traduction…",
+    "Translated · {count}": "Traductions · {count}",
+    "Use language": "Utiliser cette langue",
+    "Language saved on this device": "Langue enregistrée sur cet appareil",
+    "Search notes": "Rechercher des notes",
+    "Create": "Créer",
+    "Open tasks": "Tâches ouvertes",
+    "Local storage": "Stockage local",
+    "View": "Affichage"
+  }
+}

@@ -1,0 +1,107 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/windows"
+
+	"videron/internal/workspacestore"
+)
+
+func required(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+// Reject a normal desktop launch before constructing the Wails app. The driver
+// creates a fresh profile and provides a synthetic, local-only library.
+func prepareProbe() {
+	base := os.Getenv("VIDERON_BENCH_DIR")
+	cwd, err := os.Getwd()
+	required(err)
+	if len(os.Args) != 2 || os.Args[1] != "--desktop-bench" || !filepath.IsAbs(base) ||
+		!strings.HasPrefix(filepath.Base(base), "vd-desktop-") || !strings.EqualFold(filepath.Clean(base), cwd) {
+		required(fmt.Errorf("isolated desktop benchmark directory required"))
+	}
+	for _, name := range []string{"APPDATA", "LOCALAPPDATA"} {
+		path, err := filepath.EvalSymlinks(os.Getenv(name))
+		required(err)
+		rel, err := filepath.Rel(base, path)
+		required(err)
+		if !filepath.IsLocal(rel) || rel == "." {
+			required(fmt.Errorf("expected isolated %s", name))
+		}
+	}
+	raw, err := os.ReadFile("library.json")
+	required(err)
+	var fixture struct {
+		Active string
+		Spaces map[string]map[string]json.RawMessage
+		Plugins []json.RawMessage
+	}
+	required(json.Unmarshal(raw, &fixture))
+	if fixture.Active != "personal" || len(fixture.Spaces) != 1 || fixture.Spaces["personal"]["notes"] == nil ||
+		fixture.Spaces["personal"]["folder"] != nil || len(fixture.Plugins) != 0 {
+		required(fmt.Errorf("expected the local-only personal library fixture"))
+	}
+	path, err := workspacestore.CatalogPath()
+	required(err)
+	required(os.Mkdir(filepath.Dir(path), 0700))
+	required(os.WriteFile(path, raw, 0600))
+	required(os.Mkdir(probeWebViewDir(), 0700))
+	time.AfterFunc(5*time.Minute, func() { required(fmt.Errorf("desktop benchmark timeout")) })
+}
+
+// go-webview2 clears WEBVIEW2_USER_DATA_FOLDER during init. Set the verified
+// profile explicitly through windows.Options before the controller is created.
+func probeWebViewDir() string {
+	return filepath.Join(os.Getenv("LOCALAPPDATA"), "VideronProbeWebView2")
+}
+
+func marker(name, value string) {
+	if !json.Valid([]byte(value)) {
+		required(fmt.Errorf("invalid desktop marker %s", name))
+	}
+	required(os.WriteFile(name+".tmp", []byte(value), 0600))
+	required(os.Rename(name+".tmp", name))
+}
+
+// Wait on the directory rather than polling the filesystem during idle.
+func waitFor(name string) {
+	watch, err := windows.FindFirstChangeNotification(".", false, windows.FILE_NOTIFY_CHANGE_FILE_NAME)
+	required(err)
+	defer windows.FindCloseChangeNotification(watch)
+	for {
+		if _, err := os.Stat(name); err == nil {
+			return
+		} else if !os.IsNotExist(err) {
+			required(err)
+		}
+		_, err = windows.WaitForSingleObject(watch, windows.INFINITE)
+		required(err)
+		required(windows.FindNextChangeNotification(watch))
+	}
+}
+
+func (a *App) BenchFailure(message string) {
+	data, _ := json.Marshal(map[string]string{"error": message})
+	marker("error.json", string(data))
+	required(fmt.Errorf("desktop probe: %s", message))
+}
+
+func (a *App) BenchReady(value string) {
+	marker("ready.json", value)
+	waitFor("run.flag")
+}
+
+func (a *App) BenchResult(value string) {
+	marker("result.json", value)
+	waitFor("stop.flag")
+}

@@ -1,0 +1,35 @@
+{
+  "name": "Сетки и этапы",
+  "areas": [
+    {
+      "id": "launch",
+      "name": "Новая версия",
+      "color": "#93b8eb",
+      "grid": {
+        "x": -440,
+        "y": -112,
+        "cols": 4,
+        "rows": 3,
+        "spacing": 140,
+        "rowSpacing": 112,
+        "stages": ["Идеи", "В работе", "Проверка", "Готово"]
+      }
+    },
+    {
+      "id": "archive",
+      "name": "Материалы",
+      "color": "#c0adf2",
+      "grid": { "x": 238, "y": -92, "cols": 2, "rows": 2 }
+    }
+  ],
+  "notes": [
+    { "id": "outline", "title": "План", "areaId": "launch", "slot": 0, "body": [], "links": [], "tags": [] },
+    { "id": "idea", "title": "Палитра", "areaId": "launch", "slot": 4, "body": [], "links": [], "tags": [] },
+    { "id": "draft", "title": "Макет", "areaId": "launch", "slot": 1, "body": [], "links": [], "tags": [] },
+    { "id": "copy", "title": "Текст", "areaId": "launch", "slot": 5, "body": [], "links": [], "tags": [] },
+    { "id": "cart", "title": "Корзина", "areaId": "launch", "slot": 2, "body": [], "links": [], "tags": [] },
+    { "id": "search", "title": "Поиск", "areaId": "launch", "slot": 3, "body": [], "links": [], "tags": [] },
+    { "id": "archive-1", "title": "Эскизы", "areaId": "archive", "slot": 0, "body": [], "links": [], "tags": [] },
+    { "id": "archive-2", "title": "Фото", "areaId": "archive", "slot": 3, "body": [], "links": [], "tags": [] }
+  ]
+}
