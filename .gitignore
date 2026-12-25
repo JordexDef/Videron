@@ -1,0 +1,11 @@
+/.local/
+/target/
+/output/
+*.pdb
+.DS_Store
+Thumbs.db
+# Local recovery data can contain private text from unencrypted workspaces.
+.videron-recovery-*.pending
+.videron-recovery-*.conflict-*
+__pycache__/
+*.pyc
