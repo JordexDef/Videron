@@ -11,14 +11,18 @@
 <p align="center">
   <a href="https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.1">Release</a> ·
   <a href="docs/guide.md">Guide</a> ·
-  <a href="https://github.com/JordexDef/Videron/tree/go">Stable</a> ·
+  <a href="https://github.com/JordexDef/Videron/tree/go">Stable builds</a> ·
   <a href="README.ru.md">Русский</a>
 </p>
 
 <p align="center">
-  <a href="docs/media/route.png"><img src="docs/media/route.png" width="49%" alt="Map route and a reading card"></a>
-  <a href="docs/media/canvas.png"><img src="docs/media/canvas.png" width="49%" alt="A canvas note with shapes and a table"></a>
-  <br><sub>Follow a route on the map in light mode, or sketch beside a table on a dark canvas.</sub>
+  <a href="docs/media/map-demo.gif">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/map-demo.png">
+      <img src="docs/media/map-demo.gif" alt="Zooming in, dragging a note, double-clicking to open it and checking off a task" width="100%">
+    </picture>
+  </a>
+  <br><sub>Scroll to zoom. Drag a note to move it. Double-click to open it. &nbsp;·&nbsp; <a href="docs/media/map-demo.gif">View GIF</a></sub>
 </p>
 
 Connect notes with tags, open folders as smaller maps and zoom in to read a passage. Keep text, drawings and formulas together, then search your workspace offline.
@@ -32,6 +36,17 @@ Connect notes with tags, open folders as smaller maps and zoom in to read a pass
 3. Press **Ctrl+N** to create a note, **Ctrl+K** to search, or **F1** for the keyboard guide.
 
 <a href="https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.1">Release notes and SHA-256</a>
+
+<details>
+<summary><strong>Map routes and canvas notes</strong></summary>
+
+<p align="center">
+  <a href="docs/media/route.png"><img src="docs/media/route.png" width="49%" alt="Map route and a reading card"></a>
+  <a href="docs/media/canvas.png"><img src="docs/media/canvas.png" width="49%" alt="A canvas note with shapes and a table"></a>
+  <br><sub>Follow a route on the map in light mode, or sketch beside a table on a dark canvas.</sub>
+</p>
+
+</details>
 
 <details>
 <summary><strong>See the full map in both themes</strong></summary>

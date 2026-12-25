@@ -11,14 +11,18 @@
 <p align="center">
   <a href="https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.1">Выпуск</a> ·
   <a href="docs/guide.ru.md">Справка</a> ·
-  <a href="https://github.com/JordexDef/Videron/blob/go/README.ru.md">Стабильная</a> ·
+  <a href="https://github.com/JordexDef/Videron/blob/go/README.ru.md">Стабильные сборки</a> ·
   <a href="README.md">English</a>
 </p>
 
 <p align="center">
-  <a href="docs/media/route.png"><img src="docs/media/route.png" width="49%" alt="Маршрут по карте и карточка чтения"></a>
-  <a href="docs/media/canvas.png"><img src="docs/media/canvas.png" width="49%" alt="Заметка-холст с фигурами и таблицей"></a>
-  <br><sub>Слева — маршрут по заметкам в светлой теме. Справа — рисунок и таблица на тёмном холсте.</sub>
+  <a href="docs/media/map-demo.gif">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/map-demo.png">
+      <img src="docs/media/map-demo.gif" alt="Приближение карты, перенос заметки, открытие двойным щелчком и отметка задачи" width="100%">
+    </picture>
+  </a>
+  <br><sub>Приблизьте карту колёсиком. Перетащите заметку и откройте её двойным щелчком. &nbsp;·&nbsp; <a href="docs/media/map-demo.gif">Открыть GIF</a></sub>
 </p>
 
 Связывайте заметки тегами, открывайте папки как отдельные карты и приближайте их для чтения. Храните текст, рисунки и формулы вместе и ищите записи без подключения к сети.
@@ -32,6 +36,17 @@
 3. Нажмите **Ctrl+N**, чтобы создать заметку, **Ctrl+K** для поиска или **F1** для справки по клавишам.
 
 <a href="https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.1">Описание выпуска и контрольная сумма SHA-256</a>
+
+<details>
+<summary><strong>Маршруты и холст</strong></summary>
+
+<p align="center">
+  <a href="docs/media/route.png"><img src="docs/media/route.png" width="49%" alt="Маршрут по карте и карточка чтения"></a>
+  <a href="docs/media/canvas.png"><img src="docs/media/canvas.png" width="49%" alt="Заметка-холст с фигурами и таблицей"></a>
+  <br><sub>Слева — маршрут по заметкам в светлой теме. Справа — рисунок и таблица на тёмном холсте.</sub>
+</p>
+
+</details>
 
 <details>
 <summary><strong>Карта в обеих темах</strong></summary>
