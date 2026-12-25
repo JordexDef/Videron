@@ -168,7 +168,7 @@ fn v01_demo_requires_builtin_space_exact_documents_ids_and_order() {
 
 #[test]
 fn v01_search_and_markdown_take_the_visible_demo_snapshot_only() {
-    use crate::{full_text, note_export::Format};
+    use crate::full_text;
     use std::sync::atomic::AtomicBool;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("library.json");
@@ -181,6 +181,7 @@ fn v01_search_and_markdown_take_the_visible_demo_snapshot_only() {
     let ru = store.search_source();
     store.project_demo_text(maps, "en");
     let en = store.search_source();
+    #[cfg(feature = "desktop")]
     let export = store.export_source(&layout).unwrap();
     assert!(!ru.stamp().unchanged(&en, IDS[0]));
     assert!(en.stamp().unchanged(&store.search_source(), IDS[0]));
@@ -202,12 +203,16 @@ fn v01_search_and_markdown_take_the_visible_demo_snapshot_only() {
         store.search_source().public_note(IDS[0]).unwrap()["title"],
         "На полях"
     );
-    let batch = export.build("", false, &|| false).unwrap();
-    let root = batch.write(Format::Folder, dir.path(), &|| false).unwrap();
-    let md = fs::read_to_string(root.join("In the margins.md")).unwrap();
-    assert!(md.contains("Open space on the map makes groups easier to find."));
-    assert!(!root.join("На полях.md").exists());
-    assert!(root.join("Авторский заголовок.md").is_file());
+    #[cfg(feature = "desktop")]
+    {
+        use crate::note_export::Format;
+        let batch = export.build("", false, &|| false).unwrap();
+        let root = batch.write(Format::Folder, dir.path(), &|| false).unwrap();
+        let md = fs::read_to_string(root.join("In the margins.md")).unwrap();
+        assert!(md.contains("Open space on the map makes groups easier to find."));
+        assert!(!root.join("На полях.md").exists());
+        assert!(root.join("Авторский заголовок.md").is_file());
+    }
     assert!(!store.changed(&layout));
     assert_eq!(fs::read_to_string(&path).unwrap(), doc.to_string());
 }
