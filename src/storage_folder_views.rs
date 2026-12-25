@@ -219,7 +219,7 @@ mod tests {
     fn removing_one_space_or_an_external_file_preserves_other_choices() {
         let dir = tempfile::tempdir().unwrap();
         let mut profile = Profile::load_in(dir.path()).unwrap();
-        let path = dir.path().join("external.json");
+        let path = profile.personal().with_file_name("external.json");
         let local = Store::create_personal(profile.personal()).unwrap().store;
         let demo = Store::create_personal(&path)
             .unwrap()

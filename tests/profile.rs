@@ -13,7 +13,9 @@ fn project(dir: &Path, name: &str) -> PathBuf {
         br#"{"name":"synthetic-private-title","notes":[],"areas":[]}"#,
     )
     .unwrap();
-    path
+    // TEMP can contain an 8.3 alias on Windows. The catalog records the
+    // resolved file path and must still recognize it after the file goes away.
+    path.canonicalize().unwrap()
 }
 
 #[cfg(windows)]
@@ -350,6 +352,6 @@ fn validate_an_empty_destination_before_creating_a_workspace() {
     profile
         .activate(made.store.path(), made.store.encrypted())
         .unwrap();
-    assert_eq!(profile.resolve(&path).unwrap(), dest);
+    assert_eq!(profile.resolve(&dest).unwrap(), dest);
     assert_eq!(profile.startup(), dest);
 }

@@ -80,7 +80,7 @@ impl Case {
 #[test]
 fn encrypted_paused_copy_deletes_only_authenticated_records_and_preserves_neighbors() {
     let mut c = Case::new(Some("sample-passphrase"), true);
-    let sibling = c.dir.join("other.space");
+    let sibling = c.profile.personal().with_file_name("other.space");
     fs::write(&sibling, b"other").unwrap();
     c.profile.activate(&sibling, false).unwrap();
     let other = Link {

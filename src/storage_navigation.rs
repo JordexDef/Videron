@@ -274,7 +274,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut profile = Profile::load_in(dir.path()).unwrap();
         let local = Store::create_personal(profile.personal()).unwrap().store;
-        let path = dir.path().join("external.json");
+        let path = profile.personal().with_file_name("external.json");
         let demo = Store::create_personal(&path)
             .unwrap()
             .store

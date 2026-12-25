@@ -461,7 +461,7 @@ mod tests {
     fn forgotten_or_replaced_projects_do_not_reuse_the_previous_view() {
         let dir = tempfile::tempdir().unwrap();
         let mut profile = Profile::load_in(dir.path()).unwrap();
-        let path = dir.path().join("external.json");
+        let path = profile.personal().with_file_name("external.json");
         let mut file = Store::create_personal(&path)
             .unwrap()
             .store

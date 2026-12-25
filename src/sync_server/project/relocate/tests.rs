@@ -85,7 +85,7 @@ impl Case {
 #[test]
 fn local_before_first_save_preserves_the_slot_and_never_touches_neighboring_files() {
     let mut c = Case::new(None);
-    let sibling = c.dir.join("sibling.json");
+    let sibling = c.profile.personal().with_file_name("sibling.json");
     fs::write(&sibling, b"other").unwrap();
     c.profile.activate(&sibling, false).unwrap();
     let source = c.file.store.path().to_owned();

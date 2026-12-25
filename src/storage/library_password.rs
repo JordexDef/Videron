@@ -170,7 +170,7 @@ mod tests {
         let original = fs::read(&path).unwrap();
         let layout = Layout::capture(&file.file.maps);
         let mut stale = profile.clone();
-        let other = Store::create_personal(&dir.path().join("unrelated.json")).unwrap();
+        let other = Store::create_personal(&path.with_file_name("unrelated.json")).unwrap();
         profile.activate(other.store.path(), false).unwrap();
         let index = path.with_file_name("workspaces.json");
         let registered = fs::read(&index).unwrap();

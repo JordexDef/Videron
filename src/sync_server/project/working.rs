@@ -263,8 +263,14 @@ mod tests {
             let profile = tempdir().unwrap();
             let original = tempdir().unwrap();
             let target = tempdir().unwrap();
-            let src = original.path().join(MAIN);
-            let dst = target.path().join(MAIN);
+            let destination = |folder: &Path| {
+                Selection::check(profile.path(), folder)
+                    .unwrap()
+                    .empty()
+                    .unwrap()
+            };
+            let src = destination(original.path());
+            let dst = destination(target.path());
             let file = Store::create_workspace(&src, "Test", password).unwrap();
             let edited = file
                 .store
