@@ -10,6 +10,10 @@
 
 These test builds use ad hoc signatures. They have no Apple Developer ID or notarization. If macOS blocks a downloaded build, you can build it locally from the same commit.
 
+## Verified in CI
+
+[The first full run](https://github.com/JordexDef/Videron/actions/runs/51854958861) tested Apple silicon on macOS 26 and Intel on macOS 15. Both passed 1,390 standard tests and eight additional native tests, including five Keychain cases. The app opened hidden GPUI windows before packaging and after ZIP extraction. These checks cover both themes, map interactions, protected data and session changes. The executable and Whisper helper were checked for architecture and code signature.
+
 ## Build from source
 
 Use a native Terminal session with Xcode, the Metal compiler, Rust, Python 3, CMake and Go matching [the sync module](../tools/opaque/go.mod). From the repository root run
