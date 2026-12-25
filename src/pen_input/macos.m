@@ -82,6 +82,7 @@ void *vd_contact_install(void *raw, void *ctx, Contact send) {
     bridge.resign = [NSNotificationCenter.defaultCenter
         addObserverForName:NSWindowDidResignKeyNotification object:view.window queue:nil
         usingBlock:^(NSNotification *note) {
+            (void)note;
             VDContacts *b = weak;
             if (b.pen) send(ctx, 0, 3, true, 0, 0, 0);
             b.pen = NO;

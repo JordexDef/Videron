@@ -1,0 +1,34 @@
+# Test the Rust desktop app on macOS
+
+[Русский](macos-preflight.ru.md)
+
+## Try a GitHub build
+
+1. Sign in to GitHub and open a successful [macOS run on main](https://github.com/JordexDef/Videron/actions/workflows/macos.yml?query=branch%3Amain).
+2. In **Artifacts**, choose `Videron-macos-arm64` for Apple silicon or `Videron-macos-x86_64` for Intel. Check **About This Mac** if unsure.
+3. Extract the download. In that directory, run `shasum -a 256 -c SHA256SUMS.txt` and extract `Videron.zip`. Keep the whole `Videron.app` together.
+
+These test builds use ad hoc signatures. They have no Apple Developer ID or notarization. If macOS blocks a downloaded build, you can build it locally from the same commit.
+
+## Build from source
+
+Use a native Terminal session with Xcode, the Metal compiler, Rust, Python 3, CMake and Go matching [the sync module](../tools/opaque/go.mod). From the repository root run
+
+```bash
+bash tools/prepare-macos-desktop.sh
+bash tools/test-macos-desktop.sh --suite --smoke
+bash tools/build-unix.sh
+```
+
+Preparation downloads the dependencies for Cargo, GPUI's shader generator and Go. Tests run with Cargo frozen and Go module downloads disabled. The packaging script fetches and verifies Whisper sources separately. It writes `output/macos-$(uname -m)/Videron.zip`.
+
+The [test script](../tools/test-macos-desktop.sh) uses a disposable home and library. Add `--pasteboard` for a private AppKit pasteboard, `--webkit` for an offline extension window and `--audio-devices` for input enumeration. Use `--keychain` only with a test macOS account. It writes and removes synthetic keys in the user's login keychain. A temporary home does not isolate system permissions or Keychain.
+
+## Check on a MacBook
+
+- Start with a test user. Create a note, quit with ⌘Q, reopen, check edits and test ⌘Z, clipboard and keyboard layouts.
+- Zoom and drag on the map with the trackpad. Check text, contrast, full screen and returning from sleep in both themes.
+- Try microphone access, the input meter and a short transcription. The engine is bundled. The language model is a separate download.
+- Try Touch ID acceptance and cancellation on a disposable encrypted note. Check lock and unlock after sleep.
+
+For an interactive session with synthetic encrypted data, run `bash tools/test-macos-desktop.sh --manual`. The script prints the test passwords and removes its temporary library on exit. Forget any saved test credentials before leaving the session.

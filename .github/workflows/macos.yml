@@ -1,0 +1,92 @@
+name: Rust desktop · macOS
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', 'README*.md']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-native-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUSTUP_TOOLCHAIN: '1.100.1'
+  CARGO_INCREMENTAL: '0'
+  CARGO_NET_RETRY: '5'
+
+jobs:
+  desktop:
+    name: macOS ${{ matrix.arch }} · ${{ matrix.task }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+        task: [tests, package]
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/opaque/go.mod
+          cache: false
+      - name: Check native toolchain and fetch locked dependencies
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          xcodebuild -version
+          xcrun --sdk macosx clang -fsyntax-only src/device/native/macos.c
+          xcrun --sdk macosx clang -fsyntax-only -fobjc-arc -fblocks \
+            src/pen_input/macos.m src/native_clipboard/macos.m src/voice/access.m src/extensions/native/macos.m
+          xcrun --sdk macosx swiftc -typecheck -parse-as-library src/device/native/touch_id.swift
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          bash tools/prepare-macos-desktop.sh
+      - name: Run desktop tests and native integration checks
+        if: matrix.task == 'tests'
+        run: bash tools/test-macos-desktop.sh --suite --pasteboard --audio-devices --keychain --webkit --smoke
+      - name: Package Videron with Whisper and check startup
+        if: matrix.task == 'package'
+        run: bash tools/build-unix.sh
+      - name: Verify the archived app on a fresh profile
+        if: matrix.task == 'package'
+        working-directory: output/macos-${{ matrix.arch }}
+        run: |
+          dest="$(mktemp -d /private/tmp/videron-archive.XXXXXXXX)"
+          ditto -x -k Videron.zip "$dest"
+          app="$dest/Videron.app"
+          codesign --verify --deep --strict "$app"
+          plutil -lint "$app/Contents/Info.plist"
+          iconutil -c iconset "$app/Contents/Resources/Videron.icns" -o "$dest/brand.iconset"
+          for file in MacOS/Videron Helpers/whisper-cli; do
+            xcrun lipo "$app/Contents/$file" -verify_arch "$(uname -m)"
+            xcrun otool -L "$app/Contents/$file" | tee "$dest/linked"
+            if grep -Eq '^[[:space:]]+(/Users/|/opt/|/usr/local/|/private/)' "$dest/linked"; then
+              echo "::error::Found a machine-local library dependency in $file"
+              exit 1
+            fi
+          done
+          "$app/Contents/Helpers/whisper-cli" --help
+          mkdir -p "$dest/home" "$dest/temp"
+          HOME="$dest/home" TMPDIR="$dest/temp" bash "$GITHUB_WORKSPACE/tools/check-macos-launch.sh" "$app/Contents/MacOS/Videron"
+          shasum -a 256 Videron.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.task == 'package'
+        with:
+          name: Videron-macos-${{ matrix.arch }}
+          path: |
+            output/macos-${{ matrix.arch }}/Videron.zip
+            output/macos-${{ matrix.arch }}/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0

@@ -64,11 +64,13 @@
 
 - [Руководство](docs/guide.ru.md) описывает редакторы, поиск, шифрование, синхронизацию и восстановление данных.
 - [Навигатор по коду](docs/desktop-code.ru.md) поможет найти реализацию функций и тесты.
-- Для [Windows ARM64](docs/windows-arm64.md) и [Linux](docs/linux-arm64.md) есть отдельные инструкции по сборке.
+- Для [Windows ARM64](docs/windows-arm64.md), [Linux](docs/linux-arm64.md) и [macOS](docs/macos-preflight.ru.md) есть отдельные инструкции по сборке.
 
 ## Сборки из исходников
 
-Разработка клиента на Rust идёт в `main`. После изменений кода [GitHub Actions](https://github.com/JordexDef/Videron/actions?query=branch%3Amain) запускает тесты и собирает архивы для Windows x64 и Linux x64. Войдите в GitHub, откройте успешный запуск и скачайте архив с контрольной суммой из **Artifacts**. Это тестовые сборки.
+Разработка клиента на Rust идёт в `main`. После изменений кода [GitHub Actions](https://github.com/JordexDef/Videron/actions?query=branch%3Amain) запускает тесты и собирает архивы для Windows x64, Linux x64 и macOS. Войдите в GitHub, откройте успешный запуск и скачайте архив с контрольной суммой из **Artifacts**. Это тестовые сборки.
+
+**[Сборки для Mac](https://github.com/JordexDef/Videron/actions/workflows/macos.yml?query=branch%3Amain)** · Выберите `arm64` для Apple Silicon или `x86_64` для Intel. Внутри скачанного архива лежит `Videron.zip` с приложением. У тестовых сборок локальная подпись без Developer ID и нотариализации.
 
 Для дополнительных проверок совместимости клонируйте ветку `go` в папку `Videron` рядом с `Videron-Rust`. Для обычной сборки клиента достаточно этого репозитория.
 

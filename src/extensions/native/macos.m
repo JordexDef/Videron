@@ -86,6 +86,7 @@ static BOOL internalDocument(NSString *url, BOOL main, BOOL committed) {
     NSString *source = [NSString stringWithUTF8String:command];
     self.releaseMessage(command);
     [self.view evaluateJavaScript:source completionHandler:^(id result, NSError *error) {
+        (void)result;
         if (error) exit(1);
     }];
 }

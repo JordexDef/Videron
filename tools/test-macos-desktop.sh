@@ -7,6 +7,7 @@ usage() {
     cat <<'HELP'
 Usage: bash tools/test-macos-desktop.sh [options]
 Default: offline debug build, Mach-O checks and synthetic tests.
+  --suite          Run the full Rust test suite in the isolated profile.
   --smoke          Run the hidden-window GPUI checks in a desktop session.
   --pasteboard     Test a new private AppKit pasteboard, never the general one.
   --audio-devices  Enumerate Core Audio inputs without starting capture.
@@ -17,9 +18,10 @@ No option downloads dependencies or uploads results. Never use real data.
 HELP
 }
 die() { printf '%s\n' "$*" >&2; exit 1; }
-smoke=0 pasteboard=0 audio=0 keychain=0 webkit=0 manual=0
+suite=0 smoke=0 pasteboard=0 audio=0 keychain=0 webkit=0 manual=0
 for flag in "$@"; do
     case "$flag" in
+        --suite) suite=1 ;;
         --smoke) smoke=1 ;;
         --pasteboard) pasteboard=1 ;;
         --audio-devices) audio=1 ;;
@@ -140,7 +142,7 @@ run_tests protected_titles synthetic \
     protected_titles_stay_out_of_grids_tabs_previews_and_public_store \
     protected_titles_do_not_treat_locked_drawings_as_private_notes
 
-if (( smoke )); then (cd "$stage/run" && "$exe" --smoke); fi
+if (( suite )); then cargo test --frozen --target "$host"; fi
 if (( pasteboard )); then
     run_tests app opt-in native_clipboard::macos::tests::macos_named_pasteboard_supports_html_and_plain_without_general_clipboard
 fi
@@ -152,11 +154,17 @@ if (( keychain )); then
     cat > "$stage/keychain-runner" <<'RUNNER'
 #!/bin/bash
 set -euo pipefail
-case "$1" in
-    "$CARGO_TARGET_DIR"/*/debug/deps/videron_map-*|"$CARGO_TARGET_DIR"/*/debug/deps/device_keys-*) ;;
-    *) echo 'Refusing to sign an unexpected test binary.' >&2; exit 1 ;;
-esac
-[[ -f $1 && ! -L $1 ]] || exit 1
+# Cargo can put test executables in deps/ or a per-unit build directory.
+# Match the package, exact target, name, hash and physical directory.
+name=${1##*/}
+hash=${name##*-}
+if [[ ! $name =~ ^(videron_map|device_keys)-[0-9a-f]{16}$ ]] ||
+   [[ $1 != "$VD_DEBUG_DIR/deps/$name" &&
+      $1 != "$VD_DEBUG_DIR/build/videron-map/$hash/out/$name" ]] ||
+   [[ ! -f $1 || -L $1 || $(cd -P "${1%/*}" && pwd) != "${1%/*}" ]]; then
+    echo 'Refusing to sign an unexpected test binary.' >&2
+    exit 1
+fi
 if ! /usr/bin/codesign --verify --strict "$1" 2>/dev/null; then
     /usr/bin/codesign --force --sign - "$1"
     /usr/bin/codesign --verify --strict "$1"
@@ -165,6 +173,7 @@ exec "$@"
 RUNNER
     chmod 700 "$stage/keychain-runner"
     (
+        export VD_DEBUG_DIR="$CARGO_TARGET_DIR/$host/debug"
         case "$host" in
             x86_64-*) export CARGO_TARGET_X86_64_APPLE_DARWIN_RUNNER="$stage/keychain-runner" ;;
             aarch64-*) export CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="$stage/keychain-runner" ;;
@@ -176,6 +185,7 @@ fi
 if (( webkit )); then
     run_tests extensions_unix opt-in webkit_container_closes_on_parent_loss_and_rejects_network_and_file_access
 fi
+if (( smoke )); then (cd "$stage/run" && bash "$root/tools/check-macos-launch.sh" "$exe"); fi
 echo 'Requested automated checks passed. Hardware access and manual UX are not implied.'
 if (( manual )); then
     profile="$HOME/Library/Application Support/Videron-Rust"

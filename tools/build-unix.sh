@@ -92,6 +92,7 @@ else
     app="$stage/Videron.app"
     mkdir -p "$app/Contents/MacOS"
     install_font_licenses "$app/Contents/Resources"
+    install -m 644 assets/macos/Videron.icns "$app/Contents/Resources/Videron.icns"
     install -m 755 "$exe" "$app/Contents/MacOS/Videron"
     version=$(awk -F '"' '/^version = "/ { print $2; exit }' Cargo.toml)
     cat > "$app/Contents/Info.plist" <<PLIST
@@ -100,6 +101,7 @@ else
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key><string>Videron</string>
+  <key>CFBundleIconFile</key><string>Videron.icns</string>
   <key>CFBundleExecutable</key><string>Videron</string>
   <key>CFBundleIdentifier</key><string>app.videron.map</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -116,7 +118,7 @@ PLIST
     codesign --force --sign - "$app"
     codesign --verify --deep --strict "$app"
     mkdir -p "$stage/home" "$stage/temp"
-    HOME="$stage/home" TMPDIR="$stage/temp" "$app/Contents/MacOS/Videron" --smoke
+    HOME="$stage/home" TMPDIR="$stage/temp" bash tools/check-macos-launch.sh "$app/Contents/MacOS/Videron"
     ditto -c -k --keepParent "$app" "$stage/Videron.zip"
     mv -f "$stage/Videron.zip" "$destination/"
 fi

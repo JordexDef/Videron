@@ -64,11 +64,13 @@ Connect notes with tags, open folders as smaller maps and zoom in to read a pass
 
 - [Desktop guide](docs/guide.md) covers editing, search, encryption, sync and workspace recovery.
 - [Code guide](docs/desktop-code.md) maps features to source files and tests.
-- [Windows ARM64](docs/windows-arm64.md) and [Linux](docs/linux-arm64.md) have separate build instructions.
+- [Windows ARM64](docs/windows-arm64.md), [Linux](docs/linux-arm64.md) and [macOS](docs/macos-preflight.md) have separate build instructions.
 
 ## Development builds
 
-Rust desktop development happens on `main`. [GitHub Actions](https://github.com/JordexDef/Videron/actions?query=branch%3Amain) runs tests and packages Windows x64 and Linux x64 builds after code changes. Sign in to GitHub and open a successful run to download the package and its SHA-256 checksum under **Artifacts**. These builds are for testing.
+Rust desktop development happens on `main`. [GitHub Actions](https://github.com/JordexDef/Videron/actions?query=branch%3Amain) runs tests and packages Windows x64, Linux x64 and macOS builds after code changes. Sign in to GitHub and open a successful run to download the package and its SHA-256 checksum under **Artifacts**. These builds are for testing.
+
+**[Mac builds](https://github.com/JordexDef/Videron/actions/workflows/macos.yml?query=branch%3Amain)** · Choose `arm64` for Apple silicon or `x86_64` for Intel. Extract the download and open the enclosed `Videron.zip`. Test builds are signed ad hoc without Developer ID or notarization.
 
 For optional compatibility tests, clone the `go` branch into a sibling folder named `Videron` next to `Videron-Rust`. The desktop build works with this checkout alone.
 
