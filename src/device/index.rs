@@ -101,18 +101,28 @@ impl<'a> Slot<'a> {
         #[cfg(unix)]
         let file: File = {
             use rustix::fs::{Mode, OFlags, openat};
-            openat(
-                &self.root.handle,
-                ".lock",
-                OFlags::RDWR
-                    | OFlags::CREATE
-                    | OFlags::CLOEXEC
-                    | OFlags::NOFOLLOW
-                    | OFlags::NONBLOCK,
-                Mode::from_bits_truncate(0o600),
-            )
-            .map_err(|_| ACCESS)?
-            .into()
+            let open = || {
+                openat(
+                    &self.root.handle,
+                    ".lock",
+                    OFlags::RDWR
+                        | OFlags::CREATE
+                        | OFlags::CLOEXEC
+                        | OFlags::NOFOLLOW
+                        | OFlags::NONBLOCK,
+                    Mode::from_bits_truncate(0o600),
+                )
+            };
+            let fd = open();
+            // Darwin can return ENOENT to the losing openat(O_CREAT) calls
+            // when several windows create the first lock together. Retry once
+            // against the same pinned directory with all safeguards intact.
+            #[cfg(target_os = "macos")]
+            let fd = match fd {
+                Err(rustix::io::Errno::NOENT) => open(),
+                other => other,
+            };
+            fd.map_err(|_| ACCESS)?.into()
         };
         if !file.metadata().map_err(|_| ACCESS)?.is_file() {
             return Err(ACCESS);
@@ -468,11 +478,15 @@ mod tests {
         let dir = tmp.path().join("saved-unlock");
         let target = "a".repeat(64);
         let mock = Mock::default();
+        let start = std::sync::Barrier::new(4);
         thread::scope(|s| {
             for n in 0..4 {
-                let (dir, target, mock) = (&dir, &target, &mock);
+                let (dir, target, mock, start) = (&dir, &target, &mock, &start);
                 s.spawn(move || {
-                    let slot = Slot::open(dir, target, true).unwrap().unwrap();
+                    let slot = Slot::open(dir, target, true);
+                    // Race the first .lock creation even on a fast test machine.
+                    start.wait();
+                    let slot = slot.unwrap().unwrap();
                     mock.enroll(&slot, &[n]).unwrap();
                 });
             }

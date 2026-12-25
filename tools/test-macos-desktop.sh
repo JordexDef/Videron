@@ -84,6 +84,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+account_home=$HOME
 export HOME="$stage/home" TMPDIR="$stage/tmp" CARGO_TARGET_DIR="$stage/target"
 export GOPATH="$stage/go" GOCACHE="$stage/go-cache"
 mkdir -p "$HOME/Library/Application Support" "$TMPDIR" "$stage/run/output"
@@ -165,21 +166,30 @@ if [[ ! $name =~ ^(videron_map|device_keys)-[0-9a-f]{16}$ ]] ||
     echo 'Refusing to sign an unexpected test binary.' >&2
     exit 1
 fi
-if ! /usr/bin/codesign --verify --strict "$1" 2>/dev/null; then
-    /usr/bin/codesign --force --sign - "$1"
-    /usr/bin/codesign --verify --strict "$1"
+/usr/bin/codesign --force --sign - "$1"
+/usr/bin/codesign --verify --strict "$1"
+# Security.framework cannot find the user default keychain under a fake
+# HOME. Only these explicitly selected tests may use the account home.
+export HOME="$VD_KEYCHAIN_HOME"
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+    exec bash "$VD_KEYCHAIN_FIXTURE" "$@"
 fi
 exec "$@"
 RUNNER
     chmod 700 "$stage/keychain-runner"
     (
+        export VD_KEYCHAIN_HOME="$account_home" VD_KEYCHAIN_FIXTURE="$root/tools/with-ci-keychain.sh"
         export VD_DEBUG_DIR="$CARGO_TARGET_DIR/$host/debug"
         case "$host" in
             x86_64-*) export CARGO_TARGET_X86_64_APPLE_DARWIN_RUNNER="$stage/keychain-runner" ;;
             aarch64-*) export CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="$stage/keychain-runner" ;;
         esac
         run_tests lib opt-in device::native::tests::native_credential_round_trip
-        run_tests device_keys opt-in released_workspace_and_note_reopen_and_revoke_independently
+        run_tests device_keys opt-in \
+            released_workspace_and_note_reopen_and_revoke_independently \
+            same_note_id_and_ciphertext_in_another_inline_space_stay_locked \
+            saved_workspace_rejects_replaced_key_and_detached_history \
+            deleting_a_working_copy_forgets_only_its_workspace_and_note_keys
     )
 fi
 if (( webkit )); then
