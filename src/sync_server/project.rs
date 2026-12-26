@@ -430,7 +430,10 @@ fn staging(dir: &Path) -> Result<tempfile::TempDir> {
         .map_err(|_| Error::Local)
 }
 fn local<T>(value: std::result::Result<T, &'static str>) -> Result<T> {
-    value.map_err(|_| Error::Local)
+    value.map_err(|err| match err {
+        crate::legacy_history::CHANGED => Error::Changed,
+        _ => Error::Local,
+    })
 }
 impl Project {
     pub fn new(dir: &Path, access: &Access, id: &str, cancel: Cancel) -> Self {

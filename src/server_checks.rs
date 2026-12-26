@@ -188,12 +188,7 @@ async fn server_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
             check_manual_copy(h, cx).await;
             return;
         }
-        if step == "return" {
-            // Deliberately do not choose a server project again. The saved
-            // link must resume the original working copy after login.
-            h.update(cx, |v, w, cx| v.dismiss_session_menu(w, cx))
-                .unwrap();
-        } else {
+        if step != "return" {
             catalog(h, cx, Catalog::ServerProject(String::new()));
             if step == "publish" {
                 wait_for(h, cx, "confirm first publication", |v| {
@@ -226,7 +221,14 @@ async fn server_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
             assert_eq!(v.library.server.form.error, None);
             assert_eq!(v.library.server.transfer.error, None);
             assert_eq!(v.io.shared.error, None);
-            !v.access.menu && v.server_delivered() && matches_note(v, expected)
+            // A returning user can wait on the status page after login.
+            // The peer's edit must appear without dismissing the dialog.
+            if step == "return" {
+                assert!(v.access.menu && matches!(v.library.page, library_ui::Page::Server));
+            } else if v.access.menu {
+                return false;
+            }
+            v.server_delivered() && matches_note(v, expected)
         })
         .await;
         if audit.is_some() {
@@ -358,8 +360,10 @@ async fn server_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
                 .await;
             filter_snapshot(h, cx, "server-visit-dark");
         } else {
-            menu(h, cx);
-            catalog(h, cx, Catalog::Server);
+            if step != "return" {
+                menu(h, cx);
+                catalog(h, cx, Catalog::Server);
+            }
             cx.background_executor()
                 .timer(Duration::from_millis(220))
                 .await;

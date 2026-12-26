@@ -97,6 +97,26 @@ impl Watch {
 }
 
 impl MapView {
+    // Login and a manual sync both finish on this page. A linked copy must
+    // be able to apply downloads while its status is visible, without
+    // resetting a project form or interrupting a management operation.
+    fn viewing_sync_status(&self) -> bool {
+        let server = &self.library.server;
+        self.access.menu
+            && matches!(self.library.page, library_ui::Page::Server)
+            && server.online()
+            && !server.busy
+            && !server.form.active()
+            && server.form.error.is_none()
+            && server.devices.is_none()
+            && server.audit.is_none()
+            && server.backups.is_none()
+            && !server.transfer.busy
+            && server.transfer.link.as_ref().is_some_and(|link| {
+                server.permits(link) && self.io.store.as_ref().is_some_and(|s| link.matches(s))
+            })
+    }
+
     // Drop a delayed result whenever the tab, lock state, draft, or operation
     // changed. A new check will be made from the latest store and board.
     fn folder_available(&self, cx: &App) -> bool {
@@ -124,6 +144,7 @@ impl MapView {
             && !self.tasks.open
             && (!self.access.menu
                 || matches!(self.library.page, library_ui::Page::Sync)
+                || self.viewing_sync_status()
                 || self
                     .library
                     .server
@@ -486,6 +507,7 @@ impl MapView {
         cx: &mut Context<Self>,
     ) {
         let window = w.window_handle();
+        let keep_status = self.viewing_sync_status();
         self.access.writing = true;
         self.io.shared.busy = true;
         self.io.busy = Some("Применяю изменения папки…");
@@ -531,7 +553,7 @@ impl MapView {
                             let floating = v.explorer.pane.open;
                             let camera = v.scene().camera;
                             let tabs = v.take_tab_state();
-                            if v.access.menu {
+                            if v.access.menu && !keep_status {
                                 v.dismiss_session_menu(w, cx)
                             }
                             // Installing a merged projection of this same copy

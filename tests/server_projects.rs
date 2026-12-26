@@ -214,9 +214,16 @@ fn two_clients() {
         let prior = fa.store.public_title(one).unwrap().to_owned();
         let title = format!("{prior}x");
         let before = fs::metadata(la.path()).unwrap().len();
+        let stale = fa.store.clone();
         fa.store.rename(one, None, &title).unwrap();
         assert_eq!(fa.store.public_title(two), Some("Note 1"));
         fa.store.save(&Layout::capture(&fa.file.maps)).unwrap();
+        // A worker started before the save sees a new snapshot on disk.
+        // Reject it without reporting a folder permission failure.
+        assert!(matches!(
+            project_a.exchange(&la, &stale, &mut Cache::default()),
+            Err(Error::Changed)
+        ));
         let after = fs::metadata(la.path()).unwrap().len();
         let delta = project_a.exchange(&la, &fa.store, &mut xa).unwrap();
         assert!(delta.uploaded > 0 && delta.uploaded < stats.uploaded);
