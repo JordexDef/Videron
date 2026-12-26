@@ -22,6 +22,27 @@ pub(super) enum AfterWrite {
     Discard,
 }
 
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(super) enum Feedback {
+    Idle,
+    Queued,
+    Writing,
+    Saved,
+    Failed,
+}
+
+impl Feedback {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Idle => "Сохранить",
+            Self::Queued => "Изменено",
+            Self::Writing => "Сохраняю…",
+            Self::Saved => "Сохранено",
+            Self::Failed => "Повторить сохранение",
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Queue {
     board: u64,
@@ -74,15 +95,28 @@ impl Queue {
     pub fn dirty(&self) -> bool {
         self.first.is_some() || self.running
     }
-    pub fn label(&self) -> &'static str {
-        if self.error.is_some() {
-            "Повторить"
-        } else if self.running {
-            "Сохраняю…"
+    // A staged draft can wait for the user indefinitely. Only an active
+    // write gets a progress indicator, and only a clean save gets a check.
+    pub(super) fn feedback(&self) -> Feedback {
+        // Retain a previous failure until the retry commits, but display
+        // progress while that retry is actually writing.
+        if self.running {
+            Feedback::Writing
+        } else if self.error.is_some() {
+            Feedback::Failed
+        } else if self.first.is_some() {
+            Feedback::Queued
         } else if self.saved() {
-            "Сохранено"
+            Feedback::Saved
         } else {
-            "Сохранить"
+            Feedback::Idle
+        }
+    }
+    pub fn label(&self) -> &'static str {
+        match self.feedback() {
+            Feedback::Failed => "Повторить",
+            Feedback::Queued => "Сохранить",
+            other => other.label(),
         }
     }
     pub fn reset(&mut self, board: u64, saved: bool) {
@@ -402,6 +436,33 @@ mod tests {
         q.error = Some("changed");
         q.retry_write(now);
         assert!(q.dirty() && !q.staged() && !q.saved());
+    }
+
+    #[test]
+    fn queued_drafts_do_not_spin_and_clean_loads_do_not_claim_a_new_save() {
+        use super::Feedback;
+        let mut q = Queue::default();
+        q.reset(0, false);
+        assert_eq!(q.feedback(), Feedback::Idle);
+        q.touch(Instant::now());
+        assert_eq!(q.feedback(), Feedback::Queued);
+        q.running = true;
+        assert_eq!(q.feedback(), Feedback::Writing);
+        q.running = false;
+        q.staged_seq = Some(q.seq);
+        assert_eq!(q.feedback(), Feedback::Queued);
+        q.error = Some("disk");
+        assert_eq!(q.feedback(), Feedback::Failed);
+        q.retry_write(Instant::now());
+        q.running = true;
+        assert_eq!(q.feedback(), Feedback::Writing);
+        assert_eq!(q.error, Some("disk"));
+        q.running = false;
+        assert_eq!(q.feedback(), Feedback::Failed);
+        q.reset(0, true);
+        assert_eq!(q.feedback(), Feedback::Saved);
+        q.touch(Instant::now());
+        assert_eq!(q.feedback(), Feedback::Queued);
     }
 
     #[test]

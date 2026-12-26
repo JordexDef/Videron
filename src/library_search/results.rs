@@ -237,7 +237,7 @@ impl MapView {
                             .when(!pending, |d| d.cursor_pointer())
                             .when(selected, |d| d.bg(rgb(pal.active)))
                             .when(!selected && !pending, |d| {
-                                d.hover(move |d| d.bg(rgb(pal.line)))
+                                d.hover(move |d| d.bg(rgb(pal.hover())))
                             })
                             .child(crate::tab_icon::note_with_icon(kind, None, pal.muted))
                             .child(

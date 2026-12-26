@@ -263,7 +263,7 @@ impl MapView {
                     },
                 )
             }
-        } else if self.io.auto.error.is_some() {
+        } else if self.io.auto.feedback() == crate::autosave::Feedback::Failed {
             (
                 Icon::Alert,
                 "Не удалось сохранить",
@@ -274,7 +274,7 @@ impl MapView {
                 },
             )
         } else if self.io.auto.dirty() {
-            (Icon::Clock, "Сохраняю…", pal.muted)
+            (Icon::Clock, self.io.auto.feedback().label(), pal.muted)
         } else if shared && self.library.server.denied {
             (Icon::Folder, "Сохранено локально", pal.muted)
         } else if paused {
@@ -389,7 +389,9 @@ impl MapView {
         let working = !self.access.menu
             && !self.io.blocked()
             && matches!(mark, Icon::Clock)
-            && (sync.busy || self.io.auto.running || (!paused && server.transfer.busy));
+            && (sync.busy
+                || self.io.auto.running
+                || (!self.io.auto.dirty() && !paused && server.transfer.busy));
         let status_label = crate::tr(label);
         let status = div()
             .h(px(48.))
@@ -442,6 +444,7 @@ impl MapView {
                     } else if working {
                         crate::activity::inline("storage-progress", pal)
                             .after(150)
+                            .pending(icon(Icon::Clock, 16., tint))
                             .into_any_element()
                     } else {
                         icon(mark, 17., tint).into_any_element()

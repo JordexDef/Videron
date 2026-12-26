@@ -697,6 +697,11 @@ impl MapView {
     ) -> AnyElement {
         let d = &self.drawing;
         let style = self.selection_style();
+        let tool_button = |id, label, action, active: bool, cx: &mut Context<Self>| {
+            let button = button_frame(id, label, Action::Ink(action), false, pal, cx)
+                .aria_toggled(active.into());
+            library_tools::tool_feedback(button, active, pal)
+        };
         let compact = width < 880.;
         let panel = div()
             .max_w_full()
@@ -722,12 +727,11 @@ impl MapView {
             ("caption", "Текст", Tool::Text),
             ("eraser", "Ластик", Tool::Erase),
         ] {
-            tools = tools.child(button(
+            tools = tools.child(tool_button(
                 id,
                 label,
-                Action::Ink(InkAction::Tool(tool)),
+                InkAction::Tool(tool),
                 d.tool == tool,
-                pal,
                 cx,
             ));
         }
@@ -745,7 +749,7 @@ impl MapView {
                         pal.panel
                     }))
                     .cursor_pointer()
-                    .hover(move |s| s.bg(rgb(pal.line)))
+                    .hover(move |s| s.bg(rgb(pal.hover())))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -774,11 +778,11 @@ impl MapView {
                     .px_1()
                     .cursor_pointer()
                     .rounded_md()
-                    .when(
-                        matches!(style.color, InkColor::Rgb(_)) || self.color_edit.is_some(),
-                        |b| b.bg(rgb(pal.active)),
-                    )
-                    .hover(move |s| s.bg(rgb(pal.line)))
+                    .map(|b| {
+                        let custom =
+                            matches!(style.color, InkColor::Rgb(_)) || self.color_edit.is_some();
+                        library_tools::tool_feedback(b, custom, pal)
+                    })
                     .child(
                         div()
                             .size(px(14.))
@@ -821,12 +825,11 @@ impl MapView {
                 pal,
                 cx,
             ))
-            .child(button(
+            .child(tool_button(
                 "glow",
                 "Свечение",
-                Action::Ink(InkAction::Glow),
+                InkAction::Glow,
                 style.glow,
-                pal,
                 cx,
             ))
             .child(split(pal))

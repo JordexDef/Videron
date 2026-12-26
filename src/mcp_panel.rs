@@ -250,7 +250,7 @@ impl MapView {
                                 p,
                                 cx,
                             )
-                            .bg(rgb(p.active)),
+                            .filled(p),
                         )
                     })
                     .child(command(

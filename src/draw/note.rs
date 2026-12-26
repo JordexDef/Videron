@@ -227,6 +227,18 @@ impl Marker {
         }
     }
 
+    // Hover hints at the next target. Selection keeps the stronger ring,
+    // even while the pointer is over the selected note.
+    fn pointer_ring(pal: Palette, selected: bool, hovered: bool) -> Option<(u32, f32, f32)> {
+        if selected {
+            Some((pal.accent(), 3.5, 2.))
+        } else if hovered {
+            Some((pal.related(), 2., 1.35))
+        } else {
+            None
+        }
+    }
+
     pub fn paint(
         &self,
         window: &mut Window,
@@ -237,20 +249,8 @@ impl Marker {
     ) {
         let c = self.center;
         let r = self.r;
-        if selected || hovered {
-            symbol(
-                window,
-                c,
-                r + if selected { 3.5 } else { 2. },
-                self.shape,
-                pal.bg,
-                if selected {
-                    pal.accent()
-                } else {
-                    pal.highlight
-                },
-                if selected { 2. } else { 1.35 },
-            );
+        if let Some((ink, offset, width)) = Self::pointer_ring(pal, selected, hovered) {
+            symbol(window, c, r + offset, self.shape, pal.bg, ink, width);
         }
         if let Some(ratio) = self.task.progress {
             progress(window, c, r + 6.5, ratio, pal);
@@ -560,6 +560,22 @@ mod tests {
                     assert_eq!(scene.hit(*a * (tip + 0.01)), None);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn hover_is_visible_but_never_overrides_selection() {
+        use crate::draw::{DARK, LIGHT, Palette};
+        for pal in [DARK, LIGHT] {
+            let ring = |selected, hovered| Marker::pointer_ring(pal, selected, hovered);
+            assert!(ring(false, false).is_none());
+            assert_eq!(ring(true, true), ring(true, false));
+            let (hover, offset, width) = ring(false, true).unwrap();
+            let (selected, gap, weight) = ring(true, false).unwrap();
+            assert!(offset < gap && width < weight);
+            let contrast = Palette::contrast_ratio(pal.bg, hover);
+            assert!(contrast >= 3.);
+            assert!(Palette::contrast_ratio(pal.bg, selected) > contrast * 1.5);
         }
     }
 

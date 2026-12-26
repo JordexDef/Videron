@@ -186,8 +186,8 @@ fn protected_title_checks(h: WindowRef, cx: &mut AsyncApp) {
                     for (ms, reduced) in [
                         (0, true),
                         (0, false),
-                        (700, false),
-                        (3000, false),
+                        (400, false),
+                        (1150, false),
                         (6000, false),
                     ] {
                         cx.set_global(Sample {
@@ -199,10 +199,10 @@ fn protected_title_checks(h: WindowRef, cx: &mut AsyncApp) {
                         cx.remove_global::<Sample>();
                         assert_eq!(
                             w.simulate_next_frame(cx),
-                            usize::from(!reduced && moving && ms < 3000),
+                            usize::from(!reduced && moving && ms < 1150),
                             "{theme} {name} {ms} reduced={reduced}"
                         );
-                        if ms == 700 && (moving || name == "idle") {
+                        if ms == 400 && (moving || name == "idle") {
                             w.render_to_image()
                                 .unwrap()
                                 .save(format!("output/protected-titles-{name}-{theme}.png"))

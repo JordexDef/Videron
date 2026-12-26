@@ -18,7 +18,7 @@ pub(super) enum ToolsMenu {
     View,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Icon {
     Quick,
     Data,
@@ -281,6 +281,49 @@ fn control(id: &'static str, tip: &'static str, p: Palette) -> Stateful<Div> {
         .tooltip(move |_, cx| cx.new(move |_| Hint(tip, p)).into())
 }
 
+// The hand temporarily owns pointer input while Space is held, even when
+// the link tool retains its first note.
+fn pointer_tool(pan: bool, linking: bool) -> Icon {
+    if pan {
+        Icon::Hand
+    } else if linking {
+        Icon::Link
+    } else {
+        Icon::Select
+    }
+}
+
+// Keep the selected tool distinct from a neighbouring hover in either
+// theme. The underline is out of flow, so toggling never moves hit targets.
+pub(super) fn tool_feedback(button: Stateful<Div>, active: bool, p: Palette) -> Stateful<Div> {
+    if active {
+        button
+            .relative()
+            .bg(rgb(p.selection()))
+            .text_color(rgb(p.accent()))
+            .child(
+                div()
+                    .absolute()
+                    .bottom(px(2.))
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .w(px(10.))
+                            .h(px(2.))
+                            .rounded_full()
+                            .bg(rgb(p.accent())),
+                    ),
+            )
+    } else {
+        button
+            .hover(move |b| b.bg(rgb(p.hover())))
+            .active(move |b| b.bg(rgb(p.active)))
+    }
+}
+
 fn action(
     id: &'static str,
     tip: &'static str,
@@ -296,11 +339,7 @@ fn action(
         .min_w(px(29.))
         .h(px(29.))
         .rounded(px(7.))
-        .when(active, |b| {
-            b.bg(rgb(p.selection())).text_color(rgb(p.accent()))
-        })
-        .hover(move |b| b.bg(rgb(if active { p.selection() } else { p.line })))
-        .active(move |b| b.bg(rgba(0x88888855)))
+        .map(|b| tool_feedback(b, active, p))
         .on_click(cx.listener(move |v, e: &ClickEvent, w, cx| {
             // The dock occludes the root's pointer-focus handler.
             if matches!(a, Action::Zoom(_) | Action::Reset | Action::Fit)
@@ -345,7 +384,11 @@ impl MapView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let scene = self.scene();
-        let pan = self.hand || self.space;
+        let tool = pointer_tool(self.hand || self.space, self.connect.is_some());
+        let pick = tool == Icon::Select;
+        let pan = tool == Icon::Hand;
+        let link = tool == Icon::Link;
+        let view_open = self.tools == Some(ToolsMenu::View);
         let compact = self.explorer.pane.open || self.selected_grid.is_some() || selected;
         let create = surface(p)
             .top(px(18.))
@@ -383,7 +426,9 @@ impl MapView {
                 .when(self.tools == Some(ToolsMenu::Create), |b| {
                     b.bg(rgba(0x88888844))
                 })
-                .hover(|b| b.bg(rgba(0x88888833)))
+                .when(self.tools != Some(ToolsMenu::Create), |b| {
+                    b.hover(|b| b.bg(rgba(0x88888833)))
+                })
                 .child(icon(Icon::Down, p.bg)),
             );
         let view = surface(p)
@@ -392,35 +437,33 @@ impl MapView {
             .rounded(px(10.))
             .overflow_hidden()
             .child(
-                toggle(ToolsMenu::View, self.tools == Some(ToolsMenu::View), p, cx)
+                toggle(ToolsMenu::View, view_open, p, cx)
                     .h(px(33.))
                     .px(px(11.))
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .when(self.tools == Some(ToolsMenu::View), |b| b.bg(rgb(p.line)))
-                    .hover(move |b| b.bg(rgb(p.line)))
-                    .child(icon(Icon::Sliders, p.text))
+                    .when(view_open, |b| {
+                        b.bg(rgb(p.selection())).text_color(rgb(p.accent()))
+                    })
+                    .when(!view_open, |b| b.hover(move |b| b.bg(rgb(p.hover()))))
+                    .child(icon(
+                        Icon::Sliders,
+                        if view_open { p.accent() } else { p.text },
+                    ))
                     .child(crate::tr("Вид")),
             );
         let tool_ink = |active| if active { p.accent() } else { p.text };
         let mut left = dock(p)
             .left(px(23.))
             .child(
-                action(
-                    "pick",
-                    "Выделить",
-                    Action::Hand(false),
-                    !pan && self.connect.is_none(),
-                    p,
-                    cx,
-                )
-                .child(icon(Icon::Select, tool_ink(!pan && self.connect.is_none())))
-                .when(!compact, |b| {
-                    b.px(px(7.))
-                        .gap(px(5.))
-                        .text_size(px(11.5))
-                        .child(crate::tr("Выделить"))
-                }),
+                action("pick", "Выделить", Action::Hand(false), pick, p, cx)
+                    .child(icon(Icon::Select, tool_ink(pick)))
+                    .when(!compact, |b| {
+                        b.px(px(7.))
+                            .gap(px(5.))
+                            .text_size(px(11.5))
+                            .child(crate::tr("Выделить"))
+                    }),
             )
             .child(
                 action(
@@ -439,11 +482,11 @@ impl MapView {
                         "connect",
                         "Связать заметки · L",
                         Action::Connect,
-                        self.connect.is_some(),
+                        link,
                         p,
                         cx,
                     )
-                    .child(icon(Icon::Link, tool_ink(self.connect.is_some()))),
+                    .child(icon(Icon::Link, tool_ink(link))),
                 )
             })
             .child(divider(p))
@@ -758,10 +801,12 @@ impl MapView {
                 .gap(px(9.))
                 .rounded(px(5.))
                 .when(self.tool_cursor == Some(i), |r| {
-                    r.bg(rgb(p.active)).font_weight(FontWeight::SEMIBOLD)
+                    r.bg(rgb(p.selection())).font_weight(FontWeight::SEMIBOLD)
                 })
                 .cursor_pointer()
-                .hover(move |r| r.bg(rgb(p.line)))
+                .when(self.tool_cursor != Some(i), |r| {
+                    r.hover(move |r| r.bg(rgb(p.hover())))
+                })
         };
         match which {
             ToolsMenu::Create => {
@@ -834,6 +879,35 @@ impl MapView {
                         .on_click(cx.listener(|v, _, w, cx| v.open_route_menu(w, cx))),
                 )
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Icon, pointer_tool};
+    use crate::draw::{DARK, LIGHT, Palette};
+
+    #[test]
+    fn pan_takes_precedence_over_the_link_tool_only_while_held() {
+        assert!(pointer_tool(false, false) == Icon::Select);
+        assert!(pointer_tool(true, false) == Icon::Hand);
+        assert!(pointer_tool(true, true) == Icon::Hand);
+        assert!(pointer_tool(false, true) == Icon::Link);
+    }
+
+    #[test]
+    fn only_the_current_tool_has_a_persistent_selection_fill() {
+        use gpui::{Hsla, InteractiveElement, Styled, div, rgb};
+        for p in [DARK, LIGHT] {
+            let fill = |active| -> Option<Hsla> {
+                let mut button = super::tool_feedback(div().id("map-tool"), active, p);
+                button.style().background.as_ref()?.color()?.as_solid()
+            };
+            assert_eq!(fill(false), None);
+            assert_eq!(fill(true), Some(Hsla::from(rgb(p.selection()))));
+            assert_ne!(fill(true), Some(Hsla::from(rgb(p.hover()))));
+            assert!(Palette::contrast_ratio(p.accent(), p.selection()) >= 4.5);
         }
     }
 }

@@ -147,7 +147,7 @@ impl MapView {
             .when_some(self.library.shared_note.as_ref(), |d, a| {
                 d.child(
                     session_panel::password_control("agent-access", p)
-                        .bg(rgb(p.active))
+                        .filled(p)
                         .max_w(px(if wide { 144. } else { 96. }))
                         .child(div().size(px(7.)).rounded_full().bg(rgb(
                             match a.acp.as_ref().map(|s| s.status()) {

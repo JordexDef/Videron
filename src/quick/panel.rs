@@ -298,7 +298,7 @@ impl MapView {
             );
         if let Phase::Offer { alternate } = job.phase {
             strip = strip.child(watch(
-                control("speech-confirm", pal, true)
+                crate::session_panel::filled_action("speech-confirm", pal)
                     .relative()
                     .child(crate::tr("Скачать"))
                     .on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
@@ -312,7 +312,7 @@ impl MapView {
         }
         if listen {
             strip = strip.child(watch(
-                control("speech-stop", pal, true)
+                crate::session_panel::filled_action("speech-stop", pal)
                     .relative()
                     .gap_1()
                     .child(div().size(px(8.)).rounded(px(1.5)).bg(rgb(pal.text)))
@@ -528,7 +528,7 @@ impl MapView {
                                             })),
                                     )
                                     .child(
-                                        control("quick-back", pal, true)
+                                        crate::session_panel::filled_action("quick-back", pal)
                                             .child(crate::tr("Вернуться"))
                                             .on_click(cx.listener(|v, _, w, cx| {
                                                 v.resume_quick_exit(w, cx)
@@ -580,7 +580,7 @@ impl MapView {
                                 "entry-abandon",
                             ))
                             .child(watch(
-                                control("entry-continue", pal, true)
+                                crate::session_panel::filled_action("entry-continue", pal)
                                     .relative()
                                     .child(crate::tr("Продолжить"))
                                     .on_click(

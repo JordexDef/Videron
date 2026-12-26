@@ -28,8 +28,17 @@ try {
         # CI has no interactive desktop. Reuse the release dependencies for packaging.
         cargo test --locked --release --lib --test profile --test legacy_history
         if ($LASTEXITCODE) {throw 'Library or profile tests failed.'}
-        # These UI tests check layout and keyboard routing without opening a window.
-        cargo test --locked --release --bin videron-map -- editor::bar::layout_tests editor::input::motion_tests ink_text::tests library_panel::help::tests shortcuts::tests
+        # Exercise the shared UI and rendering code without creating a desktop window.
+        $uiTests = @(
+            'editor::bar::layout_tests', 'editor::input::motion_tests', 'ink_text::tests',
+            'library_panel::help::tests', 'shortcuts::tests', 'editor::bar::color_tests',
+            'workspace_tasks::sources::tests', 'draw::palette::tests', 'draw::note::tests',
+            'display::tests', 'display::global_search', 'session_panel::motion::tests',
+            'editor_host::header::tests', 'autosave::tests', 'activity::tests', 'ink_paint::tests',
+            'library_tools::tests', 'protected_title::tests', 'map_transition::tests',
+            'lines::tests'
+        )
+        cargo test --locked --release --bin videron-map -- @uiTests
     } else {
         cargo test --locked
     }

@@ -448,6 +448,15 @@ async fn display_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
         })
         .unwrap();
     click_filter(h, cx, "sidebar-settings");
+    // Simulate the accessibility override without changing host preferences.
+    cx.update(|cx| cx.set_reduce_motion(true));
+    h.read_with(cx, |v, cx| {
+        assert!(crate::display::reduced_motion(cx) && v.reduced_motion(cx));
+        assert!(!Display::options(cx).reduce_motion);
+    })
+    .unwrap();
+    shot(cx, "system-motion");
+    cx.update(|cx| cx.set_reduce_motion(false));
     click_filter(h, cx, if dark { "theme-dark" } else { "theme-light" });
     os(cx, !dark, dark);
     click_filter(h, cx, "theme-system");

@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 const SESSION: Duration = Duration::from_millis(140);
 const EDITOR: Duration = Duration::from_millis(120);
+const PRESS: Duration = Duration::from_millis(64);
 
 #[derive(Clone, Copy)]
 struct Transition {
@@ -84,7 +85,8 @@ impl<const N: usize> Tween<N> {
             self.to
         } else {
             let t = elapsed.as_secs_f32() / self.transition.duration.as_secs_f32();
-            std::array::from_fn(|i| mix(self.from[i], self.to[i], t))
+            let eased = t * t * (3. - 2. * t);
+            std::array::from_fn(|i| mix(self.from[i], self.to[i], eased))
         };
         if self.to != to {
             self.from = current;
@@ -114,6 +116,7 @@ impl Transition {
 
 pub(crate) struct Button {
     inner: Stateful<Div>,
+    rest: Hsla,
     hover: Hsla,
     press: Hsla,
     transition: Transition,
@@ -127,6 +130,7 @@ impl Button {
     pub(crate) fn frame(inner: Stateful<Div>, p: Palette) -> Self {
         Self {
             inner,
+            rest: transparent_black(),
             hover: transparent_black(),
             press: transparent_black(),
             transition: Transition {
@@ -168,7 +172,8 @@ impl Button {
             .active(|d| d);
         Self {
             inner,
-            hover: rgb(p.line).into(),
+            rest: transparent_black(),
+            hover: rgb(p.hover()).into(),
             press: rgb(p.active).into(),
             transition: Transition {
                 duration,
@@ -180,8 +185,31 @@ impl Button {
         }
     }
 
+    // A filled action needs pointer feedback even at rest. A persistent
+    // selection, such as a tool or tab, retains its own caller-supplied fill.
+    pub(crate) fn filled(mut self, p: Palette) -> Self {
+        self.rest = rgb(p.active).into();
+        self.hover = mix(self.rest, rgb(p.text).into(), 0.06);
+        self.press = mix(self.rest, rgb(p.text).into(), 0.12);
+        self
+    }
+
     fn prepare(&mut self, reduced: bool) {
-        self.transition.immediate |= reduced || self.inner.style().opacity.is_some_and(|o| o < 1.);
+        let dimmed = self.inner.style().opacity.is_some_and(|o| o < 1.);
+        self.transition.immediate |= reduced || dimmed;
+        if dimmed {
+            self.hover = self.rest;
+            self.press = self.rest;
+            self.primary = false;
+        }
+    }
+
+    fn fill_transition(&mut self) -> Transition {
+        let mut transition = self.transition;
+        if self.inner.interactivity().active == Some(true) {
+            transition.duration = PRESS;
+        }
+        transition
     }
 
     fn background(&mut self, hovered: bool) -> Option<Hsla> {
@@ -204,7 +232,7 @@ impl Button {
         } else if hovered {
             self.hover
         } else {
-            transparent_black()
+            self.rest
         })
     }
 }
@@ -307,7 +335,7 @@ impl Element for Button {
             && hitbox.as_ref().is_some_and(|h| h.is_hovered(window));
         let mut changing = self.changing_label;
         if let Some(target) = self.background(hovered) {
-            let ([bg], animating) = self.transition.sample(id, window, [target]);
+            let ([bg], animating) = self.fill_transition().sample(id, window, [target]);
             self.inner.style().background = (!bg.is_transparent()).then(|| bg.into());
             changing |= animating;
         }
@@ -431,6 +459,44 @@ mod tests {
     }
 
     #[test]
+    fn filled_actions_react_to_hover_and_short_clicks_without_changing_selection() {
+        for p in [DARK, LIGHT] {
+            let make = || super::super::filled_action("apply", p);
+            let mut action = make();
+            let rest = action.background(false).unwrap();
+            let hover = action.background(true).unwrap();
+            assert_eq!(rest, rgb(p.active).into());
+            assert_ne!(rest, hover);
+            assert_eq!(action.fill_transition().duration, SESSION);
+            action.interactivity().active = Some(true);
+            let press = action.background(true).unwrap();
+            assert_ne!(press, hover);
+            assert_ne!(press, rest);
+            assert_eq!(action.fill_transition().duration, PRESS);
+            let mut selected = Button::session("selected", p, true);
+            assert_eq!(selected.background(true), Some(rest));
+            for disabled in [false, true] {
+                let mut b = if disabled {
+                    make().opacity(0.45)
+                } else {
+                    make()
+                };
+                b.prepare(true);
+                assert!(b.fill_transition().immediate);
+                assert_eq!(
+                    b.background(true),
+                    Some(if disabled { rest } else { hover })
+                );
+                b.interactivity().active = Some(true);
+                assert_eq!(
+                    b.background(true),
+                    Some(if disabled { rest } else { press })
+                );
+            }
+        }
+    }
+
+    #[test]
     fn toolbar_button_preserves_styles_and_geometry_in_both_widths() {
         for p in [DARK, LIGHT] {
             for width in [92., 120.] {
@@ -447,7 +513,7 @@ mod tests {
                         .w(px(width))
                         .justify_between()
                         .text_color(rgb(p.text));
-                    let expected = if selected { p.active } else { p.line };
+                    let expected = if selected { p.active } else { p.hover() };
                     assert_eq!(button.background(true), Some(rgb(expected).into()));
                     assert_eq!(button.style(), reference.style());
                     button.interactivity().active = Some(true);

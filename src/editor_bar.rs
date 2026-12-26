@@ -70,6 +70,22 @@ const DARK_COLORS: &[(&str, &str)] = &[
     ("#e99ac1", "Розовый"),
 ];
 
+// Notes store literal hex values. Resolve just the paired presets at display
+// time, leaving the document, custom hex field, clipboard and undo history intact.
+pub(super) fn display_color(hex: &str, pal: Palette) -> &str {
+    let (other, current) = if pal.bg == crate::DARK.bg {
+        (LIGHT_COLORS, DARK_COLORS)
+    } else {
+        (DARK_COLORS, LIGHT_COLORS)
+    };
+    other
+        .iter()
+        .zip(current)
+        .skip(1)
+        .find(|((key, _), _)| key.eq_ignore_ascii_case(hex))
+        .map_or(hex, |(_, (key, _))| *key)
+}
+
 pub(super) fn valid_url(raw: &str) -> bool {
     if raw.contains(['\\', '<', '>', '"'])
         || raw.chars().any(|c| c.is_control() || c.is_whitespace())
@@ -127,6 +143,18 @@ impl Menu {
     }
 }
 impl Editor {
+    fn applied_item(&self, menu: Menu) -> Option<&str> {
+        match menu {
+            Menu::Color => Some(
+                self.doc
+                    .text_color()
+                    .map_or("default", |hex| display_color(hex, self.pal)),
+            ),
+            Menu::Style => Some(self.item_key()),
+            _ => None,
+        }
+    }
+
     fn item_key(&self) -> &str {
         let b = &self.doc.body[self.doc.caret.row];
         b["listStyle"]
@@ -192,18 +220,16 @@ impl Editor {
         }
         self.menu = Some(menu);
         self.feedback.menu(true);
-        self.choice = if menu == Menu::Style {
-            STYLES
-                .iter()
-                .position(|(id, _)| *id == self.item_key())
-                .unwrap_or(0)
-        } else {
-            0
-        };
-        if !menu
-            .items(self.embedded, self.pal.bg == crate::DARK.bg)
-            .is_empty()
-        {
+        let items = menu.items(self.embedded, self.pal.bg == crate::DARK.bg);
+        self.choice = self
+            .applied_item(menu)
+            .and_then(|id| {
+                items
+                    .iter()
+                    .position(|(key, _)| id.eq_ignore_ascii_case(key))
+            })
+            .unwrap_or(0);
+        if !items.is_empty() {
             let scroll = ScrollHandle::new();
             scroll.scroll_to_item(self.choice);
             self.menu_scroll = Some(scroll);
@@ -816,7 +842,7 @@ impl Editor {
                     .when(link, |d| {
                         d.child(
                             crate::accessible_button(
-                                control("apply-link", p, true),
+                                crate::session_panel::filled_action("apply-link", p),
                                 "apply-link",
                                 crate::tr("Применить"),
                             )
@@ -829,11 +855,7 @@ impl Editor {
         } else {
             // The highlighted row follows the keyboard. A check stays on the
             // applied style or colour while the user explores other options.
-            let applied = match menu {
-                Menu::Color => Some(self.doc.text_color().unwrap_or("default")),
-                Menu::Style => Some(self.item_key()),
-                _ => None,
-            };
+            let applied = self.applied_item(menu);
             for (i, &(key, label)) in menu
                 .items(self.embedded, self.pal.bg == crate::DARK.bg)
                 .iter()
@@ -939,6 +961,50 @@ impl Editor {
         Some(layer.child(panel).into_any_element())
     }
 }
+#[cfg(test)]
+mod color_tests {
+    use super::{DARK_COLORS, LIGHT_COLORS, display_color};
+    use crate::draw::{DARK, LIGHT, Palette};
+    use crate::editor::paint::rich_run;
+    use gpui::{Hsla, rgb};
+    use serde_json::json;
+    use videron_map::ink_color::parse_hex;
+
+    #[test]
+    fn text_and_menu_share_readable_presets_after_a_theme_change() {
+        assert_eq!(LIGHT_COLORS.len(), DARK_COLORS.len());
+        for (&(light, name), &(dark, other)) in LIGHT_COLORS.iter().zip(DARK_COLORS).skip(1) {
+            assert_eq!(name, other);
+            for (p, expected) in [(LIGHT, light), (DARK, dark)] {
+                let ink = parse_hex(expected).unwrap();
+                assert!(Palette::contrast_ratio(p.bg, ink) >= 4.5, "{name}");
+                for stored in [light, dark] {
+                    let hex = stored.to_ascii_uppercase();
+                    let run = json!({"text":"x","color":hex});
+                    assert!(display_color(&hex, p).eq_ignore_ascii_case(expected));
+                    let drawn = rich_run(&run, 1, "paragraph", false, p);
+                    assert_eq!(drawn.color, Hsla::from(rgb(ink)));
+                    assert_eq!(run["color"], hex);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn custom_text_colours_and_completed_task_style_survive_theme_changes() {
+        let run = json!({"text":"x","color":"#9dC9e3","href":"https://example.org"});
+        for p in [LIGHT, DARK] {
+            assert_eq!(display_color("#9dC9e3", p), "#9dC9e3");
+            let link = rich_run(&run, 1, "paragraph", false, p);
+            assert_eq!(link.color, Hsla::from(rgb(0x9dc9e3)));
+            assert!(link.underline.is_some());
+            let done = rich_run(&run, 1, "paragraph", true, p);
+            assert_eq!(done.color, Hsla::from(rgb(p.muted)));
+            assert!(done.strikethrough.is_some());
+        }
+    }
+}
+
 #[cfg(test)]
 mod layout_tests {
     use super::Menu;

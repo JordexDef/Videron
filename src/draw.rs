@@ -506,8 +506,6 @@ fn paint_labels(
         let n = &nodes.markers[index];
         let color = if n.selected {
             pal.accent()
-        } else if n.hovered {
-            pal.highlight
         } else if n.matched {
             pal.search
         } else {
@@ -551,7 +549,13 @@ fn paint_labels(
             n.marker.label_radius(n.matched),
             width,
             |a| {
-                let bg = if n.selected { pal.selection() } else { pal.bg };
+                let bg = if n.selected {
+                    pal.selection()
+                } else if n.hovered {
+                    pal.hover()
+                } else {
+                    pal.bg
+                };
                 window.paint_quad(quad(
                     rect(a, width, HEIGHT),
                     px(4.),

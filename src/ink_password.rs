@@ -86,7 +86,7 @@ impl CaptionInput {
             .items_center()
             .cursor_pointer()
             .when(visible, |d| d.bg(rgb(p.active)))
-            .hover(move |d| d.bg(rgb(p.line)))
+            .hover(move |d| d.bg(rgb(p.hover())))
             .child(eye(if visible { p.highlight } else { p.muted }))
             .when(visible, |d| {
                 d.child(

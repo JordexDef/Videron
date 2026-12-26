@@ -622,7 +622,7 @@ impl Popup {
                     d.bg(rgb(pal.active)).text_color(rgb(pal.highlight))
                 })
                 .when(!selected && enabled, |d| {
-                    d.hover(move |d| d.bg(rgb(pal.line)))
+                    d.hover(move |d| d.bg(rgb(pal.hover())))
                 })
                 .when(!enabled, |d| d.opacity(0.6))
                 .when(enabled, |d| {
@@ -700,7 +700,7 @@ impl Popup {
                     .rounded_md()
                     .cursor_pointer()
                     .text_color(rgb(pal.muted))
-                    .hover(move |d| d.bg(rgb(pal.line)))
+                    .hover(move |d| d.bg(rgb(pal.hover())))
                     .on_click(cx.listener(|v, _, w, cx| v.dismiss_stage(w, cx)))
                     .child(crate::tr("Отмена")),
             )

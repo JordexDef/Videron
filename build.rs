@@ -41,6 +41,11 @@ fn main() {
         touch_id();
         if std::env::var_os("CARGO_FEATURE_DESKTOP").is_some() {
             microphone_access();
+            println!("cargo:rerun-if-changed=src/display/macos.m");
+            cc::Build::new()
+                .file("src/display/macos.m")
+                .flag("-fobjc-arc")
+                .compile("videron_display");
             println!("cargo:rerun-if-changed=src/native_clipboard/macos.m");
             cc::Build::new()
                 .file("src/native_clipboard/macos.m")

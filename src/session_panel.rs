@@ -12,6 +12,12 @@ pub(super) fn control(id: impl Into<ElementId>, pal: Palette, active: bool) -> C
     Control::session(id, pal, active)
 }
 
+pub(super) fn filled_action(id: impl Into<ElementId>, pal: Palette) -> Control {
+    control(id, pal, false)
+        .filled(pal)
+        .text_color(rgb(pal.highlight))
+}
+
 pub(super) fn disabled_control(id: impl Into<ElementId>, pal: Palette) -> Control {
     Control::frame(control_base(id, pal, false), pal)
         .cursor_default()
@@ -135,7 +141,7 @@ impl MapView {
                 )
                 .child(crate::tr("мин"))
                 .child(
-                    motion::Button::session("apply-minutes", pal, true)
+                    filled_action("apply-minutes", pal)
                         .child(crate::tr("Применить"))
                         .on_click(cx.listener(|v, _, _, cx| v.apply_minutes(cx))),
                 )
@@ -228,7 +234,7 @@ impl MapView {
             .when_some(action, |card, label| {
                 card.child(
                     div().flex().justify_end().child(
-                        motion::Button::session("session-resume", pal, true)
+                        filled_action("session-resume", pal)
                             .child(crate::tr(label))
                             .child(div().text_size(px(11.)).text_color(rgb(pal.muted))
                                 .rounded_sm().border_1().border_color(rgb(pal.line)).px_1().child("Enter"))

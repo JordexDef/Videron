@@ -226,7 +226,7 @@ impl MapView {
                 .w(px(if delta == 0 { 60. } else { 33. }))
                 .when(enabled, |b| {
                     b.cursor_pointer()
-                        .hover(move |s| s.bg(rgb(p.active)))
+                        .hover(move |s| s.bg(rgb(p.hover())))
                         .on_click(cx.listener(move |v, _, w, cx| v.adjust_display(action, w, cx)))
                 })
                 .when(!enabled && delta != 0, |b| b.opacity(0.35))
@@ -254,7 +254,7 @@ impl MapView {
             .px_2()
             .rounded_md()
             .cursor_pointer()
-            .hover(move |d| d.bg(rgb(p.active)))
+            .hover(move |d| d.bg(rgb(p.hover())))
             .on_click(cx.listener(move |v, _, w, cx| {
                 let mut next = prefs;
                 next.reduce_motion = !reduce;
@@ -297,6 +297,9 @@ impl MapView {
                     .child(stepper),
             )
             .child(toggle)
+            .when(Display::system_reduced_motion(cx), |d| {
+                d.child(sub(p).px_2().child(crate::tr("В системе включено уменьшение движения")))
+            })
     }
 
     fn general_settings(&self, p: Palette, cx: &mut Context<Self>) -> Div {
@@ -493,7 +496,7 @@ impl MapView {
                     d.child(card(p)
                         .child(row().child(icon(Symbol::Folder,p.muted)).child(div().font_weight(FontWeight::SEMIBOLD).child(crate::tr("Общая папка"))))
                         .child(sub(p).child(crate::tr("Для синхронизации через общую папку откройте пространство из этой папки.")))
-                        .child(row().child(control("settings-attach",p,false).bg(rgb(p.active)).child(crate::tr("Открыть из папки…"))
+                        .child(row().child(crate::session_panel::filled_action("settings-attach", p).child(crate::tr("Открыть из папки…"))
                             .on_click(cx.listener(|v, _, w, cx| {
                                 v.dismiss_session_menu(w, cx);
                                 v.attach_folder(cx);

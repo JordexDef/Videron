@@ -288,7 +288,7 @@ fn button(
     cx: &mut Context<MapView>,
 ) -> Stateful<Div> {
     button_frame(id, label, action, active, pal, cx)
-        .hover(move |b| b.bg(rgb(if active { pal.active } else { pal.line })))
+        .hover(move |b| b.bg(rgb(if active { pal.active } else { pal.hover() })))
         .active(move |b| b.bg(rgb(pal.active)))
 }
 

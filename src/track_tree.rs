@@ -150,7 +150,7 @@ impl MapView {
             .when(self.explorer.tree_focused(index), |d| {
                 d.child(crate::tree_keys::focus_ring(pal))
             })
-            .when(!hot, |d| d.hover(move |d| d.bg(rgb(pal.line))))
+            .when(!hot, |d| d.hover(move |d| d.bg(rgb(pal.hover()))))
             .child(fold_button)
             .child(label)
             .into_any_element()

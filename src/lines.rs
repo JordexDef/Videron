@@ -109,9 +109,18 @@ fn clip(a: Pos, b: Pos, min: Pos, max: Pos) -> Option<(Pos, Pos)> {
     }
     Some((a + d * enter, a + d * exit))
 }
+// The sampling axis follows the longer dimension, so |slope| <= 1.
+// Pad for the widest projected stroke plus rounding at fractional DPI.
+// Keep the original bounds for 1x and 2x, including the 2048px texture cap.
+fn raster_padding(scale: f32) -> f32 {
+    (scale * std::f32::consts::FRAC_1_SQRT_2 + 0.25)
+        .ceil()
+        .max(2.)
+}
+
 // Sample a thin segment along its dominant axis. Blend the projected
 // width over adjacent pixels, preserving the strongest coverage at joins.
-// Only used for 1-2 device pixel strokes, with padding at all four edges.
+// The dense layer reserves raster_padding(scale) on all four edges.
 fn raster_line(pixels: &mut [u8], width: usize, a: Pos, b: Pos, scale: f32, color: u32) {
     let delta = b - a;
     let steep = delta.y.abs() > delta.x.abs();
@@ -342,15 +351,14 @@ impl Lines {
             max.x = max.x.max(a.x).max(b.x);
             max.y = max.y.max(a.y).max(b.y);
         }
-        let at = p((min.x * scale).floor(), (min.y * scale).floor()) - p(2., 2.);
-        let width = (max.x * scale - at.x).ceil() as u32 + 2;
-        let height = (max.y * scale - at.y).ceil() as u32 + 2;
-        if width > 2048 || height > 2048 {
+        let pad = raster_padding(scale);
+        let at = p((min.x * scale).floor(), (min.y * scale).floor()) - p(pad, pad);
+        let width = (max.x * scale - at.x).ceil() + pad;
+        let height = (max.y * scale - at.y).ceil() + pad;
+        if !(1.0..=2048.).contains(&width) || !(1.0..=2048.).contains(&height) {
             return false;
         }
-        if scale > 2.0 {
-            return false;
-        }
+        let (width, height) = (width as u32, height as u32);
         let mut data = vec![0u8; width as usize * height as usize * 4];
         for &(a, b) in &self.other {
             raster_line(
@@ -641,6 +649,32 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn high_dpi_diagonals_match_reference_even_at_the_edges() {
+        const WIDTH: usize = 53;
+        const HEIGHT: usize = 37;
+        for scale in [2., 2.2, 2.4, 2.5, 2.75, 3., 3.75, 4., 4.5, 6.] {
+            let pad = raster_padding(scale);
+            assert!(pad > scale * std::f32::consts::FRAC_1_SQRT_2);
+            let x = WIDTH as f32 - pad;
+            let y = HEIGHT as f32 - pad;
+            for (a, b) in [
+                (p(pad, pad), p(x, y)),
+                (p(x, pad), p(pad, y)),
+                (p(x, y), p(x - 0.25, y - 0.25)),
+                (p(pad, y), p(pad + 0.125, y - 0.25)),
+                (p(x, pad), p(x - 0.25, pad + 0.375)),
+                (p(pad, pad), p(pad + 0.25, pad + 0.25)),
+            ] {
+                let mut actual = [0; WIDTH * HEIGHT * 4];
+                let mut expected = actual;
+                raster_line(&mut actual, WIDTH, a, b, scale, 0x535e6e);
+                raster_reference(&mut expected, WIDTH, a, b, scale, 0x535e6e);
+                assert!(actual == expected, "{scale}x {a:?} → {b:?}");
+            }
+        }
+    }
+
     #[test]
     fn dense_offsets_match_reference_at_the_padded_limit() {
         for (width, height) in [(2048usize, 57usize), (57, 2048), (2048, 2048)] {

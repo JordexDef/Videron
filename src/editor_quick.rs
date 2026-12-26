@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     library_tools::{Icon, icon},
-    session_panel::control,
+    session_panel::filled_action,
 };
 
 fn watch<T: ParentElement>(element: T, _id: &'static str) -> T {
@@ -88,7 +88,7 @@ impl Editor {
         };
         let id = if first { "entry-first" } else { "entry-new" };
         watch(
-            crate::accessible_button(control(id, p, true), id, crate::tr(label))
+            crate::accessible_button(filled_action(id, p), id, crate::tr(label))
                 .relative()
                 .gap_1()
                 .border_1()

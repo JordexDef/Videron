@@ -28,7 +28,7 @@ pub(super) fn auto_button(
         .h(px(30.))
         .rounded_md()
         .text_size(px(13.))
-        .hover(move |s| s.bg(rgb(pal.line)))
+        .hover(move |s| s.bg(rgb(pal.hover())))
         .on_click(cx.listener(|v, _, w, cx| v.act(Action::Automatic, w, cx)))
         .child(crate::tr(if compact {
             "Авто"
@@ -336,7 +336,7 @@ impl MapView {
                     .rounded_md()
                     .bg(rgb(pal.active))
                     .p_2()
-                    .hover(move |s| s.bg(rgb(pal.line)))
+                    .hover(move |s| s.bg(rgb(pal.hover())))
                     .on_click(cx.listener(move |v, _, w, cx| v.act(Action::Follow(to, j), w, cx)))
                     .child(div().text_color(rgb(pal.muted)).child(dest.title.clone()))
                     .child(

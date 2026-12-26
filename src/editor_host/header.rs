@@ -109,38 +109,59 @@ impl MapView {
         p: Palette,
         cx: &mut Context<Self>,
     ) -> crate::session_panel::Control {
-        let failed = self.io.auto.error.is_some();
-        let busy = self.io.auto.dirty() && !failed;
-        let label = if failed {
-            "Повторить сохранение"
-        } else if busy {
-            "Сохраняю…"
+        use crate::autosave::Feedback;
+        let state = self.io.auto.feedback();
+        let label = state.label();
+        let action = if state == Feedback::Queued {
+            "Сохранить сейчас"
         } else {
-            "Сохранено"
+            label
         };
-        let save = button("ed-save", label, p, false)
-            .when(failed, |d| d.text_color(rgb(p.danger())))
+        let save = button("ed-save", action, p, false)
+            .when(state == Feedback::Failed, |d| d.text_color(rgb(p.danger())))
             .on_click(cx.listener(|v, _, w, cx| v.act(Action::SaveFile, w, cx)));
+        // History already uses a clock in compact headers. Keep the same
+        // save glyph through the quiet period, marked with a small dot.
+        let pending = || {
+            div()
+                .relative()
+                .size(px(16.))
+                .flex_shrink_0()
+                .child(tab_icon::icon("phosphor/floppy-disk", p.muted, 16.))
+                .child(
+                    div()
+                        .absolute()
+                        .right(px(-1.))
+                        .top(px(-1.))
+                        .size(px(7.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(rgb(p.bg))
+                        .bg(rgb(p.outline[1])),
+                )
+                .into_any_element()
+        };
+        let icon = match state {
+            Feedback::Idle => tab_icon::icon("phosphor/floppy-disk", p.muted, 16.),
+            Feedback::Queued => pending(),
+            Feedback::Writing => crate::activity::inline("ed-save-progress", p)
+                .after(150)
+                .pending(pending())
+                .into_any_element(),
+            Feedback::Saved => saved_icon(self.io.auto.published_at(), p.muted).into_any_element(),
+            Feedback::Failed => tab_icon::icon("phosphor/floppy-disk", p.danger(), 16.),
+        };
         if !fit.labels {
-            let save = compact(save);
-            if failed {
-                return save.child(tab_icon::icon("phosphor/floppy-disk", p.danger(), 16.));
-            }
-            if busy {
-                return save.child(crate::activity::inline("ed-save-progress", p));
-            }
-            return save.child(saved_icon(self.io.auto.published_at(), p.muted));
+            return compact(save).child(icon);
         }
+        // Keep the title and nearby controls still as the status changes.
         let caption = div()
             .flex()
+            .min_w(px(94.))
+            .justify_center()
             .items_center()
             .gap(px(4.))
-            .when(!failed && !busy, |d| {
-                d.child(saved_icon(self.io.auto.published_at(), p.muted))
-            })
-            .when(busy, |d| {
-                d.child(crate::activity::inline("ed-save-progress", p))
-            })
+            .child(icon)
             .child(crate::tr(label));
         save.child(caption).when_some(words, |button, words| {
             button.flex_col().gap_0().h(px(42.)).child(
@@ -170,7 +191,7 @@ impl MapView {
             private,
             progress,
             self.returning_search(),
-            self.io.auto.error.is_some(),
+            self.io.auto.feedback() == crate::autosave::Feedback::Failed,
         );
         let data_editor = e.data.is_some();
         let expanded = e.expanded_board().is_some();

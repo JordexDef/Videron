@@ -113,6 +113,16 @@ pub(super) fn system_reduced_motion() -> bool {
             return enabled == 0;
         }
     }
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn videron_display_reduce_motion() -> bool;
+        }
+        // SAFETY: the display bridge reads NSWorkspace on the GPUI thread.
+        // No Objective-C pointers or owned objects cross the C boundary.
+        unsafe { videron_display_reduce_motion() }
+    }
+    #[cfg(not(target_os = "macos"))]
     false
 }
 

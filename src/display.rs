@@ -45,14 +45,17 @@ impl State {
         scale
     }
     fn motion_disabled(&self) -> bool {
+        self.cached_motion(Instant::now(), crate::map_transition::system_reduced_motion)
+    }
+    fn cached_motion(&self, now: Instant, read: impl FnOnce() -> bool) -> bool {
         // Recheck the OS lazily. Several surfaces may draw in the same frame.
         if let Some((at, value)) = self.motion.get()
-            && at.elapsed() < Duration::from_millis(500)
+            && now.saturating_duration_since(at) < Duration::from_millis(500)
         {
             return value;
         }
-        let value = crate::map_transition::system_reduced_motion();
-        self.motion.set(Some((Instant::now(), value)));
+        let value = read();
+        self.motion.set(Some((now, value)));
         value
     }
 }
@@ -78,6 +81,9 @@ impl Global for Display {}
 impl Display {
     pub fn platform(&self, native: Rc<dyn Platform>) -> Rc<dyn Platform> {
         platform::wrap(native, self.0.clone())
+    }
+    pub(super) fn system_reduced_motion(cx: &App) -> bool {
+        cx.reduce_motion() || cx.global::<Self>().0.motion_disabled()
     }
     pub fn options(cx: &App) -> DisplayOptions {
         cx.global::<Self>().0.options.get()
@@ -139,9 +145,7 @@ pub(crate) fn search_opacity(elapsed: std::time::Duration, reduced: bool) -> f32
 }
 
 pub(crate) fn reduced_motion(cx: &App) -> bool {
-    cx.reduce_motion()
-        || Display::options(cx).reduce_motion
-        || cx.global::<Display>().0.motion_disabled()
+    Display::options(cx).reduce_motion || Display::system_reduced_motion(cx)
 }
 impl MapView {
     pub(super) fn reduced_motion(&self, cx: &App) -> bool {
@@ -196,6 +200,22 @@ impl MapView {
 mod tests {
     use super::*;
     use gpui::{px, size};
+    #[test]
+    fn system_motion_refreshes_without_overwriting_the_user_preference() {
+        let state = State::default();
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        assert!(!state.cached_motion(start, || false));
+        assert!(!state.cached_motion(at(499), || panic!("duplicate OS query")));
+        assert!(state.cached_motion(at(500), || true));
+        assert!(!state.options.get().reduce_motion);
+        state.options.set(DisplayOptions {
+            reduce_motion: true,
+            ..Default::default()
+        });
+        assert!(!state.cached_motion(at(1000), || false));
+        assert!(state.options.get().reduce_motion);
+    }
     #[test]
     fn small_windows_recover_the_requested_zoom_when_enlarged() {
         let s = Scale::default();

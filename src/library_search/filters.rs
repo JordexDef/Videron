@@ -480,7 +480,7 @@ impl MapView {
                             .cursor_pointer()
                             .when(i == picker.cursor, |d| d.bg(rgb(pal.active)))
                             .when(i != picker.cursor, |d| {
-                                d.hover(move |d| d.bg(rgb(pal.line)))
+                                d.hover(move |d| d.bg(rgb(pal.hover())))
                             })
                             .child(div().w(px(15.)).text_color(rgb(pal.muted)).child(
                                 if item.grid {

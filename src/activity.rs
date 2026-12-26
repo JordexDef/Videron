@@ -1,5 +1,5 @@
-//! Progress for a visible operation. Let GPUI own both the
-//! initial delay and the frame cap. Dropping the element cancels its wakeup.
+//! Progress for a visible operation. A keyed delay belongs to the operation,
+//! so leaving the view cancels its wakeup even when motion is disabled.
 //! Measurable transfers keep their real byte/item counters in the parent.
 use super::*;
 use std::time::Duration;
@@ -72,6 +72,7 @@ pub(crate) struct Orbit {
     side: f32,
     color: u32,
     delay: u64,
+    pending: Option<AnyElement>,
 }
 
 pub(crate) fn inline(key: impl Into<ElementId>, pal: Palette) -> Orbit {
@@ -80,6 +81,7 @@ pub(crate) fn inline(key: impl Into<ElementId>, pal: Palette) -> Orbit {
         side: 16.,
         color: pal.outline[1],
         delay: 0,
+        pending: None,
     }
 }
 
@@ -95,6 +97,35 @@ impl Orbit {
         self.delay = ms;
         self
     }
+
+    pub(crate) fn pending(mut self, icon: impl IntoElement) -> Self {
+        self.pending = Some(icon.into_any_element());
+        self
+    }
+}
+
+// GPUI skips animation steps when motion is disabled. A delay is a
+// visibility rule, so keep it independent of the animation sequence.
+struct Delay {
+    ready: bool,
+    _wake: Task<()>,
+}
+
+fn ready_after(key: ElementId, ms: u64, w: &mut Window, cx: &mut App) -> bool {
+    let delay = w.use_keyed_state(key, cx, |_, cx: &mut Context<Delay>| {
+        let timer = cx.background_executor().timer(Duration::from_millis(ms));
+        Delay {
+            ready: false,
+            _wake: cx.spawn(async move |state, cx| {
+                timer.await;
+                let _ = state.update(cx, |delay, cx| {
+                    delay.ready = true;
+                    cx.notify();
+                });
+            }),
+        }
+    });
+    delay.read(cx).ready
 }
 
 // One small satellite on a quiet circular track. There is no percentage
@@ -144,8 +175,12 @@ impl RenderOnce for Orbit {
             side,
             color,
             delay,
+            pending,
         } = self;
         let base = div().size(px(side)).flex_shrink_0();
+        if delay > 0 && w.is_visible() && !ready_after(key.clone(), delay, w, cx) {
+            return base.children(pending).into_any_element();
+        }
         if !w.is_visible() || crate::display::reduced_motion(cx) {
             return paint(base, side, color, 0.13).into_any_element();
         }
@@ -153,18 +188,8 @@ impl RenderOnce for Orbit {
         let turn = Animation::new(Duration::from_millis(period))
             .repeat()
             .with_max_fps(24.);
-        if delay == 0 {
-            return base
-                .with_animation(key, turn, move |d, t| paint(d, side, color, t))
-                .into_any_element();
-        }
-        // Exactly one scheduled wake before the first turn. A fast task
-        // removes the element before any animation gets rendered.
-        let hold = Animation::new(Duration::from_millis(delay)).with_steps(1);
-        base.with_animations(key, vec![hold, turn], move |d, i, t| {
-            if i == 0 { d } else { paint(d, side, color, t) }
-        })
-        .into_any_element()
+        base.with_animation(key, turn, move |d, t| paint(d, side, color, t))
+            .into_any_element()
     }
 }
 

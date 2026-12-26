@@ -642,7 +642,7 @@ impl Editor {
                     )
                     .child(
                         crate::accessible_button(
-                            control("block-done", p, true),
+                            crate::session_panel::filled_action("block-done", p),
                             "block-done",
                             crate::tr("Готово"),
                         )

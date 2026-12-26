@@ -299,7 +299,7 @@ impl FolderPicker {
             .when(active && enabled, |d| d.bg(rgb(pal.active)))
             .when(enabled, |d| {
                 d.cursor_pointer()
-                    .hover(move |d| d.bg(rgb(pal.line)))
+                    .hover(move |d| d.bg(rgb(pal.hover())))
                     .on_click(move |_, w, cx| {
                         entity.update(cx, |v, cx| v.choose_destination(i, w, cx))
                     })

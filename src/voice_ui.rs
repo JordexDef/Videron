@@ -630,7 +630,7 @@ impl MapView {
             let mut actions = row().gap_1();
             if let Phase::Offer { alternate } = job.phase {
                 actions = actions.child(watched(
-                    control("models-get", p, true)
+                    session_panel::filled_action("models-get", p)
                         .relative()
                         .child(crate::tr("Скачать"))
                         .on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {

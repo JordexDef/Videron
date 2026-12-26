@@ -67,7 +67,7 @@ impl MapView {
                                 p,
                                 cx,
                             )
-                            .bg(rgb(p.active))
+                            .filled(p)
                             .child(icon(Symbol::Lock, p.text))
                             .child(crate::tr(
                                 if store.library() && store.encrypted() {
@@ -127,7 +127,7 @@ impl MapView {
                                     p,
                                     cx,
                                 )
-                                .bg(rgb(p.active))
+                                .filled(p)
                                 .text_color(rgb(p.highlight)),
                             )
                             .when(store.encrypted(), |r| {

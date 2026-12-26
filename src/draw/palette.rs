@@ -34,7 +34,7 @@ pub const LIGHT: Palette = Palette {
     panel: 0xffffff,
     line: 0xd6dce5,
     text: 0x202634,
-    muted: 0x566276,
+    muted: 0x556174,
     highlight: 0x141c2b,
     search: 0x9b5900,
     active: 0xe6ebf2,
@@ -87,6 +87,15 @@ impl Palette {
             self.text
         } else {
             0x2f56ae
+        }
+    }
+
+    // A passing pointer must not look like a press or a persistent selection.
+    pub(crate) fn hover(self) -> u32 {
+        if self.bg == DARK.bg {
+            0x2d2d2d
+        } else {
+            0xe9eff7
         }
     }
 
@@ -181,6 +190,21 @@ mod tests {
                         "low contrast: {foreground:06x} on {surface:06x}"
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn hover_stays_quieter_than_press_and_selection() {
+        for p in [LIGHT, DARK] {
+            for surface in [p.bg, p.navigation(), p.panel] {
+                let hover = Palette::contrast_ratio(surface, p.hover());
+                assert!(hover > 1.);
+                assert!(hover < Palette::contrast_ratio(surface, p.active));
+                assert!(hover < Palette::contrast_ratio(surface, p.selection()));
+            }
+            for fill in [p.hover(), p.active, p.selection(), p.line] {
+                assert!(Palette::contrast_ratio(fill, p.muted) >= 4.5);
             }
         }
     }

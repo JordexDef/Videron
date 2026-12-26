@@ -295,7 +295,7 @@ impl MapView {
                                 div()
                                     .id(("side-tag", i))
                                     .cursor_pointer()
-                                    .hover(move |d| d.bg(rgb(pal.line)))
+                                    .hover(move |d| d.bg(rgb(pal.hover())))
                                     .rounded_md()
                                     .bg(rgb(pal.active))
                                     .max_w_full()

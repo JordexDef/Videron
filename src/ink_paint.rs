@@ -133,7 +133,7 @@ fn caption(
     let line = shape(255);
     let height = px(em * 1.3);
     if glow {
-        let halo = shape(13);
+        let halo = shape(9);
         let radius = (em * 0.09).clamp(1., 4.);
         for i in 0..8 {
             let (y, x) = (i as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
@@ -144,13 +144,25 @@ fn caption(
     let _ = line.paint(pt(at), height, TextAlign::Left, None, window, cx);
 }
 
+// Composite from the faint outer edge inwards. Space the layers closer to
+// the stroke where the falloff is steepest. Pressure paths can contain many
+// thousands of samples, so keep their original four-pass budget.
+const PEN_HALO: [(f32, u32); 4] = [(1., 3), (0.62, 8), (0.34, 13), (0.15, 17)];
+const SHAPE_HALO: [(f32, u32); 6] = [
+    (1., 2),
+    (0.77, 4),
+    (0.57, 7),
+    (0.40, 9),
+    (0.25, 11),
+    (0.12, 12),
+];
+
 fn stroke(item: &Ink, origin: Pos, zoom: f32, color: u32, clip: (Pos, Pos), window: &mut Window) {
     let radius = (7. * zoom.sqrt()).clamp(4., 18.);
-    let halos = [(1., 7), (0.72, 12), (0.46, 19), (0.24, 28)];
     if let InkShape::Pen(points) = &item.shape {
         for trace in points.traces(clip.0, clip.1, item.style.width, zoom) {
             if item.style.glow {
-                for (factor, alpha) in halos {
+                for (factor, alpha) in PEN_HALO {
                     if let Some(path) = trace.path(origin, zoom, radius * factor) {
                         window.paint_path(path, rgba((color << 8) | alpha));
                     }
@@ -184,7 +196,7 @@ fn stroke(item: &Ink, origin: Pos, zoom: f32, color: u32, clip: (Pos, Pos), wind
 
     // Translucent outlines approximate a soft halo without blurring the whole map.
     if item.style.glow {
-        for (factor, alpha) in halos {
+        for (factor, alpha) in SHAPE_HALO {
             layer(width + 2. * radius * factor, alpha, zoom);
         }
     }
@@ -240,4 +252,26 @@ fn ellipse(path: &mut PathBuilder, a: Pos, span: Pos, bend: f32) {
         );
     }
     path.close();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PEN_HALO, SHAPE_HALO};
+
+    #[test]
+    fn glow_fades_to_a_soft_edge_without_a_bright_band() {
+        for layers in [&PEN_HALO[..], &SHAPE_HALO[..]] {
+            let mut opacity = 0.;
+            let mut previous_radius = f32::INFINITY;
+            for &(radius, alpha) in layers {
+                assert!(radius > 0. && radius <= 1. && radius < previous_radius);
+                let step = (1. - opacity) * alpha as f32 / 255.;
+                assert!(step > 0. && step < 0.065);
+                opacity += step;
+                previous_radius = radius;
+            }
+            assert!(layers[0].1 <= 3);
+            assert!((0.14..0.18).contains(&opacity));
+        }
+    }
 }

@@ -182,7 +182,7 @@ pub(super) fn panel(
             .children(preview)
             .child(
                 button(id, Command::SyncChoose(remote), p, cx)
-                    .bg(rgb(p.active))
+                    .filled(p)
                     .when(deleted, |d| d.text_color(rgb(danger(p))))
                     .when(selected, |d| {
                         d.text_color(rgb(tone[i]))
@@ -303,7 +303,7 @@ pub(super) fn panel(
         nav = nav.child(
             button("sync-confirm", Command::SyncConfirm, p, cx)
                 .when(c.selected().is_none(), |d| d.opacity(0.45).cursor_default())
-                .bg(rgb(p.active))
+                .filled(p)
                 .text_color(rgb(p.highlight))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(crate::tr(next)),

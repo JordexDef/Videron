@@ -283,7 +283,7 @@ impl MapView {
                             .rounded_md()
                             .cursor_pointer()
                             .text_color(rgb(pal.muted))
-                            .hover(move |d| d.bg(rgb(pal.line)).text_color(rgb(pal.text)))
+                            .hover(move |d| d.bg(rgb(pal.hover())).text_color(rgb(pal.text)))
                             .on_click(cx.listener(move |v, _, w, cx| v.close_tab_click(i, w, cx)))
                             .child("×"),
                     ),
@@ -356,7 +356,7 @@ impl MapView {
                     .when(self.explorer.picker.is_some(), |d| {
                         d.bg(rgb(pal.active)).text_color(rgb(pal.highlight))
                     })
-                    .hover(move |d| d.bg(rgb(pal.line)).text_color(rgb(pal.text)))
+                    .hover(move |d| d.bg(rgb(pal.hover())).text_color(rgb(pal.text)))
                     .on_click(
                         cx.listener(|v, _, w, cx| v.act(Action::Browse(Browse::TabPicker), w, cx)),
                     )

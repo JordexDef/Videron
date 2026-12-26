@@ -134,8 +134,7 @@ impl Editor {
             || self.doc.active("folderPath");
         let ink = |active| if active { p.accent() } else { p.muted };
         let swatch = self
-            .doc
-            .text_color()
+            .applied_item(Menu::Color)
             .and_then(videron_map::ink_color::parse_hex)
             .unwrap_or(p.muted);
         let label = STYLES.iter().find(|s| s.0 == style).map_or(

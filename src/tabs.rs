@@ -339,7 +339,7 @@ impl MapView {
                             .gap_2()
                             .cursor_pointer()
                             .when(selected, |d| d.bg(rgb(pal.active)))
-                            .when(!selected, |d| d.hover(move |d| d.bg(rgb(pal.line))))
+                            .when(!selected, |d| d.hover(move |d| d.bg(rgb(pal.hover()))))
                             .child(view.tab_icon(tab, current, pal))
                             .child(
                                 div()

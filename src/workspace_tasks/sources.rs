@@ -12,6 +12,13 @@ impl Filter {
         }
     }
 
+    // The badge sits on top of the control's changing hover/selection fill.
+    // Keep the source hue but give the small numerals more contrast.
+    fn count_colors(self, pal: Palette) -> (Rgba, Rgba) {
+        let tint = rgb(self.tint(pal));
+        (tint.blend(rgb(pal.text).alpha(0.35)), tint.alpha(0.10))
+    }
+
     pub(super) fn badge(self, pal: Palette) -> Div {
         let color = self.tint(pal);
         let icon = match self {
@@ -88,21 +95,21 @@ impl MapView {
                 continue;
             }
             let (id, label) = filter.button();
-            let color = filter.tint(pal);
             let button = control(id, pal, self.tasks.filter == filter)
                 .min_w_0()
                 .gap(px(6.))
                 .when(width < 360., |b| b.px_1())
                 .child(div().truncate().child(crate::tr(label)))
                 .when(width >= 480., |b| {
+                    let (ink, background) = filter.count_colors(pal);
                     b.child(
                         div()
                             .rounded_sm()
                             .px_1()
                             .text_size(px(11.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .bg(rgb(color).alpha(0.10))
-                            .text_color(rgb(color))
+                            .bg(background)
+                            .text_color(ink)
                             .child(self.tasks.counts[filter as usize].to_string()),
                     )
                 })
@@ -135,5 +142,26 @@ impl MapView {
             .px_1()
             .child(bar)
             .child(track)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Filter;
+    use crate::draw::{DARK, LIGHT, Palette};
+    use gpui::rgb;
+
+    #[test]
+    fn task_counts_stay_readable_on_all_button_surfaces() {
+        for p in [LIGHT, DARK] {
+            for filter in Filter::CHOICES {
+                let (ink, tint) = filter.count_colors(p);
+                for surface in [p.bg, p.hover(), p.active, p.selection()] {
+                    let background = u32::from(rgb(surface).blend(tint)) >> 8;
+                    let contrast = Palette::contrast_ratio(u32::from(ink) >> 8, background);
+                    assert!(contrast >= 4.5, "{filter:?} on #{surface:06x}: {contrast}");
+                }
+            }
+        }
     }
 }

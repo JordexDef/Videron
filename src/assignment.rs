@@ -516,7 +516,7 @@ impl MapView {
                 .when(!enabled && !current, |d| d.text_color(rgb(pal.muted)))
                 .when(enabled || current, |d| {
                     d.cursor_pointer()
-                        .when(!hot, |d| d.hover(move |d| d.bg(rgb(pal.line))))
+                        .when(!hot, |d| d.hover(move |d| d.bg(rgb(pal.hover()))))
                         .on_click(cx.listener(move |v, _, w, cx| v.pick_stage(i, w, cx)))
                 })
                 .child(

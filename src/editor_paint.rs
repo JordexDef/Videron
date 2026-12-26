@@ -160,9 +160,8 @@ pub(super) fn rich_run(run: &Value, len: usize, kind: &str, done: bool, p: Palet
     let link = run["href"].is_string() || run["folderPath"].is_string();
     let swatch = run["color"]
         .as_str()
-        .and_then(|s| s.strip_prefix('#'))
-        .filter(|s| s.len() == 6)
-        .and_then(|s| u32::from_str_radix(s, 16).ok());
+        .filter(|hex| hex.len() == 7 && hex.starts_with('#'))
+        .and_then(|hex| videron_map::ink_color::parse_hex(bar::display_color(hex, p)));
     let color = if done {
         p.muted
     } else {

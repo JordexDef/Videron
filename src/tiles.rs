@@ -509,7 +509,7 @@ impl MapView {
         card.when_some(capture, |d, n| {
             let id = n.id.clone();
             d.child(
-                session_panel::control(("tile-quick", i), pal, true)
+                session_panel::filled_action(("tile-quick", i), pal)
                     .absolute()
                     .top_1()
                     .left_1()

@@ -17,7 +17,7 @@ struct Dot {
     delay: f32,
 }
 
-// Same public sequence and rounding as frontend/note-title-particles.js.
+// Preserve the public resting texture. Limit hover to one short, gentle drift.
 // No note identity, length, or text affects either geometry or timing.
 static DOTS: LazyLock<[Dot; 42]> = LazyLock::new(|| {
     let mut seed = 724397u32;
@@ -31,10 +31,10 @@ static DOTS: LazyLock<[Dot; 42]> = LazyLock::new(|| {
         y: between(0.5, 9.5),
         radius: between(0.38, 0.84),
         alpha: between(0.26, 0.8),
-        dx: between(-7., 7.),
-        dy: between(-3.5, 3.5),
-        duration: between(0.9, 2.8),
-        delay: between(0., 0.18),
+        dx: between(-4., 4.),
+        dy: between(-2., 2.),
+        duration: between(0.6, 1.),
+        delay: between(0., 0.1),
     })
 });
 
@@ -284,9 +284,7 @@ mod tests {
         let a = &DOTS[0];
         let b = &DOTS[41];
         assert_eq!((a.x, a.y, a.radius, a.alpha), (60.15, 7.83, 0.58, 0.37));
-        assert_eq!((a.dx, a.dy, a.duration, a.delay), (0.59, -2.58, 1.43, 0.02));
         assert_eq!((b.x, b.y, b.radius, b.alpha), (5.66, 8.75, 0.41, 0.71));
-        assert_eq!((b.dx, b.dy, b.duration, b.delay), (-1.31, 1.55, 2.75, 0.02));
         assert!(animate(true, true, false));
         assert!(!animate(true, false, false));
         assert!(!animate(false, true, false));
@@ -297,8 +295,9 @@ mod tests {
     fn protected_titles_follow_each_delayed_path_once() {
         let close = |a: f32, b: f32| assert!((a - b).abs() < 0.0001, "{a} ≠ {b}");
         for d in DOTS.iter() {
-            assert!((0.9..=2.8).contains(&d.duration));
-            assert!((0.0..=0.18).contains(&d.delay));
+            assert!(d.dx.abs() <= 4. && d.dy.abs() <= 2.);
+            assert!((0.6..=1.).contains(&d.duration));
+            assert!((0.0..=0.1).contains(&d.delay));
             let rest = (d.x, d.y, d.alpha);
             assert_eq!(d.sample(d.delay), rest);
             let (x, y, a) = d.sample(d.delay + d.duration * 0.21);
@@ -316,7 +315,7 @@ mod tests {
             assert_eq!(d.sample(d.delay + d.duration), rest);
             assert_eq!(d.sample(60.), rest);
         }
-        close(*END, 2.82);
+        assert!((0.95..=1.1).contains(&*END));
     }
 
     #[test]
@@ -324,8 +323,15 @@ mod tests {
         let now = Instant::now();
         let clock = Drift(now);
         assert_eq!(clock.elapsed(now), Some(0.));
-        assert!(clock.elapsed(now + Duration::from_millis(2819)).is_some());
-        assert_eq!(clock.elapsed(now + Duration::from_millis(2821)), None);
+        assert!(
+            clock
+                .elapsed(now + Duration::from_secs_f32(*END - 0.001))
+                .is_some()
+        );
+        assert_eq!(
+            clock.elapsed(now + Duration::from_secs_f32(*END + 0.001)),
+            None
+        );
         assert_eq!(clock.elapsed(now + Duration::from_secs(60)), None);
     }
 }

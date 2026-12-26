@@ -449,7 +449,7 @@ impl MapView {
                         .h(px(40.))
                         .w_full()
                         .when(i == d.cursor, |b| b.bg(rgb(pal.active)))
-                        .when(i != d.cursor, |b| b.hover(move |h| h.bg(rgb(pal.line))))
+                        .when(i != d.cursor, |b| b.hover(move |h| h.bg(rgb(pal.hover()))))
                         .when(!loading, |b| b.cursor_pointer())
                         .child(
                             div()

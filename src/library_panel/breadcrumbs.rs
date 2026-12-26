@@ -116,7 +116,7 @@ impl Ancestors {
                         .rounded_md()
                         .cursor_pointer()
                         .when(menu.cursor == i, |d| d.bg(rgb(pal.active)))
-                        .hover(move |d| d.bg(rgb(pal.line)))
+                        .hover(move |d| d.bg(rgb(pal.hover())))
                         .child(icon(
                             if page == 0 {
                                 Symbol::Layers

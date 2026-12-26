@@ -259,7 +259,7 @@ impl MapView {
                     .h(px(50.))
                     .when(enabled, |d| {
                         d.cursor_pointer()
-                            .hover(move |d| d.bg(rgb(p.line)))
+                            .hover(move |d| d.bg(rgb(p.hover())))
                             .on_click(cx.listener(move |v, _, w, cx| {
                                 v.catalog_action(Command::Export(Op::Pick(kind)), w, cx)
                             }))

@@ -171,7 +171,7 @@ impl MapView {
                             .rounded_md()
                             .cursor_pointer()
                             .when(v.archive.cursor == index, |d| d.bg(rgb(pal.active)))
-                            .hover(move |d| d.bg(rgb(pal.line)))
+                            .hover(move |d| d.bg(rgb(pal.hover())))
                             .child(
                                 div()
                                     .flex_1()
