@@ -288,7 +288,20 @@ impl Render for MapView {
                     v.capture_tab_key(e, w, cx);
                 }
             }))
-            .capture_any_mouse_down(cx.listener(|v, _, _, cx| {
+            .capture_any_mouse_down(cx.listener(|v, e: &MouseDownEvent, w, cx| {
+                // A list row opens its editor on the first click. The rest of
+                // that multi-click must not operate controls that just appeared
+                // under the pointer. Double-clicks within one editor still select words.
+                if e.button == MouseButton::Left {
+                    let editor = v.editors.current.as_ref().map(|e| e.entity_id());
+                    if e.click_count <= 1 {
+                        v.editors.click_origin = editor;
+                    } else if editor.is_some() && editor != v.editors.click_origin {
+                        w.prevent_default();
+                        cx.stop_propagation();
+                        return;
+                    }
+                }
                 if v.folder_cursor.take().is_some() {
                     cx.notify();
                 }

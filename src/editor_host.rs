@@ -76,6 +76,8 @@ impl Editor {
 #[derive(Default)]
 pub(super) struct Editors {
     pub current: Option<Entity<Editor>>,
+    // Track identity only, never retain a closed or locked document.
+    pub(super) click_origin: Option<EntityId>,
     pub(super) refresh_demo: bool,
     details_open: Option<bool>,
     // Keep carets, scroll offsets and undo while visiting other public notes.

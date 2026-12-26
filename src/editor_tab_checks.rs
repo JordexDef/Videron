@@ -13,6 +13,33 @@ async fn editor_tab_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
         .read_with(cx, |v, _| v.editors.current.clone().unwrap())
         .unwrap();
     let original = editor_doc(h, cx);
+    // Simulate the trailing click of a list double-click landing on the
+    // newly painted Task button, as it does in a compact desktop window.
+    let position = filter_target_center(h, cx, "task");
+    for event in [
+        PlatformInput::MouseDown(MouseDownEvent {
+            button: MouseButton::Left,
+            position,
+            click_count: 2,
+            ..Default::default()
+        }),
+        PlatformInput::MouseUp(MouseUpEvent {
+            button: MouseButton::Left,
+            position,
+            click_count: 2,
+            ..Default::default()
+        }),
+    ] {
+        AnyWindowHandle::from(h)
+            .update(cx, |_, w, cx| w.dispatch_event(event, cx))
+            .unwrap();
+        draw(h, cx);
+    }
+    assert_eq!(
+        editor_doc(h, cx),
+        original,
+        "opening a note must not restyle it"
+    );
     let from = Caret {
         row: 0,
         byte: "Стоимость".len(),
