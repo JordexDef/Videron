@@ -211,7 +211,8 @@ impl MapView {
 
     pub(crate) fn project_back(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let form = &mut self.library.server.form;
-        if form.job.is_none()
+        if self.library.server.audit.is_none()
+            && form.job.is_none()
             && let Some(Panel::Delete(entry) | Panel::Detach(entry, _)) = form.panel.take()
         {
             form.panel = Some(Panel::Settings(entry));

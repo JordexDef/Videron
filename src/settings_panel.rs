@@ -474,6 +474,15 @@ impl MapView {
                     .child(div().flex_1())
                     .child(icon(Symbol::Chevron, p.muted)),
             )
+            .when(server.online(), |d| {
+                d.child(divider(p)).child(section_link(
+                    "settings-audit",
+                    "Ревизия сервера",
+                    Command::Audit(server_ui::audit::Action::Open),
+                    p,
+                    cx,
+                ))
+            })
             .when(self.backup_link().is_some(), |d| {
                 d.child(divider(p)).child(section_link(
                     "settings-backups",
@@ -666,6 +675,8 @@ impl MapView {
             } else {
                 "backup-list"
             }
+        } else if self.library.server.audit.is_some() {
+            self.library.server.audit_scroll_id()
         } else if let Some(panel) = self.library.server.devices.as_ref() {
             if panel.target.is_some() {
                 "devices-confirm"

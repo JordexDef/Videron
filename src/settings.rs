@@ -160,6 +160,9 @@ impl MapView {
                 Command::Device(server_ui::DeviceAction::Back)
             }
             Server if self.library.server.form.active() => Command::ServerBack,
+            Server if self.library.server.audit.is_some() => {
+                Command::Audit(server_ui::audit::Action::Back)
+            }
             Server | Sync | Manage => Command::Settings(section),
             Create | Rename(_) | Delete(_) | Forget(..) | Relocate(_) | Copy(_) => Command::Cancel,
             Extensions

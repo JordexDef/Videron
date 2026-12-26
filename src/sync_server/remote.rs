@@ -21,6 +21,7 @@ use std::{
 use ureq::{RequestBuilder, typestate::WithoutBody};
 use zeroize::Zeroizing;
 
+pub(super) mod audit;
 mod backups;
 pub(super) mod batch;
 pub(super) mod delta;
@@ -211,11 +212,10 @@ impl Remote {
         Ok(Zeroizing::new(bytes))
     }
 
-    fn get(
+    fn get_response(
         &self,
         build: impl Fn() -> RequestBuilder<WithoutBody>,
-        limit: usize,
-    ) -> Result<(Zeroizing<Vec<u8>>, bool, bool, bool), Error> {
+    ) -> Result<ureq::http::Response<ureq::Body>, Error> {
         // A socket may close after ureq's idle probe but before the response.
         // Retry only a read that got disconnected before the response headers.
         // A PUT with an unknown outcome always requires a fresh index instead.
@@ -228,7 +228,15 @@ impl Remote {
                 .build()
                 .call();
         }
-        let reply = reply.map_err(|err| self.channel.failure(err))?;
+        reply.map_err(|err| self.channel.failure(err))
+    }
+
+    fn get(
+        &self,
+        build: impl Fn() -> RequestBuilder<WithoutBody>,
+        limit: usize,
+    ) -> Result<(Zeroizing<Vec<u8>>, bool, bool, bool), Error> {
+        let reply = self.get_response(build)?;
         let batched = one(reply.headers(), "X-Videron-Batch") == Some("1");
         let revision_delta = one(reply.headers(), "X-Videron-Delta") == Some("1");
         let windows = one(reply.headers(), "X-Videron-Window") == Some("1");
@@ -279,26 +287,32 @@ impl Remote {
         })
     }
 
+    fn index_request(&self, snapshot: &str, offset: usize) -> RequestBuilder<WithoutBody> {
+        let mut req = self
+            .channel
+            .client
+            .get(format!("{}index?limit={PAGE}", self.prefix))
+            .header("X-Videron-Catalog-Version", "2")
+            .config()
+            .timeout_global(Some(Duration::from_secs(15)))
+            .build();
+        if !snapshot.is_empty() {
+            req = req
+                .query("snapshot", snapshot)
+                .query("offset", offset.to_string());
+        }
+        req
+    }
+
     fn page(&self, since: &str, snapshot: &str, offset: usize) -> Result<Page, Error> {
         let (bytes, batched, revision_delta, windows) = self.get(
             || {
-                let mut req = self
-                    .channel
-                    .client
-                    .get(format!("{}index?limit={PAGE}", self.prefix))
-                    .header("X-Videron-Catalog-Version", "2")
-                    .config()
-                    .timeout_global(Some(Duration::from_secs(15)))
-                    .build();
-                if !since.is_empty() {
-                    req = req.query("since", since);
+                let req = self.index_request(snapshot, offset);
+                if since.is_empty() {
+                    req
+                } else {
+                    req.query("since", since)
                 }
-                if !snapshot.is_empty() {
-                    req = req
-                        .query("snapshot", snapshot)
-                        .query("offset", offset.to_string());
-                }
-                req
             },
             INDEX_BYTES,
         )?;
@@ -507,6 +521,12 @@ fn unique_files<'de, D: Deserializer<'de>>(d: D) -> Result<Files, D::Error> {
 impl Page {
     fn parse(bytes: &[u8], since: &str, default_project: bool) -> Result<Self, Error> {
         let p: Self = serde_json::from_slice(bytes).map_err(|_| Error::Protocol)?;
+        p.validate(since, default_project, p.files.len())?;
+        Ok(p)
+    }
+
+    fn validate(&self, since: &str, default_project: bool, entries: usize) -> Result<(), Error> {
+        let p = self;
         if (!p.removed.is_empty()
             && (p.base.is_empty() || p.window.is_empty() || p.removed.len() > 1024))
             || p.summary
@@ -519,8 +539,8 @@ impl Page {
                 && (p.index_cursor.is_empty()
                     || p.page_total > MAX_RECORDS
                     || p.offset >= p.page_total
-                    || p.files.is_empty()
-                    || p.files.len() > PAGE.min(p.page_total - p.offset)))
+                    || entries == 0
+                    || entries > PAGE.min(p.page_total - p.offset)))
             || (!p.previous_lineage.is_empty()
                 && (!valid_id(&p.previous_lineage)
                     || p.lineage.is_empty()
@@ -536,8 +556,8 @@ impl Page {
         {
             return Err(Error::Protocol);
         }
-        if p.lineage.is_empty() && p.main.is_empty() && p.files.is_empty() {
-            return Ok(p);
+        if p.lineage.is_empty() && p.main.is_empty() && entries == 0 {
+            return Ok(());
         }
         if !valid_id(&p.lineage)
             || !valid_id(&p.main)
@@ -547,7 +567,7 @@ impl Page {
         {
             return Err(Error::Protocol);
         }
-        Ok(p)
+        Ok(())
     }
 
     fn extend(&mut self, part: Self) -> Result<(), Error> {

@@ -361,6 +361,9 @@ impl MapView {
                     conn.projects.retain(|p| p.id != entry.id)
                 }
                 state.forget_project(&entry.id);
+                if let Some(panel) = &mut state.audit {
+                    panel.details = None;
+                }
                 self.notice = Some("Проект удалён с сервера. Локальные файлы сохранены");
             }
             Ok(Outcome::Detached(link)) => {

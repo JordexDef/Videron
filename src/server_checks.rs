@@ -55,13 +55,15 @@ async fn server_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
         return;
     }
     let backup = stage.strip_prefix("server-backups-");
+    let audit = stage.strip_prefix("server-audit-");
     let shield = stage.strip_prefix("server-shield-");
     let inline = stage == "server-inline-protection";
     let paired = stage
         .strip_prefix("server-live-")
         .or(devices)
         .or(shield)
-        .or(backup);
+        .or(backup)
+        .or(audit);
     let project = paired
         .map(|side| if side == "a" { "publish" } else { "open" })
         .or_else(|| stage.strip_prefix("server-project-"));
@@ -227,6 +229,10 @@ async fn server_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
             !v.access.menu && v.server_delivered() && matches_note(v, expected)
         })
         .await;
+        if audit.is_some() {
+            verify_server_audit(h, cx).await;
+            return;
+        }
         if backup.is_some() {
             verify_backup_windows(h, cx).await;
             return;
@@ -1207,5 +1213,6 @@ include!("device_checks.rs");
 include!("../tests/library/server_save_retry_checks.rs");
 include!("protection_checks.rs");
 include!("backup_checks.rs");
+include!("server_audit_checks.rs");
 
 include!("../tests/library/server_visit_checks.rs");

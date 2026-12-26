@@ -3409,6 +3409,20 @@ fn server_protection_windows() {
 
 #[test]
 #[ignore = "requires a dedicated tools/server-test.ps1 fixture with -ManagedBackups"]
+fn server_audit_windows() {
+    let control = std::env::var_os("VIDERON_SERVER_CONTROL").expect("disposable fixture");
+    assert!(Path::new(&control).is_file());
+    assert_eq!(std::env::var("VIDERON_SERVER_MANAGED_BACKUPS").as_deref(), Ok("1"));
+    fs::create_dir_all("output").unwrap();
+    let profile = tempfile::Builder::new()
+        .prefix("vd-library-test-")
+        .tempdir()
+        .unwrap();
+    run_window(profile.path(), "server-audit-a");
+}
+
+#[test]
+#[ignore = "requires a dedicated tools/server-test.ps1 fixture with -ManagedBackups"]
 fn server_backup_windows() {
     let profile = tempfile::Builder::new()
         .prefix("vd-library-test-")

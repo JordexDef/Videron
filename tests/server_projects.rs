@@ -72,6 +72,15 @@ fn two_clients() {
         let pass = encrypted.then_some("test-space-74");
         let project_a = Project::new(a, &ca.access, id, Cancel::default());
         let project_b = Project::new(b, &cb.access, id, Cancel::default());
+        let empty = project_b.audit().unwrap();
+        assert_eq!(empty.count(), 0);
+        assert_eq!(empty.bytes, Some(0));
+        let stopped = Cancel::default();
+        stopped.stop();
+        assert_eq!(
+            Project::new(b, &cb.access, id, stopped).audit(),
+            Err(Error::Cancelled)
+        );
         assert_eq!(project_a.open().unwrap(), None);
         let source = tempfile::tempdir().unwrap();
         let mut space = if encrypted {
@@ -143,6 +152,36 @@ fn two_clients() {
             project_b.publish(&space.store, &Layout::capture(&space.file.maps)),
             Err(Error::Space)
         ));
+        // B can inspect the published records before attaching a working
+        // copy, including when it has never unlocked an encrypted project.
+        let links = Link::approved(b, &cb.access).unwrap();
+        let audit = project_b.audit().unwrap();
+        assert_eq!(Link::approved(b, &cb.access).unwrap(), links);
+        assert_eq!(audit.count(), stats.uploaded);
+        let main = audit.main.as_ref().unwrap();
+        assert_eq!(main.id, "Videron.space");
+        if let Some(total) = audit.bytes {
+            assert_eq!(total, stats.sent);
+            assert_eq!(main.bytes, Some(fs::metadata(la.path()).unwrap().len()));
+        }
+        let graph = la
+            .path()
+            .parent()
+            .unwrap()
+            .join(".videron-sync")
+            .join(&audit.lineage);
+        for (kind, rows) in [("objects", &audit.objects), ("revisions", &audit.revisions)] {
+            for item in rows {
+                let path = graph.join(kind).join(format!("{}.json", item.id));
+                let len = fs::metadata(path).unwrap().len();
+                assert_eq!(item.bytes, audit.bytes.map(|_| len));
+            }
+        }
+        println!(
+            "Inventory {} records, {:?} bytes",
+            audit.count(),
+            audit.bytes
+        );
         let start = Instant::now();
         let lb = project_b.open().unwrap().unwrap();
         println!("Download {count} {:?}", start.elapsed());

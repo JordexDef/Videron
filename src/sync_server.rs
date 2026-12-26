@@ -6,6 +6,7 @@ mod catalog;
 mod devices;
 pub use devices::Device;
 pub mod project;
+pub use project::{Audit, AuditFile};
 pub mod remote;
 mod wire;
 use crate::{device::index, legacy_history::valid_id};
@@ -511,6 +512,10 @@ mod tests {
         let mut changed = direct.access.clone();
         changed.pin = "0".repeat(64);
         assert!(matches!(changed.check(dir), Err(Error::Certificate)));
+        assert_eq!(
+            project::Project::new(dir, &changed, "", Default::default()).audit(),
+            Err(Error::Certificate)
+        );
         assert_eq!(changed.list_devices(dir), Err(Error::Certificate));
         assert_eq!(
             changed.revoke_device(dir, relay.access.device_id()),
@@ -623,6 +628,9 @@ mod tests {
             &crate::save_layout::Layout::capture(&file.file.maps),
         )
         .unwrap();
+        let inventory = send.audit().unwrap();
+        assert!(inventory.count() > 1);
+        assert_eq!(recv.audit().unwrap(), inventory);
         let dest = recv.open().unwrap().unwrap();
         let opened = crate::storage::Store::open(dest.path(), None).unwrap();
         assert_eq!(opened.store.current_space().notes, 1);
@@ -654,6 +662,7 @@ mod tests {
             .unwrap();
         assert!(matches!(direct.access.check(dir), Err(Error::Auth)));
         assert_eq!(again.access.list_devices(dir), Err(Error::Auth));
+        assert_eq!(recv.audit(), Err(Error::Auth));
         assert_eq!(
             relay.access.list_devices(dir).unwrap().len(),
             grants.len() - 1

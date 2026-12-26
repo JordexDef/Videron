@@ -6,6 +6,8 @@ use videron_map::sync_server::{
     self as server, Access, Connection, Error, Project, address::Prefs,
 };
 use zeroize::Zeroizing;
+#[path = "server_audit.rs"]
+pub(crate) mod audit;
 #[path = "server_devices.rs"]
 mod devices;
 pub(super) use devices::{Action as DeviceAction, Devices};
@@ -21,6 +23,7 @@ pub(super) struct State {
     pub visit: Option<server::project::Link>,
     pub unlock_visit: Option<server::project::Link>,
     pub devices: Option<Devices>,
+    pub audit: Option<audit::Panel>,
     pub backups: Option<backup_ui::Panel>,
     pub denied: bool,
     pub pair: bool,
@@ -77,6 +80,7 @@ impl State {
             self.error = None;
         }
         self.devices = None;
+        self.audit = None;
         self.backups = None;
         self.form = Default::default();
         self.password = None;
@@ -217,6 +221,12 @@ impl MapView {
         }
         if self.library.server.form.active() {
             return self.project_key(k, held, w, cx);
+        }
+        if self.library.server.audit.is_some() {
+            if k.key == "escape" && !held {
+                self.catalog_action(Command::Audit(audit::Action::Back), w, cx);
+            }
+            return matches!(k.key.as_str(), "escape" | "enter" | "tab");
         }
         if !matches!(k.key.as_str(), "enter" | "tab") {
             return false;

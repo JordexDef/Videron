@@ -80,6 +80,7 @@ pub(super) enum Command {
     ServerRefresh,
     ServerDisconnect,
     Device(server_ui::DeviceAction),
+    Audit(server_ui::audit::Action),
     Shield(space_protection::Action),
     Backup(backup_ui::Action),
     Import(import_ui::Action),
@@ -399,6 +400,7 @@ impl MapView {
                 self.extension_action(extension_ui::Action::Back, w, cx)
             }
             Command::Device(action) => self.device_action(action, w, cx),
+            Command::Audit(action) => self.audit_action(action, w, cx),
             Command::Server => self.open_server(false, w, cx),
             Command::ServerMode => self.open_server(!self.library.server.pair, w, cx),
             Command::ServerDetails => {

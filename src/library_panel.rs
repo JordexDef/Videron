@@ -220,6 +220,7 @@ impl MapView {
             Page::Sync if self.io.shared.conflict.is_some() => "Сравнение версий",
             Page::Sync => "Общая папка",
             Page::Server if self.library.server.devices.is_some() => "Устройства сервера",
+            Page::Server if self.library.server.audit.is_some() => "Ревизия сервера",
             Page::Server => "Videron Sync",
             Page::Voice => "Голосовой ввод",
             Page::Help => "Управление",
@@ -315,6 +316,23 @@ impl MapView {
                                         )
                                     },
                                 )
+                                .when(
+                                    self.library.server.audit.is_some()
+                                        && self.library.server.backups.is_none()
+                                        && !self.library.server.form.active(),
+                                    |d| {
+                                        d.child(crate::accessible_button(
+                                            button_for(
+                                                "audit-back",
+                                                Command::Audit(server_ui::audit::Action::Back),
+                                                p,
+                                                cx,
+                                            ),
+                                            "audit-back",
+                                            crate::tr("Назад"),
+                                        ).child(icon(Symbol::Back, p.text)))
+                                    },
+                                )
                                 .when(self.library.server.backups.is_some(), |d| {
                                     d.child(
                                         button_for(
@@ -366,6 +384,8 @@ impl MapView {
                         } else {
                             "backup-list"
                         }
+                    } else if self.library.server.audit.is_some() {
+                        self.library.server.audit_scroll_id()
                     } else if let Some(panel) = &self.library.server.devices {
                         if panel.target.is_some() {
                             "devices-confirm"

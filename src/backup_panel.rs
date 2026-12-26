@@ -2,18 +2,23 @@ use super::*;
 use crate::backup_ui::{Action as Act, PAGE_SIZE, Panel, Review, date};
 use videron_map::sync_server::project::Backup;
 
-fn size(bytes: u64) -> String {
+pub(super) fn size(bytes: u64, locale: &str) -> String {
     let (shift, unit) = match bytes {
         0..=1023 => return crate::tr_format("{bytes} Б", &[("bytes", &bytes.to_string())]),
         1024..=1_048_575 => (10, "КБ"),
         1_048_576..=1_073_741_823 => (20, "МБ"),
         _ => (30, "ГБ"),
     };
-    let number = format!("{:.1}", bytes as f64 / (1u64 << shift) as f64).replace('.', ",");
+    let number = format!("{:.1}", bytes as f64 / (1u64 << shift) as f64);
+    let number = if locale.starts_with("en") {
+        number
+    } else {
+        number.replace('.', ",")
+    };
     format!("{number} {}", crate::tr(unit))
 }
 
-fn details(item: &Backup, p: Palette) -> Div {
+fn details(item: &Backup, p: Palette, locale: &str) -> Div {
     let kind = match item.kind.as_str() {
         "auto" => "Автоматическая",
         "manual" => "Вручную",
@@ -28,7 +33,7 @@ fn details(item: &Backup, p: Palette) -> Div {
                 .font_weight(FontWeight::MEDIUM)
                 .child(date(item.created)),
         )
-        .child(sub(p).child(format!("{}  ·  {}", crate::tr(kind), size(item.size))))
+        .child(sub(p).child(format!("{}  ·  {}", crate::tr(kind), size(item.size, locale))))
 }
 
 fn card(p: Palette) -> Div {
@@ -97,7 +102,7 @@ impl MapView {
                         "Копия сохранится без шифрования пространства."
                     };
                     (div().flex().flex_col().gap_3()
-                        .child(card(p).child(details(item,p)).child(sub(p).child(crate::tr(info))))
+                        .child(card(p).child(details(item,p,self.library.language.locale())).child(sub(p).child(crate::tr(info))))
                         .child(crate::tr("Название нового пространства"))
                         .child(field_box(input,w,p,cx))
                         .child(sub(p).child(crate::tr("Откроется отдельное пространство на этом компьютере без связи с сервером. Исходный проект останется на месте."))),
@@ -245,7 +250,7 @@ impl MapView {
                     .justify_between()
                     .child(
                         row()
-                            .child(details(item, p))
+                            .child(details(item, p, self.library.language.locale()))
                             .when(i == 0 && panel.rolling > 0, |d| {
                                 d.child(
                                     sub(p)

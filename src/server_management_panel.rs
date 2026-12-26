@@ -87,7 +87,6 @@ impl MapView {
         let state = &self.library.server;
         let form = &state.form;
         let mut body = div().flex().flex_col().gap_3();
-        let name = self.library.name.as_ref().expect("project name field");
         let management = state
             .live
             .as_ref()
@@ -104,6 +103,7 @@ impl MapView {
         let folder = form.folder.as_deref();
         match panel {
             Panel::New | Panel::Empty(_) => {
+                let name = self.library.name.as_ref().expect("project name field");
                 let fresh = matches!(panel, Panel::New);
                 let compact = form.compact.is_some();
                 if fresh {
@@ -296,6 +296,7 @@ impl MapView {
                 ))
             }
             Panel::Settings(entry) => {
+                let name = self.library.name.as_ref().expect("project name field");
                 let link = state.links.iter().find(|l| l.id() == entry.id);
                 body = body.child(heading().child(crate::tr("Настройки проекта")));
                 if management {

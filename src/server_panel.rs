@@ -1,5 +1,7 @@
 use super::*;
 use crate::server_projects::Action as ProjectAction;
+#[path = "server_audit_panel.rs"]
+mod audit;
 #[path = "server_devices_panel.rs"]
 mod devices;
 #[path = "server_management_panel.rs"]
@@ -153,6 +155,9 @@ impl MapView {
         }
         if let Some(panel) = &state.form.panel {
             return self.project_panel(panel, w, p, cx);
+        }
+        if let Some(panel) = &state.audit {
+            return self.audit_panel(panel, p, cx);
         }
         if let Some(id) = &state.form.confirm {
             let project = state
@@ -388,7 +393,19 @@ impl MapView {
                             .child(crate::tr("На сервере пока нет проектов")),
                     );
                 }
-                body = body.child(list);
+                body = body.child(list).child(
+                    button_for(
+                        "server-audit",
+                        Command::Audit(server_ui::audit::Action::Open),
+                        p,
+                        cx,
+                    )
+                    .justify_start()
+                    .child(icon(Symbol::List, p.muted))
+                    .child(crate::tr("Ревизия сервера"))
+                    .child(div().flex_1())
+                    .child(icon(Symbol::Chevron, p.muted)),
+                );
                 if !access.can_edit_catalog() {
                     body = body.child(sub(p).child(crate::tr(
                         "Для управления проектами войдите с паролем сервера.",

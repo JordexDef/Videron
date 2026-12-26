@@ -26,6 +26,7 @@ use std::{
 };
 
 pub use super::remote::EventCancel;
+pub use super::remote::audit::{Audit, AuditFile};
 mod automatic;
 pub use automatic::AutoConnect;
 mod backups;
@@ -443,6 +444,13 @@ impl Project {
     fn remote(&self) -> Result<Remote> {
         self.cancel.check()?;
         Remote::new(&self.dir, &self.access, &self.id)
+    }
+    /// Fetch only the authenticated server inventory. No working copy,
+    /// decryption key or synchronization acknowledgment is required.
+    pub fn audit(&self) -> Result<Audit> {
+        let audit = self.remote()?.audit(&self.cancel.request)?;
+        self.cancel.check()?;
+        Ok(audit)
     }
     /// A notification is a wakeup, never an acknowledgement.
     pub fn wait_change(&self, since: &str, cancel: &EventCancel) -> Result<bool> {
