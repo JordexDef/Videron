@@ -24,6 +24,9 @@ var (
 )
 
 type store struct {
+	standaloneMu     sync.RWMutex // like namedProject.transfers for stores without a catalog
+	window           historyWindow
+	windowDeltas     []windowDelta
 	root             *os.Root
 	durability       directoryBarrier
 	mu               sync.RWMutex
@@ -39,7 +42,7 @@ type store struct {
 	unhashed         map[string]string // records found on open, public path -> disk name
 	indexJSON        []byte            // immutable snapshot, invalidated on every successful publication
 	indexEpoch       string            // new on every open; a restart invalidates client cursors
-	paths            []string          // append-only; reuses map keys for stable snapshot pagination
+	paths            []string          // append-only within one epoch; reuses map keys for stable snapshot pagination
 	cursor           string
 	changed          chan struct{}
 }
@@ -140,12 +143,18 @@ func (s *store) restorePage(start, end int) error {
 }
 
 func (s *store) index(q url.Values) ([]byte, error) {
+	return s.indexFor(q, true)
+}
+
+func (s *store) indexFor(q url.Values, acceptsRemovals bool) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.publicationError(); err != nil {
 		return nil, err
 	}
 	result := struct {
+		Window          string            `json:"window,omitempty"`
+		Removed         []string          `json:"removed,omitempty"`
 		Lineage         string            `json:"lineage"`
 		PreviousLineage string            `json:"previousLineage,omitempty"`
 		Main            string            `json:"main"`
@@ -157,7 +166,7 @@ func (s *store) index(q url.Values) ([]byte, error) {
 		Summary         bool              `json:"summary,omitempty"`
 		PageTotal       int               `json:"pageTotal,omitempty"`
 		Offset          int               `json:"offset,omitempty"`
-	}{Lineage: s.lineage, PreviousLineage: s.previousLineage, Main: s.main, Cursor: s.cursor, ProjectName: s.projectName,
+	}{Window: s.window.Version, Lineage: s.lineage, PreviousLineage: s.previousLineage, Main: s.main, Cursor: s.cursor, ProjectName: s.projectName,
 		IndexCursor: s.indexEpoch + "." + strconv.Itoa(len(s.paths)), Files: s.files}
 	if q.Get("view") == "summary" {
 		result.Summary, result.Files = true, map[string]string{}
@@ -180,6 +189,10 @@ func (s *store) index(q url.Values) ([]byte, error) {
 	since := q.Get("since")
 	if n, ok := s.indexPosition(since); ok && n <= end && (q.Has("limit") || end-n <= maxIndexPage) {
 		begin, result.Base = n, since
+	} else if acceptsRemovals && !q.Has("snapshot") && since != "" {
+		if n, removed, ok := s.windowIndexDelta(since, q.Get("limit")); ok {
+			begin, result.Base, result.Removed = n, since, removed
+		}
 	}
 	if q.Has("limit") {
 		limit, err := strconv.Atoi(q.Get("limit"))
@@ -320,6 +333,9 @@ func openStoreDirectory(parent *os.Root, dir string) (s *store, err error) {
 		path := ".videron-sync/" + s.lineage + "/" + m[1] + "/" + m[2] + ".json"
 		s.addIndexFile(path, "")
 		s.unhashed[path] = entry.Name()
+	}
+	if err = s.loadWindow(); err != nil {
+		return nil, err
 	}
 	return s, nil
 }

@@ -326,7 +326,7 @@ func (r *rotation) removeSnapshot(id string) error {
 		// recovery journal. Never remove a pending commit receipt.
 		temporary := name == "."+projectbackup.Archive+".tmp" || name == "."+projectbackup.Receipt+".tmp"
 		if !entry.Type().IsRegular() || !(name == "name" || name == protectionMarker || temporary ||
-			name == projectbackup.Archive || diskBlob.MatchString(name) || ok && hexID.MatchString(main)) {
+			name == windowName || name == projectbackup.Archive || diskBlob.MatchString(name) || ok && hexID.MatchString(main)) {
 			return errRollingStorage
 		}
 	}

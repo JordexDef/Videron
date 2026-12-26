@@ -133,7 +133,7 @@ func (p *Plan) pack(dst io.Writer, files []string) ([]byte, error) {
 	var size int64
 	records := make([]byte, 0, len(files)*32)
 	for _, name := range files {
-		hash, err := copyRecord(p.root, name, w, func(n int64) error {
+		hash, err := copyRecord(p.root, name, p.lineage, w, func(n int64) error {
 			size += n
 			if size > maxTotal {
 				return badBackup
@@ -225,7 +225,7 @@ func (p *Plan) Commit() error {
 		return badBackup
 	}
 	for _, name := range e.files {
-		hash, err := copyRecord(p.root, name, nil, nil)
+		hash, err := copyRecord(p.root, name, p.lineage, nil, nil)
 		if err != nil {
 			return err
 		}

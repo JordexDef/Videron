@@ -2,6 +2,7 @@ package projectbackup
 
 import (
 	"archive/tar"
+	"bytes"
 	"crypto/rand"
 	"errors"
 	"io"
@@ -111,7 +112,8 @@ func Visit(src io.Reader, lineage string, record func(string, int64, io.Reader) 
 			return err
 		}
 		if count >= maxFiles || header.Typeflag != tar.TypeReg || header.Format != tar.FormatUSTAR ||
-			!allowed(header.Name, lineage) || seen[header.Name] || header.Size < 0 || header.Size > maxSize {
+			!allowed(header.Name, lineage) || seen[header.Name] || header.Size < 0 || header.Size > maxSize ||
+			header.Name == Window && header.Size > MaxWindowBytes {
 			return badBackup
 		}
 		total += header.Size
@@ -120,7 +122,15 @@ func Visit(src io.Reader, lineage string, record func(string, int64, io.Reader) 
 		}
 		expected += 512 + (header.Size+511)/512*512
 		seen[header.Name] = true
-		if err = record(header.Name, header.Size, r); err != nil {
+		var data io.Reader = r
+		if header.Name == Window {
+			raw, err := ReadWindow(r, header.Size, lineage)
+			if err != nil {
+				return err
+			}
+			data = bytes.NewReader(raw)
+		}
+		if err = record(header.Name, header.Size, data); err != nil {
 			return err
 		}
 	}

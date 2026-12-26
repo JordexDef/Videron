@@ -16,6 +16,12 @@ Both the server and the client must support batches. Older versions continue to 
 
 Updating the server leaves project history and backup retention unchanged. Before updating, stop the service and copy the data directory and any external backup archives. Keep the existing startup options and data path.
 
+## Automatic 64-version retention
+
+Back up the stopped service's data directory and external archives. Upgrade all clients before the first sync. A compatible client with project administration rights automatically retains the latest 64 versions and the objects they need once the history has a single tip. Unresolved branches defer trimming. Offline devices need their original working folders to merge edits. Keep the `.videron-window.json` ancestry journal with snapshots. After the first cut only updated clients can write to the project. Enable workspace encryption before the first cut if needed. Enabling encryption in place after trimming is currently unavailable. Already encrypted projects support trimming.
+
+For reverse proxies allow GET and POST on `window`, and GET and PUT on `delta`, under both `/v1/` and `/v1/projects/{id}/`. Forward Videron and HTTP precondition headers. Plain projects can transfer changed ranges of a manifest. Fully encrypted workspaces transfer intact sealed manifests.
+
 ## Install on Linux
 
 Use a Linux VPS or a home virtual machine running systemd, such as Debian or Ubuntu Server. Run `uname -m` to check its architecture. Download the matching archive and extract it on the server, then change to the directory containing `install.sh` and `videron-sync`. [Linux x86_64](https://github.com/JordexDef/Videron/releases/download/v0.56.2/Videron-Sync-0.56.2-linux-amd64.tar.gz) · [Linux aarch64](https://github.com/JordexDef/Videron/releases/download/v0.56.2/Videron-Sync-0.56.2-linux-arm64.tar.gz)

@@ -32,6 +32,16 @@ func (c *projectCatalog) serveProtection(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	defer p.protect.Unlock()
+	// The v1 protection transaction proves a complete history rewrite.
+	// It has no authenticated mapping for retired revision IDs.
+	p.data.mu.RLock()
+	trimmed := p.data.window.Version != "" || p.data.window.Pending != nil
+	p.data.mu.RUnlock()
+	if trimmed {
+		w.Header().Set("X-Videron-Protection-Blocked", "history-window")
+		http.Error(w, "in-place protection requires complete history", http.StatusConflict)
+		return
+	}
 	parent, dir := c.root, id
 	if id == "" {
 		parent, dir = c.data, "space"
@@ -90,7 +100,7 @@ func (c *projectCatalog) serveProtection(w http.ResponseWriter, r *http.Request,
 	}
 	s := p.data
 	s.mu.RLock()
-	allowed := previous == s.lineage && s.previousLineage == "" && s.protectionSalt == nil && s.main != ""
+	allowed := previous == s.lineage && s.previousLineage == "" && s.protectionSalt == nil && s.main != "" && s.window.Version == ""
 	s.mu.RUnlock()
 	if !allowed {
 		http.Error(w, "different space", http.StatusConflict)
@@ -271,6 +281,9 @@ func (next *protection) commit(parent *os.Root, dir, previous string, p *namedPr
 	s := p.data
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.window.Version != "" || s.window.Pending != nil {
+		return http.StatusConflict
+	}
 	if s.publicationError() != nil || s.restorePage(0, len(s.paths)) != nil {
 		return http.StatusInternalServerError
 	}

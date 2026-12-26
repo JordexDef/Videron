@@ -149,7 +149,7 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		defer p.active.Done()
 		s = p.data
-		if route == "main" || route == "file" || route == "batch" || route == "protect" || route == "backups" {
+		if route == "main" || route == "file" || route == "batch" || route == "delta" || route == "window" || route == "protect" || route == "backups" {
 			// Cancel a stalled transfer so its open file doesn't hold up physical
 			// deletion (particularly on Windows). Wait for the hook before reuse
 			// of the HTTP connection or response writer.
@@ -157,10 +157,10 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			stop := context.AfterFunc(p.stop, func() {
 				defer close(done)
 				controller := http.NewResponseController(w)
-				if r.Method == http.MethodGet || route == "batch" {
+				if r.Method == http.MethodGet || route == "batch" || route == "window" {
 					_ = controller.SetWriteDeadline(time.Now())
 				}
-				if r.Method == http.MethodPut || route == "batch" {
+				if r.Method == http.MethodPut || route == "batch" || route == "window" {
 					_ = controller.SetReadDeadline(time.Now())
 					_ = r.Body.Close()
 				}
@@ -179,6 +179,10 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.projects.serveBackups(w, r, p, projectID)
 			return
 		}
+		if route == "window" {
+			s.serveWindow(w, r, &p.transfers)
+			return
+		}
 		if route != "events" {
 			p.transfers.RLock()
 			defer p.transfers.RUnlock()
@@ -186,6 +190,12 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	} else if projectID != "" || route == "protect" {
 		http.NotFound(w, r)
 		return
+	} else if route == "window" {
+		s.serveWindow(w, r, &s.standaloneMu)
+		return
+	} else if route != "events" {
+		s.standaloneMu.RLock()
+		defer s.standaloneMu.RUnlock()
 	}
 	switch route {
 	case "index", "events":
@@ -198,7 +208,7 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.events(w, r)
 			return
 		}
-		index, err := s.index(r.URL.Query())
+		index, err := s.indexFor(r.URL.Query(), r.Header.Get("X-Videron-Window") == "1")
 		if errors.Is(err, errIndexChanged) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
@@ -216,10 +226,14 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("X-Videron-Batch", "1")
+		w.Header().Set("X-Videron-Delta", "1")
+		w.Header().Set("X-Videron-Window", "1")
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(index)
 	case "batch":
 		s.serveBatch(w, r)
+	case "delta":
+		s.serveDelta(w, r)
 	case "main", "file":
 		if r.Method != http.MethodGet && r.Method != http.MethodPut {
 			w.Header().Set("Allow", "GET, PUT")
@@ -310,7 +324,7 @@ func syncRoute(path string) (route, projectID string) {
 		}
 	}
 	switch route {
-	case "index", "events", "main", "file", "batch", "protect", "backups":
+	case "index", "events", "main", "file", "batch", "delta", "window", "protect", "backups":
 		return route, projectID
 	}
 	return "", ""
@@ -421,6 +435,9 @@ func (s *store) checkPut(r *http.Request, t target) int {
 			return http.StatusGone
 		}
 		return http.StatusInternalServerError
+	}
+	if s.window.Version != "" && !s.windowAllowsPut(r, t) {
+		return http.StatusConflict
 	}
 	if (s.lineage != "" && s.lineage != t.lineage) || (!t.main && s.lineage == "") {
 		return 409

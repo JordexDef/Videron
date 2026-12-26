@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -100,6 +101,7 @@ type restoreArchive struct {
 	entries map[string]restoreEntry
 	records []string
 	graph   map[string][]string
+	retired map[string][]string
 	main    spaceSyncMeta
 	payload string
 }
@@ -136,13 +138,22 @@ func (s *Session) restoreInto(ctx context.Context, dst *Session, format string, 
 	if err = dst.graphDirs(true); err != nil {
 		return err
 	}
-	revisions, err := rewriteRecords(a.read, dst, a.records, a.graph)
+	revisions, err := rewriteRecords(a.read, dst, a.records, a.graph, a.retired)
 	if err != nil {
 		return err
 	}
 	// The server's main file is a bootstrap, not a cursor. Follow it to
 	// a current tip and leave all competing tips for the normal merge UI.
-	if revisions[a.main.Head] == "" {
+	// Follow the original graph, including verified retired ancestry, even
+	// when a merge straddling the cut leaves several retained roots. No
+	// retired revision or bootstrap content is added to the fork.
+	for id, parents := range a.retired {
+		if _, live := a.graph[id]; live {
+			return errCorrupt
+		}
+		a.graph[id] = parents
+	}
+	if parents, ok := a.graph[a.main.Head]; !ok || !slices.Equal(parents, a.main.Parents) {
 		return ErrSyncPending
 	}
 	children := map[string]string{}
@@ -157,8 +168,16 @@ func (s *Session) restoreInto(ctx context.Context, dst *Session, format string, 
 			}
 		}
 	}
-	if roots != 1 {
+	// A backup of a restored merge may already have several roots after
+	// cutting retired edges. With a closed, acyclic graph, one tip proves
+	// they all converge. Disconnected histories still fail closed.
+	if roots != 1 && (roots == 0 || len(a.graph)-len(children) != 1) {
 		return ErrSyncPending
+	}
+	for id := range a.retired {
+		if children[id] == "" {
+			return ErrSyncPending
+		}
 	}
 	tip := a.main.Head
 	for children[tip] != "" {
@@ -209,6 +228,16 @@ func (a *restoreArchive) openProtected(src io.Reader) error {
 }
 
 func (a *restoreArchive) visit(name string, size int64, src io.Reader) error {
+	if name == projectbackup.Window {
+		// Visit has already verified the canonical window, including its
+		// lineage, closed ancestry and absence of a pending journal.
+		var w projectbackup.HistoryWindow
+		if err := json.NewDecoder(src).Decode(&w); err != nil {
+			return err
+		}
+		a.retired = w.Retired
+		return nil
+	}
 	if name == "name" || name == ".protected" || (a.key != nil && a.source.key == nil && strings.HasPrefix(name, ".upload-")) {
 		return nil // Never restore server metadata or interrupted uploads.
 	}
@@ -311,6 +340,9 @@ func (a *restoreArchive) read(kind, id string) ([]byte, error) {
 func (a *restoreArchive) bootstrap() error {
 	put := func(kind string, data []byte) (string, error) {
 		id := a.source.recordID(kind, data)
+		if a.retired != nil {
+			return id, nil // Verify bootstrap identity without resurrecting history.
+		}
 		return id, a.stage(kind, id, data)
 	}
 	r, err := a.source.store.buildManifest(a.payload, a.main.Parents, put)

@@ -3,6 +3,7 @@
 package projectbackup
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -31,7 +32,7 @@ var (
 )
 
 func allowed(name, lineage string) bool {
-	return name == "main-"+lineage || name == "name" || name == ".protected" || record.MatchString(name)
+	return name == "main-"+lineage || name == "name" || name == ".protected" || name == Window || record.MatchString(name)
 }
 
 func directory(path string) (*os.Root, error) {
@@ -180,7 +181,7 @@ func scan(root *os.Root, lineage string) (entries, error) {
 
 // Stream a source record, binding both name and bytes to its retirement hash.
 // The same check is made again before any original can be removed.
-func copyRecord(root *os.Root, name string, dst io.Writer, header func(int64) error) ([32]byte, error) {
+func copyRecord(root *os.Root, name, lineage string, dst io.Writer, header func(int64) error) ([32]byte, error) {
 	var sum [32]byte
 	f, err := regular(root, name)
 	if err != nil {
@@ -194,6 +195,14 @@ func copyRecord(root *os.Root, name string, dst io.Writer, header func(int64) er
 	if info.Size() > maxSize {
 		return sum, badBackup
 	}
+	var data io.Reader = f
+	if name == Window {
+		raw, err := ReadWindow(f, info.Size(), lineage)
+		if err != nil {
+			return sum, err
+		}
+		data = bytes.NewReader(raw)
+	}
 	if header != nil {
 		if err = header(info.Size()); err != nil {
 			return sum, err
@@ -205,7 +214,7 @@ func copyRecord(root *os.Root, name string, dst io.Writer, header func(int64) er
 	if dst != nil {
 		w = io.MultiWriter(dst, h)
 	}
-	if n, err := io.Copy(w, io.LimitReader(f, info.Size()+1)); err != nil || n != info.Size() {
+	if n, err := io.Copy(w, io.LimitReader(data, info.Size()+1)); err != nil || n != info.Size() {
 		return sum, fmt.Errorf("%w: %s", badBackup, name)
 	}
 	h.Sum(sum[:0])

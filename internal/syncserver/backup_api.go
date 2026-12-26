@@ -33,9 +33,9 @@ func backupProjectDir(id string) string {
 
 type serverSnapshot struct {
 	backupwire.Item
-	path   string
-	format string
-	files  []string
+	path, lineage string
+	format        string
+	files         []string
 }
 
 type backupScope struct {
@@ -234,9 +234,9 @@ func inspectSnapshot(item rollingItem, s backupScope) (*serverSnapshot, error) {
 		return nil, err
 	}
 	defer root.Close()
-	snap := &serverSnapshot{Item: backupwire.Item{ID: item.ID, Kind: item.Kind, Created: item.Created}, path: item.Path, format: "tar"}
+	snap := &serverSnapshot{Item: backupwire.Item{ID: item.ID, Kind: item.Kind, Created: item.Created}, path: item.Path, lineage: s.lineage, format: "tar"}
 	entries, err := fs.ReadDir(root.FS(), ".")
-	if err != nil || len(entries) == 0 || len(entries) > protectwire.MaxRecords+3 {
+	if err != nil || len(entries) == 0 || len(entries) > protectwire.MaxRecords+4 {
 		return nil, errBackups
 	}
 	if len(entries) == 1 && entries[0].Name() == projectbackup.Archive {
@@ -273,14 +273,15 @@ func inspectSnapshot(item rollingItem, s backupScope) (*serverSnapshot, error) {
 				return nil, errBackups
 			}
 			main = name
-		case diskBlob.MatchString(name):
+		case diskBlob.MatchString(name), name == windowName:
 		case name == "name" || name == protectionMarker || stagedUploadName.MatchString(name) || name == ".project.vdb.tmp" || name == ".project.vdb.commit.tmp":
 			continue
 		default:
 			return nil, errBackups
 		}
 		info, err := entry.Info()
-		if err != nil || !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > maxBytes || snap.Size > protectwire.MaxBytes-info.Size() {
+		if err != nil || !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > maxBytes ||
+			(name == windowName && info.Size() > maxWindowBytes) || snap.Size > protectwire.MaxBytes-info.Size() {
 			return nil, errBackups
 		}
 		snap.Size += info.Size()
@@ -332,11 +333,20 @@ func (snap *serverSnapshot) writeTo(w http.ResponseWriter) error {
 		if err == nil && (info.Size() < 1 || info.Size() > maxBytes) {
 			err = errBackups
 		}
+		var data io.Reader = f
+		if err == nil && name == windowName {
+			// A maintenance copy may have caught a transaction mid-flight.
+			// Export the exact bytes verified here, never a pending journal.
+			var raw []byte
+			if raw, err = projectbackup.ReadWindow(f, info.Size(), snap.lineage); err == nil {
+				data = bytes.NewReader(raw)
+			}
+		}
 		if err == nil {
 			err = tarball.WriteHeader(&tar.Header{Format: tar.FormatUSTAR, Name: name, Mode: 0600, Typeflag: tar.TypeReg, Size: info.Size()})
 		}
 		if err == nil {
-			_, err = io.CopyN(tarball, f, info.Size())
+			_, err = io.CopyN(tarball, data, info.Size())
 		}
 		f.Close()
 		if err != nil {

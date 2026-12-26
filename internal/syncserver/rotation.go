@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -100,6 +101,9 @@ func (c *projectCatalog) rollingCapture(dir string, s *store, manual bool, now t
 		return err
 	}
 	digest := protectwire.Snapshot(s.lineage, s.main, s.projectName, s.files)
+	if s.window.Version != "" {
+		digest = sha256.Sum256(append(digest[:], s.window.Version...))
+	}
 	current := hex.EncodeToString(digest[:])
 	if !manual && r.Last == current {
 		return nil
@@ -212,6 +216,16 @@ func (r *rotation) capture(id string, s *store, dir string) error {
 	copyMeta := func(name, value string) error {
 		sum := sha256.Sum256([]byte(value))
 		return copyFile(name, hex.EncodeToString(sum[:]))
+	}
+	if s.window.Version != "" {
+		raw, err := json.Marshal(s.window)
+		if err != nil || len(raw) > maxWindowBytes || s.window.Pending != nil || s.window.Lineage != s.lineage {
+			return errRollingStorage
+		}
+		sum := sha256.Sum256(raw)
+		if err = copyFile(windowName, hex.EncodeToString(sum[:])); err != nil {
+			return err
+		}
 	}
 	if dir != "space" {
 		if err = copyMeta("name", s.projectName); err != nil {

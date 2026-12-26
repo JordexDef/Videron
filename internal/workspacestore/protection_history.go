@@ -92,10 +92,15 @@ func (a *archiveRewrite) copyObject(id string) error {
 	return err
 }
 
-func (a *archiveRewrite) copyRevision(id string) error {
+func (a *archiveRewrite) copyRevision(id string, retired map[string][]string) error {
 	r, err := a.src.readRevision(id)
 	if err != nil {
 		return err
+	}
+	if retired != nil {
+		// Only a detached backup restore can cut retired edges. Always
+		// authenticate the original bytes before constructing new IDs.
+		r.Parents = slices.DeleteFunc(r.Parents, func(parent string) bool { return retired[parent] != nil })
 	}
 	for i, parent := range r.Parents {
 		if r.Parents[i] = a.revisions[parent]; r.Parents[i] == "" {
@@ -103,6 +108,11 @@ func (a *archiveRewrite) copyRevision(id string) error {
 		}
 	}
 	slices.Sort(r.Parents)
+	if retired != nil {
+		// Two identical documents can become the same revision after
+		// removing their distinct retired parents.
+		r.Parents = slices.Compact(r.Parents)
+	}
 	for key, old := range r.Values {
 		if _, duplicate := r.Lists[key]; duplicate {
 			return errCorrupt
@@ -167,7 +177,7 @@ func rewriteArchive(src, dst *Session, records []string) (spaceSyncMeta, error) 
 	if err := src.scan(true); err != nil {
 		return spaceSyncMeta{}, err
 	}
-	revisions, err := rewriteRecords(src.readRecord, dst, records, src.sync.parents)
+	revisions, err := rewriteRecords(src.readRecord, dst, records, src.sync.parents, nil)
 	if err != nil {
 		return spaceSyncMeta{}, err
 	}
@@ -178,7 +188,7 @@ func rewriteArchive(src, dst *Session, records []string) (spaceSyncMeta, error) 
 	return spaceSyncMeta{Lineage: dst.Lineage(), Head: head, Parents: dst.sync.parents[head]}, nil
 }
 
-func rewriteRecords(src recordReader, dst *Session, records []string, graph map[string][]string) (map[string]string, error) {
+func rewriteRecords(src recordReader, dst *Session, records []string, graph, retired map[string][]string) (map[string]string, error) {
 	a := archiveRewrite{
 		src: src, dst: dst,
 		values: map[string]string{}, chunks: map[string]string{}, revisions: map[string]string{},
@@ -196,19 +206,22 @@ func rewriteRecords(src recordReader, dst *Session, records []string, graph map[
 			}
 			continue
 		}
-		parents := graph[id]
-		if len(parents) == 0 {
-			ready = append(ready, id)
-		}
-		pending[id] = len(parents)
-		for _, parent := range parents {
+		pending[id] = 0
+		for _, parent := range graph[id] {
+			if retired[parent] != nil {
+				continue
+			}
+			pending[id]++
 			children[parent] = append(children[parent], id)
+		}
+		if pending[id] == 0 {
+			ready = append(ready, id)
 		}
 	}
 	for len(ready) > 0 {
 		id := ready[0]
 		ready = ready[1:]
-		if err := a.copyRevision(id); err != nil {
+		if err := a.copyRevision(id, retired); err != nil {
 			return nil, err
 		}
 		for _, child := range children[id] {
