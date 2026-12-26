@@ -398,6 +398,11 @@ async fn server_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
         .timer(Duration::from_millis(220))
         .await;
     filter_snapshot(h, cx, &format!("server-online-{theme}"));
+    catalog(h, cx, Catalog::ServerDetails);
+    h.read_with(cx, |v, _| assert!(v.library.server.details && v.library.server.online())).unwrap();
+    filter_snapshot(h, cx, &format!("server-details-{theme}"));
+    catalog(h, cx, Catalog::ServerDetails);
+    h.read_with(cx, |v, _| assert!(!v.library.server.details && v.library.server.online())).unwrap();
     if theme == "dark" && cfg!(windows) {
         catalog(h, cx, Catalog::ServerStrict);
         wait_for(h, cx, "require hybrid", |v| {

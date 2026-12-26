@@ -5,6 +5,7 @@ use crate::session;
 use ink_text::CaptionInput;
 
 pub(crate) mod motion;
+pub(crate) mod time_picker;
 
 pub(crate) use motion::Button as Control;
 
@@ -109,72 +110,113 @@ impl MapView {
         }
     }
 
-    pub(super) fn idle_controls(&self, pal: Palette, cx: &mut Context<Self>) -> Div {
-        let prefs = session::preferences(cx);
-        let mut options = div().flex().flex_wrap().gap_1();
-        for n in prefs.idle_choices() {
-            let label = if n == 0 {
-                crate::tr_owned("Без таймера")
-            } else {
-                n.to_string()
-            };
-            options = options.child(
-                motion::Button::session(("idle-minutes", n as usize), pal, n == prefs.idle_minutes)
-                    .child(label)
-                    .on_click(cx.listener(move |v, _, _, cx| v.set_idle(n, cx))),
-            );
+    fn choose_idle(&mut self, minutes: Option<u32>, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(minutes) = minutes {
+            self.set_idle(minutes, cx);
+            return;
         }
-        let custom = if let Some(input) = &self.access.custom {
+        let current = session::preferences(cx).idle_minutes;
+        let value = if current == 0 {
+            String::new()
+        } else {
+            current.to_string()
+        };
+        let input = cx.new(|cx| {
+            let mut input = CaptionInput::single_line(value, cx);
+            input.dark = self.dark(w);
+            input.compact(98.).placeholder("Свой срок…")
+        });
+        input.update(cx, |field, cx| field.focus_and_select(w, cx));
+        self.access.custom = Some(input);
+        self.io.error = None;
+        cx.notify();
+    }
+
+    pub(super) fn idle_controls(&self, pal: Palette, cx: &mut Context<Self>) -> Div {
+        let field = if let Some(input) = &self.access.custom {
             div()
                 .flex()
                 .items_center()
+                .flex_wrap()
+                .justify_between()
                 .gap_2()
+                .child(crate::tr("Блокировка при бездействии, мин"))
                 .child(
                     div()
-                        .px_2()
-                        .py_1()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(rgb(pal.highlight))
-                        .bg(rgb(pal.bg))
-                        .child(input.clone()),
-                )
-                .child(crate::tr("мин"))
-                .child(
-                    filled_action("apply-minutes", pal)
-                        .child(crate::tr("Применить"))
-                        .on_click(cx.listener(|v, _, _, cx| v.apply_minutes(cx))),
+                        .flex()
+                        .items_center()
+                        .flex_wrap()
+                        .gap_2()
+                        .child(
+                            div()
+                                .px_2()
+                                .py_1()
+                                .rounded_md()
+                                .border_1()
+                                .border_color(rgb(pal.highlight))
+                                .bg(rgb(pal.bg))
+                                .child(input.clone()),
+                        )
+                        .child(
+                            crate::accessible_button(
+                                password_control("cancel-minutes", pal),
+                                "cancel-minutes",
+                                crate::tr("Отмена"),
+                            )
+                            .child(crate::tr("Отмена"))
+                            .on_click(cx.listener(|v, _, w, cx| {
+                                v.catalog_action(library_ui::Command::Cancel, w, cx)
+                            })),
+                        )
+                        .child(
+                            crate::accessible_button(
+                                password_control("apply-minutes", pal).filled(pal),
+                                "apply-minutes",
+                                crate::tr("Применить"),
+                            )
+                            .text_color(rgb(pal.highlight))
+                            .child(crate::tr("Применить"))
+                            .on_click(cx.listener(|v, _, _, cx| v.apply_minutes(cx))),
+                        ),
                 )
         } else {
-            div().flex().child(
-                motion::Button::session("custom-minutes", pal, false)
-                    .text_color(rgb(pal.highlight))
-                    .child(crate::tr("Свой срок…"))
-                    .on_click(cx.listener(move |v, _, w, cx| {
-                        let value = if prefs.idle_minutes == 0 {
-                            String::new()
-                        } else {
-                            prefs.idle_minutes.to_string()
-                        };
-                        let input = cx.new(|cx| {
-                            let mut input = CaptionInput::single_line(value, cx);
-                            input.dark = v.dark(w);
-                            input.compact(98.)
-                        });
-                        input.read(cx).focus_handle(cx).focus(w, cx);
-                        v.access.custom = Some(input);
-                        v.io.error = None;
-                        cx.notify();
-                    })),
-            )
+            let prefs = session::preferences(cx);
+            let minutes = prefs.idle_choices();
+            let selected = minutes
+                .binary_search(&prefs.idle_minutes)
+                .unwrap_or_default();
+            let mut options = minutes
+                .iter()
+                .map(|&n| {
+                    if n == 0 {
+                        crate::tr("Без таймера")
+                    } else {
+                        format!("{} {}", n, crate::tr("мин")).into()
+                    }
+                })
+                .collect::<Vec<_>>();
+            options.push(crate::tr("Свой срок…"));
+            self.library
+                .idle_picker
+                .get_or_init(|| time_picker::TimePicker::new(cx))
+                .row(
+                    time_picker::Choices {
+                        id: "idle-time",
+                        label: "Блокировка при бездействии",
+                        selected,
+                        options,
+                    },
+                    pal,
+                    cx,
+                    |v| v.library.idle_picker.get_mut(),
+                    move |v, i, w, cx| v.choose_idle(minutes.get(i).copied(), w, cx),
+                )
         };
         div()
             .flex()
             .flex_col()
             .gap_1()
-            .child(div().px_2().child(title("Блокировка при бездействии, мин")))
-            .child(options)
-            .child(custom)
+            .child(field)
             .when_some(session::warning(cx), |d, error| {
                 d.child(
                     div()

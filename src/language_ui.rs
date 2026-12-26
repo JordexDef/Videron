@@ -42,6 +42,20 @@ pub(crate) fn tr_owned(key: &str) -> String {
     let text = labels.as_ref().map_or(key, |l| l.dictionary.text(key));
     shortcuts::label(text).into_owned()
 }
+pub(crate) fn grouped_count(value: usize, locale: &str) -> String {
+    let separator = match locale.split(['-', '_']).next().unwrap_or_default() {
+        "ru" | "uk" | "pl" | "cs" | "sv" | "fi" => '\u{a0}',
+        "fr" => '\u{202f}',
+        "de" | "nl" | "es" | "it" | "pt" => '.',
+        _ => ',',
+    };
+    let mut count = value.to_string();
+    for index in (1..=count.len().saturating_sub(3)).rev().step_by(3) {
+        count.insert(index, separator);
+    }
+    count
+}
+
 pub(crate) fn tr_format(key: &str, params: &[(&str, &str)]) -> String {
     let labels = active();
     let text = labels.as_ref().map_or(key, |l| l.dictionary.text(key));

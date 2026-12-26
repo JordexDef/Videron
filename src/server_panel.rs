@@ -101,7 +101,10 @@ impl MapView {
             return self.device_panel(panel, w, p, good, cx);
         }
         if let Some(job) = &state.form.job {
-            let (done, total) = job.progress();
+            let plan = job.history_progress();
+            let done = plan.done;
+            let total = plan.data_files + plan.versions;
+            let locale = self.library.language.locale();
             return body
                 .child(
                     row()
@@ -117,7 +120,23 @@ impl MapView {
                         done,
                         total,
                         "Файлы истории проекта",
-                        "В историю входят версии заметок, вложения и другие данные проекта.",
+                        row()
+                            .flex_wrap()
+                            .justify_between()
+                            .child(crate::tr_format(
+                                "Версии проекта · {count}",
+                                &[(
+                                    "count",
+                                    &crate::language_ui::grouped_count(plan.versions, locale),
+                                )],
+                            ))
+                            .child(crate::tr_format(
+                                "Файлы данных · {count}",
+                                &[(
+                                    "count",
+                                    &crate::language_ui::grouped_count(plan.data_files, locale),
+                                )],
+                            )),
                     ))
                 })
                 .child(sub(p).child(crate::tr(if state.form.sending {
@@ -188,25 +207,25 @@ impl MapView {
                     ),
             );
             if let Some(c) = &state.live {
-                let mode = crate::tr(if access.tunnel() {
-                    "Туннель WebSocket"
-                } else {
-                    "Напрямую"
-                });
-                let exchange = if c.tls.exchange.is_empty() {
-                    crate::tr_owned("не определён")
-                } else {
-                    c.tls.exchange.clone()
-                };
+                let details = crate::tr("Параметры подключения");
                 body = body
                     .child(
                         row()
                             .justify_between()
                             .child(
-                                sub(p)
-                                    .min_w_0()
-                                    .truncate()
-                                    .child(format!("{mode}  ·  {}  ·  {exchange}", c.tls.version)),
+                                crate::accessible_button(
+                                    button_for("server-details", Command::ServerDetails, p, cx),
+                                    "server-details",
+                                    details.clone(),
+                                )
+                                .aria_expanded(state.details)
+                                .min_w_0()
+                                .child(div().truncate().child(details))
+                                .child(if state.details {
+                                    "⌃"
+                                } else {
+                                    "⌄"
+                                }),
                             )
                             .child(
                                 button_for(
@@ -221,13 +240,44 @@ impl MapView {
                                 .child(icon(Symbol::Chevron, p.muted)),
                             ),
                     )
-                    .child(sub(p).child(crate::tr(if c.tls.exchange.is_empty() {
-                        "Обмен ключами не подтверждён"
-                    } else if c.tls.hybrid {
-                        "Постквантовый обмен ключами подтверждён"
-                    } else {
-                        "Классический обмен ключами"
-                    })))
+                    .when(state.details, |d| {
+                        let mode = crate::tr(if access.tunnel() {
+                            "Туннель WebSocket"
+                        } else {
+                            "Напрямую"
+                        });
+                        let exchange = if c.tls.exchange.is_empty() {
+                            crate::tr_owned("не определён")
+                        } else {
+                            c.tls.exchange.clone()
+                        };
+                        d.child(
+                            sub(p).child(format!("{mode}  ·  {}  ·  {exchange}", c.tls.version)),
+                        )
+                    })
+                    // Always show a fallback or unconfirmed exchange, even when collapsed.
+                    .when(
+                        state.details || !c.tls.hybrid || c.tls.exchange.is_empty(),
+                        |d| {
+                            d.child(sub(p).child(crate::tr(if c.tls.exchange.is_empty() {
+                                "Обмен ключами не подтверждён"
+                            } else if c.tls.hybrid {
+                                "Постквантовый обмен ключами подтверждён"
+                            } else {
+                                "Классический обмен ключами"
+                            })))
+                        },
+                    )
+                    .when(!state.busy && (state.details || state.strict), |d| {
+                        d.child(switch(
+                            "server-policy",
+                            Command::ServerStrict,
+                            "Требовать постквантовый обмен",
+                            state.strict,
+                            p,
+                            cx,
+                        ))
+                    })
                     .child(divider(p))
                     .child(
                         row()
@@ -451,8 +501,6 @@ impl MapView {
                             )
                         },
                     );
-            } else if state.online() && !state.projects().is_empty() {
-                body=body.child(sub(p).child(crate::tr("Откройте проект в отдельной рабочей копии. Для отправки своих заметок в пустой проект потребуется подтверждение.")));
             }
             if state.online() {
                 if t.error == Some(Error::Protected) {
@@ -498,14 +546,16 @@ impl MapView {
             if !state.busy {
                 body = body
                     .child(divider(p))
-                    .child(switch(
-                        "server-policy",
-                        Command::ServerStrict,
-                        "Требовать постквантовый обмен",
-                        state.strict,
-                        p,
-                        cx,
-                    ))
+                    .when(state.live.is_none(), |d| {
+                        d.child(switch(
+                            "server-policy",
+                            Command::ServerStrict,
+                            "Требовать постквантовый обмен",
+                            state.strict,
+                            p,
+                            cx,
+                        ))
+                    })
                     .when(state.online() || state.remembered, |d| {
                         d.child(switch(
                             "server-auto",
@@ -536,7 +586,7 @@ impl MapView {
                                 crate::tr(if state.online() {
                                     "Обновить список"
                                 } else {
-                                    "Повторить отправку"
+                                    "Подключиться снова"
                                 }),
                             ),
                         )
@@ -561,22 +611,18 @@ impl MapView {
                 body = body.child(sub(p).child(crate::tr("Доступ к серверу закрыт. Войдите заново, чтобы синхронизировать локальные правки.")));
             }
             if !state.pair {
-                body =
-                    body.child(
-                        div()
-                            .id("server-address")
-                            .role(accesskit::Role::Group)
-                            .accessibility_id("server-address")
-                            .aria_label(crate::tr("Адрес сервера"))
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(crate::tr("Адрес сервера"))
-                            .child(field_box(name, w, p, cx))
-                            .child(sub(p).child(crate::tr(
-                                "Например, sync.example.org или 192.168.1.5:8743",
-                            ))),
-                    );
+                body = body.child(
+                    div()
+                        .id("server-address")
+                        .role(accesskit::Role::Group)
+                        .accessibility_id("server-address")
+                        .aria_label(crate::tr("Адрес сервера"))
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(crate::tr("Адрес сервера"))
+                        .child(field_box(name, w, p, cx)),
+                );
             }
             let credential = crate::tr(if state.pair {
                 "Код подключения"
@@ -599,12 +645,7 @@ impl MapView {
                         .flex_col()
                         .gap_1()
                         .child(credential)
-                        .child(field_box(pw, w, p, cx))
-                        .child(sub(p).child(crate::tr(if state.pair {
-                            "Вставьте ссылку, начинающуюся с videron-sync://"
-                        } else {
-                            "Используйте пароль, заданный при установке сервера."
-                        }))),
+                        .child(field_box(pw, w, p, cx)),
                 )
                 .child(switch(
                     "server-strict",

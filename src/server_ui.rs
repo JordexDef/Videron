@@ -1,6 +1,6 @@
 //! Connection lifecycle is independent from the local folder's write queue.
 use super::*;
-use library_ui::{Command, Page, field};
+use library_ui::{Command, Page, field, field_with_hint};
 use std::{path::PathBuf, time::Duration};
 use videron_map::sync_server::{
     self as server, Access, Connection, Error, Project, address::Prefs,
@@ -24,6 +24,7 @@ pub(super) struct State {
     pub backups: Option<backup_ui::Panel>,
     pub denied: bool,
     pub pair: bool,
+    pub details: bool,
     pub busy: bool,
     pub live: Option<Connection>,
     /// Session-only display data. Never reused to authenticate or choose a transport.
@@ -80,6 +81,7 @@ impl State {
         self.form = Default::default();
         self.password = None;
         self.pair = false;
+        self.details = false;
     }
     pub fn status(&self) -> &'static str {
         if self.busy {
@@ -170,9 +172,19 @@ impl MapView {
         let name = existing_address.unwrap_or_else(|| {
             let pref = Prefs::load(&dir);
             state.strict = pref.strict;
-            field(Some(pref.address), dark, cx)
+            field_with_hint(
+                Some(pref.address),
+                "sync.example.org или 192.168.1.5:8743",
+                dark,
+                cx,
+            )
         });
-        let password = field(None, dark, cx);
+        let hint = if pair {
+            "videron-sync://…"
+        } else {
+            "Пароль, заданный при установке"
+        };
+        let password = field_with_hint(None, hint, dark, cx);
         if pair || !name.read(cx).as_str().is_empty() {
             password.read(cx).focus_handle(cx).focus(w, cx)
         } else {

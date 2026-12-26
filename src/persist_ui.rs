@@ -9,6 +9,7 @@ mod close;
 mod passwords;
 use ink_text::CaptionInput;
 use passwords::{Operation, PasswordEdit};
+use session_panel::time_picker::{Choices, TimePicker};
 use std::path::PathBuf;
 use videron_map::{
     idle::{NOTE_CHOICES, NoteTerm},
@@ -59,6 +60,7 @@ pub(super) struct Dialog {
     pub remember: bool,
     pub touch_id: Option<bool>,
     pub term: NoteTerm,
+    term_picker: Option<TimePicker>,
     pub input: Option<Entity<CaptionInput>>,
     pub again: Option<Entity<CaptionInput>>,
     pub current: Option<Entity<CaptionInput>>,
@@ -400,6 +402,7 @@ impl MapView {
             && videron_map::device::Device::touch_id_available())
         .then_some(false);
         self.io.dialog = Some(Dialog {
+            term_picker: matches!(mode, Mode::Unlock(_)).then(|| TimePicker::new(cx)),
             touch_id,
             mode,
             current,
@@ -665,6 +668,7 @@ impl MapView {
                         .chain(&d.input)
                         .chain(&d.again)
                         .map(|field| field.read(cx).focus_handle(cx))
+                        .chain(d.term_picker.iter().map(|picker| picker.focus.clone()))
                         .collect();
                     if !fields.is_empty() {
                         let i = fields
@@ -894,67 +898,6 @@ impl MapView {
         })
         .detach();
     }
-    fn unlock_duration(
-        &self,
-        selected: NoteTerm,
-        compact: bool,
-        pal: Palette,
-        cx: &Context<Self>,
-    ) -> Div {
-        // Keep timed options together. The two longer labels refer to session boundaries.
-        let mut minutes = div().flex().gap_1();
-        let mut session_limits = div().flex().gap_1().when(compact, |row| row.flex_col());
-        for (i, term) in NOTE_CHOICES.into_iter().enumerate() {
-            let active = term == selected;
-            let label = crate::tr(session::term_label(term));
-            let choice = div()
-                .id(("term", i))
-                .role(accesskit::Role::Button)
-                .aria_label(label.clone())
-                .aria_toggled(active.into())
-                .flex()
-                .items_center()
-                .justify_center()
-                .when(!compact || matches!(term, NoteTerm::Minutes(_)), |b| {
-                    b.flex_1()
-                })
-                .min_w_0()
-                .min_h(px(32.))
-                .px_1()
-                .py_1()
-                .rounded_md()
-                .cursor_pointer()
-                .text_size(px(13.))
-                .text_center()
-                .border_1()
-                .border_color(rgb(if active { pal.highlight } else { pal.line }))
-                .when(active, |c| {
-                    c.bg(rgb(pal.active)).text_color(rgb(pal.highlight))
-                })
-                .hover(move |c| c.bg(rgb(pal.active)))
-                .on_click(cx.listener(move |v, _, _, cx| {
-                    if let Some(d) = v.io.dialog.as_mut() {
-                        d.term = term;
-                        v.io.refocus = true;
-                        cx.notify()
-                    }
-                }))
-                .child(label);
-            match term {
-                NoteTerm::Minutes(_) => minutes = minutes.child(choice),
-                NoteTerm::Close | NoteTerm::Workspace => {
-                    session_limits = session_limits.child(choice)
-                }
-            }
-        }
-        div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(minutes)
-            .child(session_limits)
-    }
-
     pub(super) fn io_panel(&self, w: &Window, pal: Palette, cx: &mut Context<Self>) -> AnyElement {
         let overlay = div()
             .absolute()
@@ -991,7 +934,7 @@ impl MapView {
                             done,
                             total,
                             "Шаги переноса истории",
-                            "Каждый файл истории сначала копируется, затем проверяется.",
+                            crate::tr("Каждый файл истории сначала копируется, затем проверяется."),
                         ))
                     })
                     .child(
@@ -1062,11 +1005,7 @@ impl MapView {
                     .to_string(),
                 "Открыть",
             ),
-            Mode::Unlock(_) => (
-                "Пароль заметки",
-                crate::tr_owned("Оставить заметку разблокированной"),
-                "Открыть",
-            ),
+            Mode::Unlock(_) => ("Пароль заметки", String::new(), "Открыть"),
             Mode::Rename(_) => (
                 "Название заметки",
                 crate::tr_owned(if self.io.private.is_some() {
@@ -1123,7 +1062,7 @@ impl MapView {
                 .py_1()
                 .child(e.clone())
         };
-        let unlock = matches!(d.mode, Mode::Unlock(_));
+        let unlock = d.term_picker.is_some();
         let available = (f32::from(w.viewport_size().width) - 32.).max(156.);
         let description = div()
             .text_size(px(13.))
@@ -1136,9 +1075,9 @@ impl MapView {
             .aria_label(crate::tr(heading))
             .max_h(px((f32::from(w.viewport_size().height) - 24.).max(1.)))
             .overflow_y_scroll()
-            .w(px(if unlock { 424. } else { 392. }))
+            .w(px(if unlock { 408. } else { 392. }))
             .max_w(px(available))
-            .when(unlock, |s| s.p_5().gap_4())
+            .when(unlock, |s| s.p_5())
             .child(
                 div()
                     .text_size(px(17.))
@@ -1146,16 +1085,26 @@ impl MapView {
                     .child(crate::tr(heading)),
             )
             .map(|s| {
-                if unlock {
-                    s.when_some(d.input.as_ref(), |s, e| s.child(field(e)))
-                        .child(
-                            div().flex().flex_col().gap_2()
-                                .child(description)
-                                .child(self.unlock_duration(d.term, available < 384., pal, cx)),
-                        )
-                } else {
-                    s.child(description)
-                }
+                let Some(picker) = &d.term_picker else { return s.child(description) };
+                let choices = Choices {
+                    id: "note-unlock-time",
+                    label: "Срок разблокировки",
+                    selected: NOTE_CHOICES.iter().position(|&t| t == d.term).unwrap_or(0),
+                    options: NOTE_CHOICES.map(|term| crate::tr(session::term_label(term))).into(),
+                };
+                s.when_some(d.input.as_ref(), |s, e| s.child(field(e)))
+                    .child(picker.row(
+                        choices,
+                        pal,
+                        cx,
+                        |v| v.io.dialog.as_mut()?.term_picker.as_mut(),
+                        |v, index, _, _| {
+                            if let Some(dialog) = &mut v.io.dialog {
+                                dialog.term = NOTE_CHOICES[index];
+                                v.io.refocus = true;
+                            }
+                        },
+                    ))
             })
             .when_some(d.current.as_ref(), |s, e| {
                 s.child(div().text_color(rgb(pal.muted)).child(crate::tr("Текущий пароль"))).child(field(e))

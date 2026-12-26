@@ -216,7 +216,12 @@ impl MapView {
                 10 => "Увеличить   Ctrl++",
                 _ => "Уменьшить   Ctrl+−",
             };
-            let button = crate::accessible_button(div().id(id), id, crate::tr(hint))
+            let label = if delta == 0 {
+                format!("{}% · {}", prefs.percent, crate::tr(hint)).into()
+            } else {
+                crate::tr(hint)
+            };
+            let button = crate::accessible_button(div().id(id), id, label)
                 .relative()
                 .flex()
                 .items_center()
@@ -229,7 +234,10 @@ impl MapView {
                         .hover(move |s| s.bg(rgb(p.hover())))
                         .on_click(cx.listener(move |v, _, w, cx| v.adjust_display(action, w, cx)))
                 })
-                .when(!enabled && delta != 0, |b| b.opacity(0.35))
+                .when(!enabled, |b| {
+                    b.a11y_synthetic_children(|node| node.parent_node().set_disabled())
+                        .when(delta != 0, |b| b.opacity(0.35))
+                })
                 .child(match delta {
                     0 => format!("{}%", prefs.percent),
                     10 => "+".into(),
@@ -239,40 +247,59 @@ impl MapView {
             let button = crate::library_checks::watch_filter(button, id);
             stepper = stepper.child(button);
         }
-        let reduce = prefs.reduce_motion;
-        let toggle = div()
-            .id("reduce-motion")
-            .role(accesskit::Role::Switch)
-            .accessibility_id("reduce-motion")
-            .aria_label(crate::tr("Уменьшить движение"))
-            .aria_toggled(reduce.into())
+        // A system accessibility setting takes precedence. Keep the saved
+        // device preference intact until the OS releases that override.
+        let system = Display::system_reduced_motion(cx);
+        let (id, label) = if system {
+            ("system-motion", "В системе включено уменьшение движения")
+        } else {
+            ("reduce-motion", "Уменьшить движение")
+        };
+        let label = crate::tr(label);
+        let motion = row()
+            .id(id)
+            .accessibility_id(id)
+            .aria_label(label.clone())
             .relative()
-            .flex()
             .justify_between()
-            .items_center()
-            .h(px(40.))
+            .min_h(px(40.))
             .px_2()
             .rounded_md()
-            .cursor_pointer()
-            .hover(move |d| d.bg(rgb(p.hover())))
-            .on_click(cx.listener(move |v, _, w, cx| {
-                let mut next = prefs;
-                next.reduce_motion = !reduce;
-                v.adjust_display(next, w, cx)
-            }))
-            .child(crate::tr("Уменьшить движение"))
-            .child(
-                row()
-                    .w(px(32.))
-                    .h(px(18.))
-                    .p(px(3.))
-                    .rounded_full()
-                    .when(reduce, |r| r.justify_end())
-                    .bg(rgb(if reduce { accent(p) } else { p.muted }))
-                    .child(div().size(px(12.)).rounded_full().bg(rgb(p.bg))),
-            );
+            .child(div().min_w_0().child(label));
+        let motion = if system {
+            motion
+                .role(accesskit::Role::Status)
+                .child(icon(Symbol::Check, accent(p)))
+        } else {
+            let reduce = prefs.reduce_motion;
+            motion
+                .role(accesskit::Role::Switch)
+                .aria_toggled(reduce.into())
+                .cursor_pointer()
+                .hover(move |d| d.bg(rgb(p.hover())))
+                .on_click(cx.listener(move |v, _, w, cx| {
+                    if Display::system_reduced_motion(cx) {
+                        cx.notify();
+                        return;
+                    }
+                    let mut next = Display::options(cx);
+                    next.reduce_motion = !reduce;
+                    v.adjust_display(next, w, cx)
+                }))
+                .child(
+                    row()
+                        .flex_shrink_0()
+                        .w(px(32.))
+                        .h(px(18.))
+                        .p(px(3.))
+                        .rounded_full()
+                        .when(reduce, |r| r.justify_end())
+                        .bg(rgb(if reduce { accent(p) } else { p.muted }))
+                        .child(div().size(px(12.)).rounded_full().bg(rgb(p.bg))),
+                )
+        };
         #[cfg(feature = "screenshots")]
-        let toggle = crate::library_checks::watch_filter(toggle, "reduce-motion");
+        let motion = crate::library_checks::watch_filter(motion, id);
         div()
             .flex()
             .flex_col()
@@ -296,10 +323,7 @@ impl MapView {
                     )
                     .child(stepper),
             )
-            .child(toggle)
-            .when(Display::system_reduced_motion(cx), |d| {
-                d.child(sub(p).px_2().child(crate::tr("В системе включено уменьшение движения")))
-            })
+            .child(motion)
     }
 
     fn general_settings(&self, p: Palette, cx: &mut Context<Self>) -> Div {

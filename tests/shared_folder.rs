@@ -110,6 +110,36 @@ fn check(file: &OpenFile, id: &str, text: &str) {
     assert_eq!(note["plain"], text);
     assert_eq!(note["body"][0]["runs"][0]["text"], text);
 }
+#[test]
+fn burst_checkpoints_recover_only_the_latest_draft_and_publish_one_revision() {
+    for encrypted in [false, true] {
+        let client = Client::initial(encrypted);
+        let open = || Store::open(&client.main(), encrypted.then_some(SPACE_PASSWORD)).unwrap();
+        let count = |kind| fs::read_dir(client.records(kind)).unwrap().count();
+        let counts = || (count("objects"), count("revisions"));
+        let (objects, versions) = counts();
+        {
+            let mut file = open();
+            for text in ["A1", "A12", "A123", "A1234", "A12345"] {
+                change(&mut file, "a", text);
+                file.store.checkpoint(&layout(&file)).unwrap();
+                assert_eq!(counts(), (objects, versions));
+            }
+        }
+        // Simulate interruption before the quiet period. Only the local
+        // recovery journal has changed. A subsequent flush publishes once.
+        let mut recovered = open();
+        assert!(recovered.store.recovered());
+        check(&recovered, "a", "A12345");
+        recovered.store.flush(&layout(&recovered)).unwrap();
+        assert_eq!(counts(), (objects + 1, versions + 1));
+        let mut clean = open();
+        check(&clean, "a", "A12345");
+        clean.store.flush(&layout(&clean)).unwrap();
+        assert_eq!(counts(), (objects + 1, versions + 1));
+    }
+}
+
 fn apply(file: &OpenFile, choices: Option<&SharedChoices>) -> OpenFile {
     match file.store.sync_folder(&layout(file), choices).unwrap() {
         SharedUpdate::Applied(f) => *f,

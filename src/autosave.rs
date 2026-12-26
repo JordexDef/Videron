@@ -9,6 +9,10 @@ use videron_map::{
 
 const QUIET: Duration = Duration::from_millis(320);
 const MAX_WAIT: Duration = Duration::from_millis(1400);
+// Staging replaces the local recovery journal immediately. Only the creation
+// of immutable shared history waits for a pause in a burst of edits.
+const HISTORY_QUIET: Duration = Duration::from_millis(1500);
+const HISTORY_MAX_WAIT: Duration = Duration::from_secs(5);
 const RETRY: Duration = Duration::from_secs(10);
 
 pub(super) enum AfterWrite {
@@ -69,8 +73,13 @@ impl Queue {
         self.saved = false;
         self.published_at = None;
     }
-    fn due(&self) -> Option<Instant> {
-        Some((self.first? + MAX_WAIT).min(self.last? + QUIET))
+    fn due(&self, shared: bool) -> Option<Instant> {
+        let (quiet, cap) = if shared {
+            (HISTORY_QUIET, HISTORY_MAX_WAIT)
+        } else {
+            (QUIET, MAX_WAIT)
+        };
+        Some((self.first? + cap).min(self.last? + quiet))
     }
 
     fn retry_write(&mut self, now: Instant) {
@@ -283,7 +292,7 @@ impl MapView {
         if staged && draft.is_some() && q.retry.is_none() {
             return;
         }
-        let due = q.due().unwrap();
+        let due = q.due(store.shared_folder()).unwrap();
         let next = q.retry.unwrap_or(if staged && !force { due } else { now });
         if next > now {
             let timer = cx.background_executor().timer(next - now);
@@ -481,16 +490,39 @@ mod tests {
     }
 
     #[test]
+    fn shared_history_groups_short_pauses_but_checkpoints_every_new_edit() {
+        let mut q = Queue::default();
+        let start = Instant::now();
+        q.touch(start);
+        q.staged_seq = Some(q.seq);
+        assert!(q.staged());
+        for n in 1..=6 {
+            let at = start + Duration::from_millis(800 * n);
+            q.touch(at);
+            assert!(!q.staged());
+            q.staged_seq = Some(q.seq);
+            assert_eq!(
+                q.due(true),
+                Some((start + Duration::from_secs(5)).min(at + Duration::from_millis(1500)))
+            );
+        }
+        q.reset(0, true);
+        assert_eq!(q.due(true), None);
+        q.touch(start + Duration::from_secs(7));
+        assert_eq!(q.due(true), Some(start + Duration::from_millis(8500)));
+    }
+
+    #[test]
     fn quiet_period_is_bounded_even_while_editing_and_resets_after_publication() {
         let mut q = Queue::default();
         let start = Instant::now();
-        assert_eq!(q.due(), None);
+        assert_eq!(q.due(false), None);
         q.touch(start);
-        assert_eq!(q.due(), Some(start + QUIET));
+        assert_eq!(q.due(false), Some(start + QUIET));
         for n in 1..=12 {
             q.touch(start + Duration::from_millis(n * 100));
         }
-        assert_eq!(q.due(), Some(start + MAX_WAIT));
+        assert_eq!(q.due(false), Some(start + MAX_WAIT));
         q.reset(0, true);
         assert!(q.saved() && !q.dirty());
     }

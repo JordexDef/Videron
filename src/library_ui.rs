@@ -74,6 +74,7 @@ pub(super) enum Command {
     SyncConfirm,
     SyncLater,
     ServerMode,
+    ServerDetails,
     ServerStrict,
     ServerRemember,
     ServerRefresh,
@@ -192,6 +193,7 @@ pub(super) struct Library {
     pub detach: Option<working_copy::Leaving>,
     pub page: Page,
     pub settings: Option<settings::Section>,
+    pub idle_picker: std::cell::OnceCell<crate::session_panel::time_picker::TimePicker>,
     pub return_focus: Option<WeakFocusHandle>,
     pub help: Option<library_panel::help::Guide>,
     pub voice: Option<voice_ui::Panel>,
@@ -230,6 +232,7 @@ impl Library {
         self.entries.clear();
     }
     pub fn clear_detail(&mut self) {
+        self.idle_picker.take();
         self.sealed_preview = None;
         self.drop_folder = None;
         self.help = None;
@@ -256,13 +259,22 @@ pub(super) fn field(
     dark: bool,
     cx: &mut Context<MapView>,
 ) -> Entity<CaptionInput> {
+    field_with_hint(value, "", dark, cx)
+}
+
+pub(super) fn field_with_hint(
+    value: Option<String>,
+    hint: &'static str,
+    dark: bool,
+    cx: &mut Context<MapView>,
+) -> Entity<CaptionInput> {
     cx.new(|cx| {
         let mut input = match value {
             Some(text) => CaptionInput::single_line(text, cx),
             None => CaptionInput::password(cx),
         };
         input.dark = dark;
-        input.fill_width()
+        input.fill_width().placeholder(hint)
     })
 }
 impl MapView {
@@ -389,6 +401,10 @@ impl MapView {
             Command::Device(action) => self.device_action(action, w, cx),
             Command::Server => self.open_server(false, w, cx),
             Command::ServerMode => self.open_server(!self.library.server.pair, w, cx),
+            Command::ServerDetails => {
+                let state = &mut self.library.server;
+                state.details = !state.details;
+            }
             Command::ServerRefresh => self.refresh_server(false, cx),
             Command::ServerStrict => self.server_strict(cx),
             Command::ServerRemember => self.server_remember(cx),

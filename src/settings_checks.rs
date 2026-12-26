@@ -73,6 +73,10 @@ async fn settings_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
         click_filter(h, cx, id);
         section(cx, Some(page));
         filter_snapshot(h, cx, &format!("{id}-{theme}"));
+        if page == Security {
+            check_idle_picker(h, cx, theme);
+            section(cx, Some(Security));
+        }
     }
     click_filter(h, cx, "settings-sync");
     click_filter(h, cx, "settings-server");
@@ -215,6 +219,19 @@ async fn settings_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     h.update(cx, |_, w, _| assert!(w.viewport_size().height <= px(481.)))
         .unwrap();
     press(h, cx, "ctrl-,");
+    click_filter(h, cx, "settings-security");
+    section(cx, Some(Security));
+    let lock = filter_target_center(h, cx, "manual-lock");
+    let timer = filter_target_center(h, cx, "idle-time");
+    assert!(timer.y < lock.y && lock.y < px(480.));
+    click_filter(h, cx, "idle-time");
+    filter_snapshot(h, cx, &format!("idle-short-{theme}"));
+    let first = filter_target_center(h, cx, "idle-time-0");
+    let last = filter_target_center(h, cx, "idle-time-6");
+    assert!(first.y >= px(15.) && first.y < last.y && last.y <= px(465.));
+    click_filter(h, cx, "idle-time-6");
+    filter_target_center(h, cx, "apply-minutes");
+    click_filter(h, cx, "cancel-minutes");
     click_filter(h, cx, "settings-help");
     section(cx, Some(Help));
     click_filter(h, cx, "settings-general");
@@ -376,6 +393,63 @@ async fn stop_session_services(h: WindowRef, cx: &mut AsyncApp) {
     }
 }
 
+// Smoke profiles start with no timer. Navigation alone must never change
+// the lock policy, including when a custom value is already selected.
+fn check_idle_picker(h: WindowRef, cx: &mut AsyncApp, theme: &str) {
+    let minutes = |cx: &mut AsyncApp| cx.update(|cx| session::preferences(cx).idle_minutes);
+    assert_eq!(minutes(cx), 0);
+    press(h, cx, "tab");
+    press(h, cx, "space");
+    press(h, cx, "down");
+    assert_eq!(minutes(cx), 0);
+    filter_snapshot(h, cx, &format!("idle-menu-{theme}"));
+    filter_target_center(h, cx, "idle-time-0");
+    press(h, cx, "escape");
+    assert_eq!(minutes(cx), 0);
+    press(h, cx, "space");
+    press(h, cx, "down");
+    press(h, cx, "shift-tab");
+    h.update(cx, |v, w, _| {
+        assert!(v.focus.is_focused(w));
+        assert!(!v.library.idle_picker.get().is_some_and(|p| p.is_open()));
+    })
+    .unwrap();
+    assert_eq!(minutes(cx), 0);
+
+    click_filter(h, cx, "idle-time");
+    click_filter(h, cx, "idle-time-2");
+    assert_eq!(minutes(cx), 5);
+    for apply in [false, true] {
+        click_filter(h, cx, "idle-time");
+        press(h, cx, "end");
+        press(h, cx, "enter");
+        h.update(cx, |v, w, cx| {
+            let input = v.access.custom.as_ref().expect("custom idle time");
+            input.update(cx, |field, cx| {
+                assert!(field.focus_handle(cx).is_focused(w));
+                assert_eq!(field.as_str(), "5");
+                field.replace_text_in_range(None, "17", w, cx);
+                assert_eq!(field.as_str(), "17");
+            });
+        })
+        .unwrap();
+        assert_eq!(minutes(cx), 5);
+        if apply {
+            press(h, cx, "enter");
+            assert_eq!(minutes(cx), 17);
+        } else {
+            click_filter(h, cx, "cancel-minutes");
+            assert_eq!(minutes(cx), 5);
+        }
+    }
+    filter_snapshot(h, cx, &format!("idle-custom-{theme}"));
+    click_filter(h, cx, "idle-time");
+    press(h, cx, "home");
+    assert_eq!(minutes(cx), 17);
+    press(h, cx, "enter");
+    assert_eq!(minutes(cx), 0);
+}
+
 // Simulate both values of the OS appearance callback without changing the
 // desktop of the user running this test. All controls are real GPUI elements.
 async fn display_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
@@ -429,6 +503,11 @@ async fn display_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     };
     let shot =
         |cx: &mut AsyncApp, name: &str| filter_snapshot(h, cx, &format!("display-{name}-{theme}"));
+    // The test must also work on machines with reduced motion enabled.
+    cx.update(|cx| {
+        Display::simulate_native_motion(cx, Some(false));
+        cx.set_reduce_motion(false);
+    });
     os(cx, !dark, !dark);
     os(cx, dark, dark);
     if stage.starts_with("display-reopen-") {
@@ -456,6 +535,9 @@ async fn display_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     })
     .unwrap();
     shot(cx, "system-motion");
+    click_filter(h, cx, "system-motion");
+    FILTER_TARGETS.with(|buttons| assert!(!buttons.borrow().contains_key("reduce-motion")));
+    assert_scale(cx, 100, false);
     cx.update(|cx| cx.set_reduce_motion(false));
     click_filter(h, cx, if dark { "theme-dark" } else { "theme-light" });
     os(cx, !dark, dark);
@@ -478,6 +560,12 @@ async fn display_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     })
     .unwrap();
     shot(cx, "settings");
+    cx.update(|cx| Display::simulate_native_motion(cx, Some(true)));
+    click_filter(h, cx, "system-motion");
+    assert_scale(cx, 120, true);
+    cx.update(|cx| Display::simulate_native_motion(cx, Some(false)));
+    filter_target_center(h, cx, "reduce-motion");
+    assert_scale(cx, 120, true);
     for _ in 0..3 {
         click_filter(h, cx, "scale-up");
     }
@@ -714,6 +802,10 @@ async fn placement_check(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     if !stage.contains("reopen") {
         check_dpi_change(h, cx, |cx, dpi| {
             if dpi == 144 {
+                cx.update(|cx| {
+                    crate::display::Display::simulate_native_motion(cx, Some(false));
+                    cx.set_reduce_motion(false);
+                });
                 filter_snapshot(h, cx, &format!("window-dpi-{theme}"));
                 for desired in [true, false] {
                     click_filter(h, cx, "reduce-motion");

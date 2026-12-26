@@ -34,6 +34,8 @@ struct State {
     motion: Cell<Option<(Instant, bool)>>,
     #[cfg(feature = "screenshots")]
     test_dark: Cell<Option<bool>>,
+    #[cfg(feature = "screenshots")]
+    test_motion: Cell<Option<bool>>,
 }
 impl State {
     fn open(&self, key: gpui::WindowId) -> Rc<Scale> {
@@ -45,6 +47,10 @@ impl State {
         scale
     }
     fn motion_disabled(&self) -> bool {
+        #[cfg(feature = "screenshots")]
+        if let Some(reduced) = self.test_motion.get() {
+            return reduced;
+        }
         self.cached_motion(Instant::now(), crate::map_transition::system_reduced_motion)
     }
     fn cached_motion(&self, now: Instant, read: impl FnOnce() -> bool) -> bool {
@@ -113,6 +119,10 @@ impl Display {
             w.appearance(),
             gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark
         )
+    }
+    #[cfg(feature = "screenshots")]
+    pub fn simulate_native_motion(cx: &App, reduced: Option<bool>) {
+        cx.global::<Self>().0.test_motion.set(reduced);
     }
     #[cfg(feature = "screenshots")]
     pub fn simulate_theme(cx: &App, dark: Option<bool>) {

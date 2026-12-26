@@ -26,7 +26,7 @@ pub(crate) fn transfer_progress(
     done: usize,
     total: usize,
     unit: &'static str,
-    detail: &'static str,
+    detail: impl IntoElement,
 ) -> Div {
     div()
         .flex()
@@ -63,7 +63,7 @@ pub(crate) fn transfer_progress(
                         .w(relative((done as f32 / total as f32).min(1.))),
                 ),
         )
-        .child(crate::tr(detail))
+        .child(detail)
 }
 
 #[derive(IntoElement)]

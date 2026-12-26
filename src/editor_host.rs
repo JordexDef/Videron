@@ -1,6 +1,6 @@
 //! Bridge between the selected note, the native editor and the autosave queue.
 use super::*;
-use crate::editor::Editor;
+use crate::{editor::Editor, language_ui::grouped_count};
 
 mod header;
 
@@ -12,20 +12,6 @@ fn words(plain: &str) -> usize {
         .split(|ch: char| ch == '\u{feff}' || ch != '\u{85}' && ch.is_whitespace())
         .filter(|s| !s.is_empty())
         .count()
-}
-
-fn grouped_count(value: usize, locale: &str) -> String {
-    let separator = match locale.split(['-', '_']).next().unwrap_or_default() {
-        "ru" | "uk" | "pl" | "cs" | "sv" | "fi" => '\u{a0}',
-        "fr" => '\u{202f}',
-        "de" | "nl" | "es" | "it" | "pt" => '.',
-        _ => ',',
-    };
-    let mut count = value.to_string();
-    for index in (1..=count.len().saturating_sub(3)).rev().step_by(3) {
-        count.insert(index, separator);
-    }
-    count
 }
 
 impl Editor {

@@ -219,7 +219,44 @@ async fn password_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     apply_protection(h, cx, &[TEMP_PASSWORD, TEMP_PASSWORD]).await;
     h.update(cx, |v, w, cx| v.act(Action::UnlockNote, w, cx))
         .unwrap();
-    apply_protection(h, cx, &[TEMP_PASSWORD]).await;
+    // Navigating the list must neither submit the password nor change the
+    // selected policy until confirmed. Enter in the field still unlocks.
+    let term = |cx: &AsyncApp| {
+        h.read_with(cx, |v, _| {
+            assert!(v.io.busy.is_none());
+            v.io.dialog.as_ref().unwrap().term
+        })
+        .unwrap()
+    };
+    snap(cx, "unlock");
+    fill_protection(h, cx, &[TEMP_PASSWORD]);
+    let previous = term(cx);
+    press(h, cx, "tab");
+    press(h, cx, "enter");
+    press(h, cx, "end");
+    press(h, cx, "escape");
+    assert_eq!(term(cx), previous);
+    press(h, cx, "space");
+    press(h, cx, "home");
+    press(h, cx, "down");
+    press(h, cx, "enter");
+    assert_eq!(term(cx), videron_map::idle::NoteTerm::Minutes(5));
+    click_filter(h, cx, "note-unlock-time");
+    snap(cx, "unlock-choices");
+    click_filter(h, cx, "note-unlock-time-0");
+    assert_eq!(term(cx), videron_map::idle::NoteTerm::Close);
+    draw(h, cx);
+    h.update(cx, |v, w, cx| {
+        let d = v.io.dialog.as_ref().unwrap();
+        assert!(!d.remember);
+        assert!(d.input.as_ref().unwrap().focus_handle(cx).is_focused(w));
+    })
+    .unwrap();
+    press(h, cx, "enter");
+    wait_for(h, cx, "unlock after choosing a duration", |v| {
+        !v.io.blocked() && v.io.private.is_some()
+    })
+    .await;
     click_filter(h, cx, "ed-password");
     click_filter(h, cx, "remove-note-password");
     apply_protection(h, cx, &[TEMP_PASSWORD]).await;

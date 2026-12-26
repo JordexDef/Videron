@@ -199,6 +199,39 @@ impl MapView {
             return false;
         }
         if let Some(section) = self.library.settings.filter(|_| self.access.menu) {
+            // The time picker owns its menu keys. Ctrl+Tab still navigates
+            // settings, while plain Tab can reach the field from the rail.
+            if section == Section::Security
+                && !cmd
+                && !m.alt
+                && key == "tab"
+                && self.access.custom.is_none()
+                && self.settings_back().is_none()
+                && let Some(picker) = self.library.idle_picker.get()
+            {
+                if picker.focus.is_focused(w) {
+                    if !e.is_held {
+                        // Only the rail owns Tab here. Discard an open menu
+                        // without committing its highlighted duration.
+                        if picker.is_open() {
+                            self.library.idle_picker.take();
+                            cx.notify();
+                        }
+                        if m.shift {
+                            self.focus.focus(w, cx);
+                        } else {
+                            self.enter_settings(section.next(false), w, cx);
+                        }
+                    }
+                    return true;
+                }
+                if !m.shift && self.focus.is_focused(w) {
+                    if !e.is_held {
+                        picker.focus.focus(w, cx);
+                    }
+                    return true;
+                }
+            }
             if section == Section::Help && self.guide_key(e, w, cx) {
                 return true;
             }

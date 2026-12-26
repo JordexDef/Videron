@@ -306,6 +306,14 @@ struct TransferState {
     stopped: AtomicBool,
     done: AtomicUsize,
     total: AtomicUsize,
+    objects: AtomicUsize,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct HistoryProgress {
+    pub done: usize,
+    pub data_files: usize,
+    pub versions: usize,
 }
 
 impl Cancel {
@@ -315,6 +323,26 @@ impl Cancel {
             self.state.total.load(Ordering::Relaxed),
         )
     }
+    // The transfer plan is already split into objects followed by revisions.
+    // Publish that boundary with the total, without enumerating the store again.
+    fn begin_history(&self, total: usize, objects: usize) {
+        debug_assert!(objects <= total);
+        self.state.done.store(0, Ordering::Relaxed);
+        self.state.objects.store(objects, Ordering::Relaxed);
+        self.state.total.store(total, Ordering::Release);
+    }
+
+    /// Files missing from the destination, not a count of the project's notes.
+    pub fn history_progress(&self) -> HistoryProgress {
+        let total = self.state.total.load(Ordering::Acquire);
+        let objects = self.state.objects.load(Ordering::Relaxed).min(total);
+        HistoryProgress {
+            done: self.state.done.load(Ordering::Relaxed).min(total),
+            data_files: objects,
+            versions: total - objects,
+        }
+    }
+
     pub fn stop(&self) {
         self.state.stopped.store(true, Ordering::Release);
         self.request.stop();
@@ -330,6 +358,26 @@ impl Cancel {
         }
     }
 }
+#[cfg(test)]
+#[test]
+fn transfer_plan_counts_only_missing_data_and_versions() {
+    let transfer = Cancel::default();
+    let ui = transfer.clone();
+    for (total, data_files) in [(0, 0), (2400, 1250), (2, 1), (3, 0), (4, 4)] {
+        transfer.begin_history(total, data_files);
+        assert_eq!(ui.progress(), (0, total));
+        transfer.state.done.store(total, Ordering::Relaxed);
+        assert_eq!(
+            ui.history_progress(),
+            HistoryProgress {
+                done: total,
+                data_files,
+                versions: total - data_files
+            }
+        );
+    }
+}
+
 pub struct Project {
     dir: PathBuf,
     access: Access,
@@ -603,11 +651,8 @@ impl Project {
                 .iter()
                 .filter(|(p, _)| !have.contains(*p))
                 .collect();
-            self.cancel
-                .state
-                .total
-                .store(records.len(), Ordering::Relaxed);
             let boundary = records.partition_point(|(p, _)| p.contains("/objects/"));
+            self.cancel.begin_history(records.len(), boundary);
             for chunk in [&records[..boundary], &records[boundary..]] {
                 self.batch(&remote, chunk.len(), |r, i| {
                     let (name, digest) = chunk[i];
@@ -846,8 +891,8 @@ impl Project {
             .rev()
             .filter(|p| !index.files.contains_key(*p))
             .collect();
-        self.cancel.state.total.store(send.len(), Ordering::Relaxed);
         let boundary = send.partition_point(|p| p.contains("/objects/"));
+        self.cancel.begin_history(send.len(), boundary);
         for chunk in [&send[..boundary], &send[boundary..]] {
             let sent = self.batch(remote, chunk.len(), |r, i| {
                 let path = chunk[i];

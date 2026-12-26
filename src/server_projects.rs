@@ -143,7 +143,7 @@ impl MapView {
             return "Не удалось сохранить";
         }
         if self.io.auto.dirty() {
-            return "Сохраняю…";
+            return self.io.auto.feedback().label();
         }
         if !self.library.server.online() || t.error == Some(Error::Offline) {
             return "Сохранено локально";
