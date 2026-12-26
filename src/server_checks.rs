@@ -555,6 +555,33 @@ async fn manage_projects(h: WindowRef, cx: &mut AsyncApp, theme: &str) {
     // including an encrypted project, without opening it from the server.
     let created = project_id(cx, if first { DRAFT } else { EMPTY });
     command(cx, Op::Settings(created.clone()));
+    // Exercise the long-history confirmation without uploading any extra
+    // project. The on-disk generation and stale-peer checks run separately
+    // in tests/server_retention.rs, against a fresh server.
+    let prior = h
+        .update(cx, |v, _, cx| {
+            let n = v.library.server.transfer.versions.replace(1536);
+            cx.notify();
+            n
+        })
+        .unwrap();
+    filter_snapshot(h, cx, &format!("project-history-{theme}"));
+    command(cx, Op::Compact);
+    h.read_with(cx, |v, _| {
+        let form = &v.library.server.form;
+        assert!(form.copy && form.compact.as_ref().is_some_and(|l| l.id() == created));
+        assert!(form.job.is_none());
+    })
+    .unwrap();
+    filter_snapshot(h, cx, &format!("project-compact-{theme}"));
+    catalog(h, cx, Catalog::ServerBack);
+    h.update(cx, |v, _, cx| {
+        assert!(v.library.server.form.compact.is_none());
+        v.library.server.transfer.versions = prior;
+        cx.notify();
+    })
+    .unwrap();
+    command(cx, Op::Settings(created.clone()));
     let dest = if first { &folder } else { &start };
     h.update(cx, |v, _, cx| v.set_working_folder(Some(dest.clone()), cx))
         .unwrap();

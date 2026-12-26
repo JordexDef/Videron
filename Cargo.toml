@@ -129,3 +129,7 @@ required-features = ["server"]
 [[example]]
 name = "measure_creation"
 required-features = ["server"]
+
+[[example]]
+name = "history_copy"
+required-features = ["server"]

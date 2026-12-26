@@ -11,6 +11,7 @@ use videron_map::sync_server::{
 #[derive(Clone)]
 pub(crate) enum Action {
     New,
+    Compact,
     Settings(String),
     Copy(bool),
     ChooseFolder,
@@ -43,7 +44,7 @@ pub(super) enum Work {
     List(Entry),
     Existing(Entry, Box<WorkingCopy>),
     Publish(String),
-    Create(String, bool, Password),
+    Create(String, bool, Password, Option<Link>),
     StartEmpty(Entry, Password),
     Rename(Entry, String),
     Delete(Entry),
@@ -74,7 +75,7 @@ impl Work {
     }
 
     pub(super) fn needs_snapshot(&self) -> bool {
-        matches!(self, Self::Publish(_) | Self::Create(_, true, _))
+        matches!(self, Self::Publish(_) | Self::Create(_, true, _, _))
     }
 
     pub(super) fn run(
@@ -119,7 +120,7 @@ impl Work {
             Self::List(entry) => open(entry, Choice::List),
             Self::Existing(entry, copy) => open(entry, Choice::Existing(&copy)),
             Self::Publish(id) => publish(&id),
-            Self::Create(name, copy, password) => {
+            Self::Create(name, copy, password, compact) => {
                 if let Some(path) = folder {
                     validate_empty_folder(dir, path)?;
                 }
@@ -130,6 +131,17 @@ impl Work {
                 }
                 if cancel.stopped() {
                     return Err(Error::Cancelled);
+                }
+                if let Some(link) = compact {
+                    let (store, layout) = source.ok_or(Error::Changed)?;
+                    return Ok(
+                        match project(link.id())
+                            .create_recent(&link, store, layout, folder, &name)?
+                        {
+                            Ok((link, _)) => Outcome::Ready(link, None),
+                            Err(error) => Outcome::Reserved(error),
+                        },
+                    );
                 }
                 let created = access.create_project(dir, &name)?;
                 // Never delete a successfully reserved project on a later
@@ -378,6 +390,35 @@ impl MapView {
             return Err("Дождитесь окончания сохранения и сверки");
         }
         let job = match action {
+            Action::Compact if live.catalog && manage => {
+                let Some(Panel::Settings(entry)) = panel else {
+                    return Ok(());
+                };
+                let store = self.io.store.as_ref().ok_or(Error::Changed.message())?;
+                let link = state
+                    .links
+                    .iter()
+                    .find(|l| l.id() == entry.id && !l.paused() && l.matches(store))
+                    .ok_or(Error::Changed.message())?
+                    .clone();
+                if get(&entry.id)? != entry
+                    || state.transfer.link.as_ref() != Some(&link)
+                    || state.transfer.versions.unwrap_or_default() <= Store::HISTORY_DEPTH
+                {
+                    return Err("Дождитесь окончания сохранения и сверки");
+                }
+                let title: String = entry.name.chars().take(76).collect();
+                let input = field(Some(format!("{title} · 2")), self.dark(w), cx);
+                input.read(cx).focus_handle(cx).focus(w, cx);
+                self.library.name = Some(input);
+                self.library.passwords = None;
+                let form = &mut self.library.server.form;
+                *form = Form::default();
+                form.panel = Some(Panel::New);
+                form.copy = true;
+                form.compact = Some(link);
+                return Ok(());
+            }
             Action::New | Action::Settings(_) | Action::StartEmpty => {
                 let (panel, name) = match action {
                     Action::New if live.catalog && edit => (Panel::New, String::new()),
@@ -415,7 +456,9 @@ impl MapView {
                 self.suggest_previous_folder(cx);
                 return Ok(());
             }
-            Action::Copy(copy) if matches!(panel, Some(Panel::New)) => {
+            Action::Copy(copy)
+                if matches!(panel, Some(Panel::New)) && state.form.compact.is_none() =>
+            {
                 self.library.server.form.copy = copy;
                 self.library.server.form.error = None;
                 self.library.passwords = None;
@@ -556,12 +599,24 @@ impl MapView {
                 match panel {
                     Some(Panel::New) if live.catalog && edit => {
                         let copy = state.form.copy;
+                        let compact = state.form.compact.clone();
+                        if let Some(link) = &compact
+                            && (!manage
+                                || !copy
+                                || state.transfer.busy
+                                || self.io.shared.busy
+                                || self.io.store.as_ref().is_none_or(|store| {
+                                    !link.matches(store) || !state.transfer.cache.confirmed(store)
+                                }))
+                        {
+                            return Err("Дождитесь окончания сохранения и сверки");
+                        }
                         let pass = if copy {
                             None
                         } else {
                             self.project_password(cx)?
                         };
-                        Work::Create(name, copy, pass)
+                        Work::Create(name, copy, pass, compact)
                     }
                     Some(Panel::Empty(entry)) => {
                         Work::StartEmpty(entry, self.project_password(cx)?)

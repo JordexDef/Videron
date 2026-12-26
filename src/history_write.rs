@@ -172,50 +172,6 @@ impl Objects<'_> {
         self.stage(Zeroizing::new(format!(r#"{{"value":{}}}"#, raw.as_str())))
     }
 
-    // Even a single insertion verifies the immutable records for both
-    // revisions. Bound both verification and exclusive creation to four
-    // workers. Every worker must finish before we publish either revision.
-    fn write_cells(self, dir: &Directory) -> Result<()> {
-        let Self {
-            key,
-            prefix,
-            pending,
-            ..
-        } = self;
-        if !cfg!(windows)
-            || pending.len() < 128
-            || pending.values().any(|data| data.len() > 256 * 1024)
-        {
-            for (id, raw) in pending {
-                put(dir, key, &prefix, &id, &raw)?;
-            }
-            return Ok(());
-        }
-        let cells: Vec<_> = pending.into_iter().collect();
-        let write = |part: &[(String, Zeroizing<String>)]| {
-            for (id, raw) in part {
-                put(dir, key, &prefix, id, raw)?;
-            }
-            Ok(())
-        };
-        std::thread::scope(|scope| {
-            let mut chunks = cells.chunks(cells.len().div_ceil(4));
-            let first = chunks.next().ok_or(INVALID)?;
-            let mut workers = Vec::with_capacity(3);
-            for chunk in chunks {
-                match std::thread::Builder::new().spawn_scoped(scope, move || write(chunk)) {
-                    Ok(worker) => workers.push(worker),
-                    Err(_) => write(chunk)?,
-                }
-            }
-            let mut result = write(first);
-            for worker in workers {
-                result = result.and(worker.join().unwrap_or(Err(WRITE)));
-            }
-            result
-        })
-    }
-
     fn manifest(&mut self, fields: &Fields, parents: Option<Vec<String>>) -> Result<Manifest> {
         let mut revision = Manifest {
             parents,
@@ -238,6 +194,45 @@ impl Objects<'_> {
         }
         Ok(revision)
     }
+}
+
+// Creating a project and applying later edits must both finish all immutable
+// writes before making the revision visible. Parallelize small objects only.
+fn write_cells(
+    dir: &Directory,
+    key: Option<&Key>,
+    prefix: &str,
+    pending: &BTreeMap<String, Zeroizing<String>>,
+) -> Result<()> {
+    if pending.len() < 128 || pending.values().any(|data| data.len() > 256 * 1024) {
+        for (id, raw) in pending {
+            put(dir, key, prefix, id, raw)?;
+        }
+        return Ok(());
+    }
+    let cells: Vec<_> = pending.iter().collect();
+    let write = |part: &[(&String, &Zeroizing<String>)]| {
+        for (id, raw) in part {
+            put(dir, key, prefix, id, raw)?;
+        }
+        Ok(())
+    };
+    std::thread::scope(|scope| {
+        let mut chunks = cells.chunks(cells.len().div_ceil(4));
+        let first = chunks.next().ok_or(INVALID)?;
+        let mut workers = Vec::with_capacity(3);
+        for chunk in chunks {
+            match std::thread::Builder::new().spawn_scoped(scope, move || write(chunk)) {
+                Ok(worker) => workers.push(worker),
+                Err(_) => write(chunk)?,
+            }
+        }
+        let mut result = write(first);
+        for worker in workers {
+            result = result.and(worker.join().unwrap_or(Err(WRITE)));
+        }
+        result
+    })
 }
 
 fn split(payload: &str) -> Result<(Fields<'_>, Marker)> {
@@ -356,7 +351,8 @@ pub(crate) fn prepare_checked(
     let cells = ensure_child(&graph, "objects")?;
     let revisions = ensure_child(&graph, "revisions")?;
     check()?;
-    objects.write_cells(&cells)?;
+    write_cells(&cells, objects.key, &objects.prefix, &objects.pending)?;
+    drop(objects);
     read_current()?;
     check()?;
     put(&revisions, key, &rev_prefix, &base_id, &base_json)?;
@@ -514,9 +510,7 @@ impl Snapshot {
         let cells = ensure_child(&graph, "objects")?;
         let revisions = ensure_child(&graph, "revisions")?;
         let prefix = format!("{}/objects/", self.lineage);
-        for (id, value) in &self.data {
-            put(&cells, key, &prefix, id, value)?;
-        }
+        write_cells(&cells, key, &prefix, &self.data)?;
         put(
             &revisions,
             key,

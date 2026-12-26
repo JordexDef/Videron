@@ -7,6 +7,19 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::io::ErrorKind;
 
+#[cfg(feature = "server")]
+mod retention;
+#[cfg(feature = "server")]
+pub(crate) use retention::BUDGET as HISTORY_BUDGET;
+
+pub(super) enum Cursor<'a> {
+    Saved(&'a str),
+    #[cfg(feature = "server")]
+    Descendant(&'a str),
+    #[cfg(feature = "server")]
+    OnlyTip(&'a str),
+}
+
 pub(super) const MAX_RECORDS: usize = 1_000_000;
 const ROOT: &str = ".videron-sync";
 const OBJECTS: &str = "objects";
@@ -202,8 +215,7 @@ impl Inventory {
             Records::new(archive, &self.lineage, OBJECTS, usize::MAX)?,
             Records::new(archive, &self.lineage, REVISIONS, usize::MAX)?,
             dst,
-            head,
-            false,
+            Cursor::Saved(head),
         )
     }
 
@@ -239,8 +251,7 @@ impl Inventory {
             reader(OBJECTS)?,
             reader(REVISIONS)?,
             None,
-            cursor,
-            false,
+            Cursor::Saved(cursor),
         )
         .map(drop)
     }
@@ -253,8 +264,7 @@ impl Inventory {
         mut objects: impl RecordReader,
         mut revisions: impl RecordReader,
         mut dst: Option<(&mut Records, Records)>,
-        head: &str,
-        follow_tip: bool,
+        cursor: Cursor<'_>,
     ) -> Result<(String, Option<Vec<String>>)> {
         let mut values = HashMap::new();
         let mut chunks = HashMap::new();
@@ -318,20 +328,36 @@ impl Inventory {
         // A server snapshot contains the original bootstrap, even if newer
         // revisions exist. Follow a deterministic branch to its current tip.
         // Leave sibling tips intact for the ordinary conflict UI.
-        let mut tip = head;
-        if follow_tip {
-            if ready.len() != 1 {
-                return Err(INVALID);
+        let tip = match cursor {
+            Cursor::Saved(head) => head,
+            #[cfg(feature = "server")]
+            Cursor::OnlyTip(head) => {
+                // Every revision except the saved head must have a child.
+                // The walk below separately rejects cycles and missing parents.
+                if ready.len() != 1
+                    || children.contains_key(head)
+                    || children.len() + 1 != pending.len()
+                {
+                    return Err("Сначала сверьте все изменения и объедините ветви истории");
+                }
+                head
             }
-            let mut steps = 0;
-            while let Some(&next) = children.get(tip).and_then(|v| v.iter().min()) {
-                steps += 1;
-                if steps > pending.len() {
+            #[cfg(feature = "server")]
+            Cursor::Descendant(mut tip) => {
+                if ready.len() != 1 {
                     return Err(INVALID);
                 }
-                tip = next;
+                let mut steps = 0;
+                while let Some(&next) = children.get(tip).and_then(|v| v.iter().min()) {
+                    steps += 1;
+                    if steps > pending.len() {
+                        return Err(INVALID);
+                    }
+                    tip = next;
+                }
+                tip
             }
-        }
+        };
         let mut mapped = HashMap::<&str, String>::new();
         let mut cursor = None;
         while let Some(id) = ready.pop() {

@@ -29,6 +29,7 @@ pub(super) struct Form {
     pub previous: Option<PathBuf>,
     pub copies: Vec<WorkingCopy>,
     pub copy: bool,
+    pub compact: Option<Link>,
     pub status: &'static str,
     pub sending: bool,
     pub job: Option<Cancel>,
@@ -64,6 +65,8 @@ pub(super) struct Transfer {
     ack: Option<[u8; 32]>,
     discovered: bool,
     cache: Cache,
+    // Keep the last confirmed count visible while the worker owns the cache.
+    pub(super) versions: Option<usize>,
     events: events::Events,
     #[cfg(feature = "screenshots")]
     pub notified_at: Option<Instant>,
@@ -640,6 +643,9 @@ impl MapView {
                 if f.link != link {
                     f.requested = false;
                 }
+                let previous_versions = f.versions;
+                f.versions = link.as_ref().and_then(|l| cache.versions(l));
+                let changed = changed || previous_versions != f.versions;
                 f.link = link;
                 f.cache = cache;
                 let saved_during_exchange = f.link.is_some()

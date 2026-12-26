@@ -35,6 +35,9 @@ pub struct ServerFiles {
 }
 
 impl Store {
+    /// Number of versions retained when starting a compact history generation.
+    pub const HISTORY_DEPTH: usize = 64;
+
     pub fn server_files(&self) -> Result<ServerFiles> {
         if self.library() || self.path.file_name() != Some(OsStr::new(MAIN)) {
             return Err(INVALID);
@@ -142,7 +145,7 @@ fn with_dir<T>(
     operation(&dir)
 }
 
-fn list_records(dir: &Directory, mut visit: impl FnMut(&str) -> Result<()>) -> Result<()> {
+fn list_records(dir: &Directory, mut visit: impl FnMut(&str, u64) -> Result<()>) -> Result<()> {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -154,7 +157,7 @@ fn list_records(dir: &Directory, mut visit: impl FnMut(&str) -> Result<()>) -> R
                 if !info.is_file() || info.file_attributes() & 0x400 != 0 {
                     return Err(UNSAFE);
                 }
-                visit(id)?;
+                visit(id, info.len())?;
             }
         }
     }
@@ -169,7 +172,7 @@ fn list_records(dir: &Directory, mut visit: impl FnMut(&str) -> Result<()>) -> R
                 if FileType::from_raw_mode(info.st_mode) != FileType::RegularFile {
                     return Err(UNSAFE);
                 }
-                visit(id)?;
+                visit(id, info.st_size.try_into().map_err(|_| UNSAFE)?)?;
             }
         }
     }
@@ -256,6 +259,24 @@ impl ServerFiles {
         )
     }
 
+    pub(crate) fn needs_history_copy(&self) -> Result<bool> {
+        use crate::legacy_history::protection::HISTORY_BUDGET;
+        let result = with_dir(&self.identity, &self.lineage, "revisions", false, |dir| {
+            let mut count = 0usize;
+            let mut bytes = 0u64;
+            list_records(dir, |_, size| {
+                count += 1;
+                bytes = bytes.saturating_add(size);
+                Ok(())
+            })?;
+            Ok(count > Store::HISTORY_DEPTH || bytes > HISTORY_BUDGET as u64)
+        });
+        match result {
+            Err(MISSING) => Ok(false),
+            other => other,
+        }
+    }
+
     pub fn list(&self) -> Result<Vec<String>> {
         local_records(&self.identity, &self.lineage)
     }
@@ -274,7 +295,7 @@ pub(crate) fn local_records(main: &Path, lineage: &str) -> Result<Vec<String>> {
     for kind in ["revisions", "objects"] {
         let start = files.len();
         let found = with_dir(main, lineage, kind, false, |dir| {
-            list_records(dir, |id| {
+            list_records(dir, |id, _| {
                 if files.len() == MAX_RECORDS {
                     return Err(LIMIT);
                 }

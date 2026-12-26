@@ -1,6 +1,8 @@
 //! Prepare a standalone copy without exporting other spaces, registry data or plugins.
 use super::*;
 
+mod retention;
+
 impl Store {
     pub(crate) fn server_head(&self) -> Option<&str> {
         self.marker.as_ref()?["head"]

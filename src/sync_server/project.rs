@@ -29,6 +29,8 @@ pub use super::remote::EventCancel;
 mod automatic;
 pub use automatic::AutoConnect;
 mod backups;
+mod batch;
+mod retention;
 pub use backups::{Backup, Backups};
 mod copies;
 pub use copies::{Checkout, Choice, WorkingCopy};
@@ -393,6 +395,7 @@ pub struct Stats {
 }
 #[derive(Default)]
 pub struct Cache {
+    versions: usize,
     latest: Option<(Link, Manifest)>,
     acknowledged: Option<([u8; 32], crate::storage::FolderStamp)>,
 }
@@ -447,61 +450,6 @@ impl Project {
         self.cancel.check()?;
         Ok(changed)
     }
-    // Keep at most four bodies in memory. Join every worker before making
-    // revisions visible, publishing the working folder, or cleaning up staging.
-    fn batch<T: Send>(
-        &self,
-        remote: &Remote,
-        n: usize,
-        apply: impl Fn(&Remote, usize) -> Result<T> + Sync,
-    ) -> Result<Vec<T>> {
-        let one = |r: &Remote, i: usize| {
-            self.cancel.check()?;
-            let result = apply(r, i)?;
-            self.cancel.state.done.fetch_add(1, Ordering::Relaxed);
-            Ok(result)
-        };
-        if n < 24 {
-            return (0..n).map(|i| one(remote, i)).collect();
-        }
-        let mut results = Vec::with_capacity(n);
-        results.push(one(remote, 0)?); // create parent directories before fan-out
-        let cursor = AtomicUsize::new(1);
-        let work = |r: &Remote| {
-            let mut out = Vec::new();
-            loop {
-                let i = cursor.fetch_add(1, Ordering::Relaxed);
-                if i >= n {
-                    break;
-                }
-                match one(r, i) {
-                    Ok(value) => out.push(value),
-                    Err(e) => {
-                        cursor.store(n, Ordering::Relaxed);
-                        return Err(e);
-                    }
-                }
-            }
-            Ok(out)
-        };
-        std::thread::scope(|scope| {
-            let mut tasks = Vec::new();
-            for _ in 1..4 {
-                let Ok(task) =
-                    std::thread::Builder::new().spawn_scoped(scope, || work(&self.remote()?))
-                else {
-                    break;
-                };
-                tasks.push(task);
-            }
-            results.extend(work(remote)?);
-            for t in tasks {
-                results.extend(t.join().map_err(|_| Error::Local)??)
-            }
-            Ok(results)
-        })
-    }
-
     fn link(&self, path: &Path, lineage: &str, encrypted: bool) -> Link {
         Link::new(&self.access, &self.id, path, lineage, encrypted)
     }
@@ -653,14 +601,9 @@ impl Project {
                 .collect();
             let boundary = records.partition_point(|(p, _)| p.contains("/objects/"));
             self.cancel.begin_history(records.len(), boundary);
-            for chunk in [&records[..boundary], &records[boundary..]] {
-                self.batch(&remote, chunk.len(), |r, i| {
-                    let (name, digest) = chunk[i];
-                    let data = r.download(name, digest)?;
-                    self.cancel.check()?;
-                    local(stage_file(&path, &index.lineage, name, &data))
-                })?;
-            }
+            self.receive_records(&remote, &index, &records, |name, data| {
+                local(stage_file(&path, &index.lineage, name, data))
+            })?;
             self.cancel.check()?;
             if !encrypted {
                 let mut file = Store::open(&path, None).map_err(|_| Error::Corrupt)?;
@@ -752,9 +695,27 @@ impl Project {
                 identity(l.path()) == identity(store.path())
                     && !(l.pending && l.same_server(&self.access) && l.id() == self.id)
             });
+        // Avoid copying a large workspace for an already occupied slot.
+        // publish_source checks again before registering or uploading.
+        if !self.remote()?.manifest(None)?.main.is_empty() {
+            return Err(Error::Space);
+        }
+        self.cancel.check()?;
         if fork {
             let stage = Staged::new(&self.dir, target)?;
             let copy = local(store.project_copy(&stage.path(), layout))?;
+            self.publish_source(&copy.store, Some(stage))
+        } else if !links
+            .iter()
+            .any(|l| identity(l.path()) == identity(store.path()))
+            && local(local(store.server_files())?.needs_history_copy())?
+        {
+            // A first publication can safely fork a long, unbound folder.
+            // Never change lineage during a retry of an interrupted upload.
+            let stage = Staged::new(&self.dir, target)?;
+            let copy = store
+                .compact_history_copy(&stage.path(), Store::HISTORY_DEPTH)
+                .map_err(|_| Error::History)?;
             self.publish_source(&copy.store, Some(stage))
         } else if target.is_some() {
             let stage = Staged::new(&self.dir, target)?;
@@ -863,6 +824,11 @@ impl Project {
             return Err(Error::Corrupt);
         }
         let stamp = local(store.folder_stamp())?.ok_or(Error::Local)?;
+        cache.versions = index
+            .files
+            .keys()
+            .filter(|p| p.contains("/revisions/"))
+            .count();
         cache.latest = Some((link.clone(), index));
         cache.acknowledged = Some((version, stamp));
         Ok(stats)
@@ -894,23 +860,14 @@ impl Project {
         let boundary = send.partition_point(|p| p.contains("/objects/"));
         self.cancel.begin_history(send.len(), boundary);
         for chunk in [&send[..boundary], &send[boundary..]] {
-            let sent = self.batch(remote, chunk.len(), |r, i| {
-                let path = chunk[i];
-                let data = local(files.read(path))?;
-                self.cancel.check()?;
-                let count = match r.upload(path, &data) {
-                    Ok(()) => data.len() as u64,
-                    Err(Error::Changed) => 0,
-                    Err(e) => return Err(e),
-                };
-                Ok((path, Sha256::digest(&data), count))
-            })?;
+            let sent = self.send_records(remote, &index, files, chunk)?;
             for (path, sum, len) in sent {
                 stats.uploaded += usize::from(len != 0);
                 stats.sent += len;
                 uploaded.push((path, sum))
             }
         }
+        let mut collisions = HashSet::new();
         if !uploaded.is_empty() {
             self.cancel.check()?;
             let next = remote.manifest(Some(&index))?;
@@ -922,26 +879,31 @@ impl Project {
                 if sum.iter().map(|b| format!("{b:02x}")).collect::<String>() != *expected {
                     // Two clients may seal the very same record with different
                     // nonces. Verify both logical IDs rather than replace either.
-                    self.cancel.check()?;
-                    let bytes = remote.download(path, expected)?;
-                    local(files.put(path, &bytes))?;
-                    stats.downloaded += 1;
-                    stats.received += bytes.len() as u64;
+                    collisions.insert(path);
                 }
             }
             index = next
         }
         let present: HashSet<_> = paths.iter().map(String::as_str).collect();
-        for (path, digest) in &index.files {
-            if present.contains(path.as_str()) {
-                continue;
-            }
-            self.cancel.check()?;
-            let data = remote.download(path, digest)?;
-            self.cancel.check()?;
-            files.put(path, &data).map_err(|_| Error::Corrupt)?;
-            stats.downloaded += 1;
-            stats.received += data.len() as u64;
+        let receive: Vec<_> = index
+            .files
+            .iter()
+            .filter(|(p, _)| !present.contains(p.as_str()) || collisions.contains(p.as_str()))
+            .collect();
+        if !receive.is_empty() {
+            let objects = receive.partition_point(|(p, _)| p.contains("/objects/"));
+            self.cancel
+                .state
+                .objects
+                .fetch_add(objects, Ordering::Relaxed);
+            self.cancel
+                .state
+                .total
+                .fetch_add(receive.len(), Ordering::Release);
+            stats.received += self.receive_records(remote, &index, &receive, |path, data| {
+                files.put(path, data).map_err(|_| Error::Corrupt)
+            })?;
+            stats.downloaded += receive.len();
         }
         self.cancel.check()?;
         files.current().map_err(|_| Error::Changed)?;

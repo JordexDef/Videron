@@ -237,6 +237,7 @@ impl Project {
         let present: HashSet<_> = local(files.list())?.into_iter().collect();
         // Ordered paths put objects before revisions. Verify the exact remote
         // and existing bytes, even if an object is currently unattached.
+        let mut missing = Vec::new();
         for (path, digest) in &index.files {
             self.cancel.check()?;
             if present.contains(path) {
@@ -244,12 +245,14 @@ impl Project {
                 if !super::super::remote::digest_matches(&bytes, digest) {
                     return Err(Error::Corrupt);
                 }
+                self.cancel.state.done.fetch_add(1, Ordering::Relaxed);
             } else {
-                let bytes = remote.download(path, digest)?;
-                files.put(path, &bytes).map_err(|_| Error::Corrupt)?;
+                missing.push((path, digest));
             }
-            self.cancel.state.done.fetch_add(1, Ordering::Relaxed);
         }
+        self.receive_records(remote, index, &missing, |path, data| {
+            files.put(path, data).map_err(|_| Error::Corrupt)
+        })?;
         self.cancel.check()?;
         let main = remote.download("", &index.main)?;
         store
@@ -266,15 +269,9 @@ impl Project {
         local(stage_file(path, &index.lineage, "", &main))?;
         drop(main);
         let records: Vec<_> = index.files.iter().collect();
-        let boundary = records.partition_point(|(p, _)| p.contains("/objects/"));
-        for chunk in [&records[..boundary], &records[boundary..]] {
-            self.batch(remote, chunk.len(), |r, i| {
-                let (name, digest) = chunk[i];
-                let data = r.download(name, digest)?;
-                self.cancel.check()?;
-                local(stage_file(path, &index.lineage, name, &data))
-            })?;
-        }
+        self.receive_records(remote, index, &records, |name, data| {
+            local(stage_file(path, &index.lineage, name, data))
+        })?;
         self.cancel.check()
     }
 }

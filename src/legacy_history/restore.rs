@@ -2,7 +2,7 @@
 //! an index, so restoring long histories never holds the entire archive in RAM.
 //! TAR records retain their original protection. VDB records (from before
 //! workspace encryption) are sealed individually before reaching the file.
-use super::protection::{Inventory, MAX_RECORDS, create};
+use super::protection::{Cursor, Inventory, MAX_RECORDS, create};
 use super::*;
 use crate::{history_write::Snapshot, vault::RESTORE};
 use std::io::{Seek, SeekFrom, Write};
@@ -131,8 +131,7 @@ impl<'a> Stage<'a> {
             input("objects"),
             input("revisions"),
             Some((&mut objects, revisions)),
-            head,
-            true,
+            Cursor::Descendant(head),
         )?;
         drop(objects);
         let payload = dst.payload(new_lineage, &tip, &HashSet::new(), &ObjectCache::new())?;

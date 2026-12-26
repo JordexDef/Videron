@@ -105,9 +105,14 @@ impl MapView {
         match panel {
             Panel::New | Panel::Empty(_) => {
                 let fresh = matches!(panel, Panel::New);
+                let compact = form.compact.is_some();
                 if fresh {
                     body = body
-                        .child(heading().child(crate::tr("Новый проект на сервере")))
+                        .child(heading().child(crate::tr(if compact {
+                            "Проект с короткой историей"
+                        } else {
+                            "Новый проект на сервере"
+                        })))
                         .child(
                             div()
                                 .flex()
@@ -116,23 +121,25 @@ impl MapView {
                                 .child(crate::tr("Название проекта"))
                                 .child(field_box(name, w, p, cx)),
                         );
-                    let mut modes = row().gap_1().rounded_md().bg(rgb(p.bg)).p_1();
-                    for (copy, title) in [(false, "С нуля"), (true, "Текущие заметки")]
-                    {
-                        modes = modes.child(
-                            control(("project-source", copy as usize), p, form.copy == copy)
-                                .flex_1()
-                                .on_click(cx.listener(move |v, _, w, cx| {
-                                    v.catalog_action(
-                                        Command::Project(EditProject::Copy(copy)),
-                                        w,
-                                        cx,
-                                    )
-                                }))
-                                .child(crate::tr(title)),
-                        );
+                    if !compact {
+                        let mut modes = row().gap_1().rounded_md().bg(rgb(p.bg)).p_1();
+                        for (copy, title) in [(false, "С нуля"), (true, "Текущие заметки")]
+                        {
+                            modes = modes.child(
+                                control(("project-source", copy as usize), p, form.copy == copy)
+                                    .flex_1()
+                                    .on_click(cx.listener(move |v, _, w, cx| {
+                                        v.catalog_action(
+                                            Command::Project(EditProject::Copy(copy)),
+                                            w,
+                                            cx,
+                                        )
+                                    }))
+                                    .child(crate::tr(title)),
+                            );
+                        }
+                        body = body.child(modes);
                     }
-                    body = body.child(modes);
                 } else {
                     body = body
                         .child(heading().child(crate::tr("Пустое пространство")))
@@ -145,8 +152,10 @@ impl MapView {
                     body=body.child(row().child(icon(Symbol::Layers,p.muted))
                         .child(div().min_w_0().flex_1().truncate().child(space.name))
                         .child(sub(p).child(crate::tr_format("Заметок — {count}", &[("count", &space.notes.to_string())]))))
-                        .child(sub(p).child(crate::tr(if store.shared_folder() && !linked {
-                            "В проект попадёт история папки, включая прежние версии записей."
+                        .child(sub(p).child(crate::tr(if compact {
+                            "Новая копия сохранит до 64 последних версий, включая изменённые и удалённые записи. Исходный проект останется на сервере. На других устройствах откройте новый проект отдельно."
+                        } else if store.shared_folder() && !linked {
+                            "При первой публикации сохранятся до 64 последних версий, включая удалённые записи. Для длинной истории создадим отдельную копию."
                         } else {
                             "Будет создана отдельная копия текущего пространства. Оригинал останется на компьютере."
                         })))
@@ -180,24 +189,16 @@ impl MapView {
                         body=body.child(sub(p).child(crate::tr("Откроется пустое пространство без пароля. Текущие заметки останутся на месте.")));
                     }
                 }
-                let current = form.copy
-                    && folder.is_none()
-                    && self.io.store.as_ref().is_some_and(|s| {
-                        s.shared_folder() && !state.links.iter().any(|l| l.matches(s))
-                    });
                 body = body
                     .child(folder_choice(None, folder, p, cx))
-                    .when(current, |d| {
-                        d.child(sub(p).child(crate::tr(
-                            "По умолчанию продолжим работать в текущей папке.",
-                        )))
-                    })
                     .when(folder.is_some(), |d| {
                         d.child(sub(p).child(crate::tr("Для нового проекта нужна пустая папка.")))
                     });
                 error(body).child(row().justify_between().child(back(p, cx)).child(
                     primary("project-create", Command::Project(EditProject::Save), p, cx).child(
-                        crate::tr(if form.copy {
+                        crate::tr(if compact {
+                            "Создать отдельный проект"
+                        } else if form.copy {
                             "Создать и опубликовать"
                         } else {
                             "Создать и открыть"
@@ -334,6 +335,39 @@ impl MapView {
                 }
                 let moving =
                     link.is_some_and(|l| self.io.store.as_ref().is_some_and(|s| l.matches(s)));
+                if moving
+                    && let Some(link) = link
+                    && state.transfer.link.as_ref() == Some(link)
+                    && let Some(count) = state.transfer.versions
+                {
+                    let versions =
+                        crate::language_ui::grouped_count(count, self.library.language.locale());
+                    body = body.child(
+                        row()
+                            .flex_wrap()
+                            .justify_between()
+                            .child(sub(p).child(crate::tr_format(
+                                "История проекта · {count}",
+                                &[("count", &versions)],
+                            )))
+                            .when(
+                                management
+                                    && !link.paused()
+                                    && count > videron_map::storage::Store::HISTORY_DEPTH,
+                                |d| {
+                                    d.child(
+                                        button_for(
+                                            "project-compact",
+                                            Command::Project(EditProject::Compact),
+                                            p,
+                                            cx,
+                                        )
+                                        .child(crate::tr("Копия с короткой историей")),
+                                    )
+                                },
+                            ),
+                    );
+                }
                 body=body.child(divider(p)).child(folder_choice(link,folder,p,cx))
                     .child(sub(p).child(crate::tr(if moving {
                         "Выберите пустую папку. Проект и история переедут вместе. В старой папке останется копия без подключения к серверу."

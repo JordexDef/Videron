@@ -22,6 +22,7 @@ use ureq::{RequestBuilder, typestate::WithoutBody};
 use zeroize::Zeroizing;
 
 mod backups;
+pub(super) mod batch;
 mod protection;
 
 const PAGE: usize = 2048;
@@ -38,6 +39,7 @@ pub struct Manifest {
     pub project_name: Option<String>,
     pub main: String,
     pub files: Files,
+    pub(super) batched: bool,
     // Salt cache identity with the credential fingerprint and project ID.
     // Never use a cursor from a different grant, origin or server.
     scope: [u8; 32],
@@ -202,7 +204,7 @@ impl Remote {
         &self,
         build: impl Fn() -> RequestBuilder<WithoutBody>,
         limit: usize,
-    ) -> Result<Zeroizing<Vec<u8>>, Error> {
+    ) -> Result<(Zeroizing<Vec<u8>>, bool), Error> {
         // A socket may close after ureq's idle probe but before the response.
         // Retry only a read that got disconnected before the response headers.
         // A PUT with an unknown outcome always requires a fresh index instead.
@@ -215,11 +217,9 @@ impl Remote {
                 .build()
                 .call();
         }
-        self.response(
-            reply.map_err(|err| self.channel.failure(err))?,
-            false,
-            limit,
-        )
+        let reply = reply.map_err(|err| self.channel.failure(err))?;
+        let batched = one(reply.headers(), "X-Videron-Batch") == Some("1");
+        Ok((self.response(reply, false, limit)?, batched))
     }
 
     /// Wait for a hint against the *event* cursor of the last applied
@@ -262,7 +262,7 @@ impl Remote {
     }
 
     fn page(&self, since: &str, snapshot: &str, offset: usize) -> Result<Page, Error> {
-        let bytes = self.get(
+        let (bytes, batched) = self.get(
             || {
                 let mut req = self
                     .channel
@@ -284,7 +284,9 @@ impl Remote {
             },
             INDEX_BYTES,
         )?;
-        Page::parse(&bytes, since, self.project.is_empty())
+        let mut page = Page::parse(&bytes, since, self.project.is_empty())?;
+        page.batched = batched;
+        Ok(page)
     }
 
     fn snapshot(&self, since: &str) -> Result<Page, Error> {
@@ -332,7 +334,7 @@ impl Remote {
         if !path.is_empty() {
             record_lineage(path)?;
         }
-        let raw = self.get(
+        let (raw, _) = self.get(
             || {
                 if path.is_empty() {
                     self.channel.client.get(format!("{}main", self.prefix))
@@ -426,6 +428,8 @@ fn record_lineage(path: &str) -> Result<&str, Error> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Page {
+    #[serde(skip)]
+    batched: bool,
     cursor: String,
     #[serde(default)]
     index_cursor: String,
@@ -529,6 +533,7 @@ impl Page {
         {
             return Err(Error::Protocol);
         }
+        self.batched &= part.batched;
         for (path, digest) in part.files {
             if self.files.insert(path, digest).is_some() {
                 return Err(Error::Protocol);
@@ -557,6 +562,7 @@ impl Page {
                 && self.lineage == old.lineage
                 && self.previous_lineage == old.previous_lineage
                 && self.project_name == old.project_name
+                && self.batched == old.batched
             {
                 return Ok(None);
             }
@@ -576,6 +582,7 @@ impl Page {
             lineage: self.lineage,
             previous_lineage: self.previous_lineage,
             files: self.files,
+            batched: self.batched,
             project_name: self.project_name,
         }))
     }

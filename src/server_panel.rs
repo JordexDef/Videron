@@ -169,7 +169,7 @@ impl MapView {
                     .child(sub(p).child(crate::tr_format("Заметок — {count}", &[("count", &space.notes.to_string())]))))
                 .when_some(state.form.folder.as_ref(), |d, folder| d.child(sub(p).truncate().text_ellipsis_middle().child(folder.display().to_string())))
                 .child(sub(p).child(crate::tr(if store.shared_folder() && !state.links.iter().any(|l|l.matches(store)){
-                    "На сервер уйдут заметки и история этой папки, включая прежние версии и удалённые записи."
+                    "При первой публикации сохранятся до 64 последних версий, включая удалённые записи. Для длинной истории создадим отдельную копию."
                 }else{
                     "Создадим отдельную рабочую копию этого пространства и откроем её. Оригинал останется на компьютере. Другие пространства и расширения не отправятся."
                 })))
