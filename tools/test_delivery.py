@@ -132,6 +132,20 @@ class DeliveryTests(unittest.TestCase):
             delivery.check_release(self.root, "1.2.3", windows_zip=True)
         self.assertEqual(self.sums.read_bytes().count(b".zip\n"), 2)
 
+    def test_preview_version_and_manifest(self):
+        version = "1.2.3-preview.12"
+        for path in list(self.root.iterdir()):
+            path.rename(self.root / path.name.replace("1.2.3", version))
+        for _ in range(2):
+            delivery.check_release(self.root, version)
+        self.assertEqual(self.sums.read_bytes().count(version.encode()), 10)
+
+    def test_invalid_preview_names(self):
+        for suffix in ("", "0", "01", "-1", "1.2", "1/extra", "1\n", "2-rc"):
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(ValueError, "Expected release version"):
+                delivery.check_release(self.root, "1.2.3-preview." + suffix)
+        self.assertFalse(self.sums.exists())
+
     def test_existing_manifest_cannot_be_replaced(self):
         self.verify()
         original = self.sums.read_bytes()

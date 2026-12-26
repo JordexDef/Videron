@@ -37,8 +37,10 @@ async fn canvas_parity(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
                 let frame = w.render_to_image().unwrap();
                 let size = w.viewport_size();
                 let x = (f32::from(center.x) * frame.width() as f32 / f32::from(size.width)) as u32;
-                let y =
-                    (f32::from(center.y) * frame.height() as f32 / f32::from(size.height)) as u32;
+                // The empty canvas hint covers the center. Sample the paper below it
+                // in logical pixels so Retina and standard displays test the same area.
+                let y = ((f32::from(center.y) + 32.) * frame.height() as f32
+                    / f32::from(size.height)) as u32;
                 let hits = (x..x + 12)
                     .flat_map(|x| (y..y + 12).map(move |y| (x, y)))
                     .filter(|&(x, y)| {

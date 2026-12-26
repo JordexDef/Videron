@@ -2,8 +2,8 @@
 
 Check a pair with --platform windows|linux --arch amd64|arm64 --client FILE --server FILE.
 Use --windows-zip with --directory for GNU builds containing WebView2Loader.dll.
-Check all ten downloads with --directory DIR --version X.Y.Z. This creates or
-verifies SHA256SUMS.txt. macOS universal binaries and signatures need native checks.
+Check all ten downloads with --directory DIR --version X.Y.Z or X.Y.Z-preview.N.
+This creates or verifies SHA256SUMS.txt. Check macOS binaries and signatures natively.
 """
 import argparse
 import gzip
@@ -180,8 +180,8 @@ def publish(path, data):
 
 
 def check_release(directory, version, *, windows_zip=False):
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
-        raise ValueError("Expected release version X.Y.Z")
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-preview\.[1-9][0-9]*)?", version):
+        raise ValueError("Expected release version X.Y.Z or X.Y.Z-preview.N")
     expected = {f"Videron-{version}-macOS.dmg", f"Videron-Sync-{version}-macOS-universal.tar.gz"}
     downloads = list(pairs(version, windows_zip=windows_zip))
     for _, _, client, server in downloads:
@@ -204,7 +204,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--directory", type=Path)
     mode.add_argument("--platform", choices=("windows", "linux"))
-    parser.add_argument("--version")
+    parser.add_argument("--version", help="X.Y.Z or X.Y.Z-preview.N")
     parser.add_argument("--windows-zip", action="store_true", help="Require both Windows GNU client ZIPs")
     parser.add_argument("--arch", choices=PE_MACHINE)
     parser.add_argument("--client", type=Path)
@@ -214,7 +214,7 @@ def main():
     try:
         if args.directory:
             if not args.version or any(pair):
-                parser.error("--directory requires --version X.Y.Z and no pair options")
+                parser.error("--directory requires --version and no pair options")
             check_release(args.directory, args.version, windows_zip=args.windows_zip)
             print(f"Verified ten downloads and {SUMS}. macOS universal binaries and signatures "
                   "require separate checks on macOS.")
