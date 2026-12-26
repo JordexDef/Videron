@@ -67,6 +67,7 @@ pub(super) struct Transfer {
     cache: Cache,
     // Keep the last confirmed count visible while the worker owns the cache.
     pub(super) versions: Option<usize>,
+    pub(super) rolling: bool,
     events: events::Events,
     #[cfg(feature = "screenshots")]
     pub notified_at: Option<Instant>,
@@ -628,7 +629,7 @@ impl MapView {
                     f.traffic.1 += stats.received;
                     f.traffic.2 += 1;
                 }
-                let ack = (link.is_some() && result.is_ok()).then_some(version);
+                let ack = (link.as_ref().is_some_and(|l|cache.cursor(l).is_some()) && result.is_ok()).then_some(version);
                 let changed = f.link != link || f.error != result.err() || f.ack != ack;
                 f.busy = false;
                 f.checked = Some(Instant::now());
@@ -645,7 +646,9 @@ impl MapView {
                 }
                 let previous_versions = f.versions;
                 f.versions = link.as_ref().and_then(|l| cache.versions(l));
-                let changed = changed || previous_versions != f.versions;
+                let rolling = link.as_ref().is_some_and(|l|cache.rolling_history(l));
+                let changed = changed || previous_versions != f.versions || f.rolling!=rolling;
+                f.rolling=rolling;
                 f.link = link;
                 f.cache = cache;
                 let saved_during_exchange = f.link.is_some()

@@ -30,7 +30,9 @@ mod automatic;
 pub use automatic::AutoConnect;
 mod backups;
 mod batch;
+mod delta;
 mod retention;
+mod window;
 pub use backups::{Backup, Backups};
 mod copies;
 pub use copies::{Checkout, Choice, WorkingCopy};
@@ -395,6 +397,7 @@ pub struct Stats {
 }
 #[derive(Default)]
 pub struct Cache {
+    ledger: crate::legacy_history::window::Ledger,
     versions: usize,
     latest: Option<(Link, Manifest)>,
     acknowledged: Option<([u8; 32], crate::storage::FolderStamp)>,
@@ -605,6 +608,7 @@ impl Project {
                 local(stage_file(&path, &index.lineage, name, data))
             })?;
             self.cancel.check()?;
+            window::stage_window(&remote, &index, &path)?;
             if !encrypted {
                 let mut file = Store::open(&path, None).map_err(|_| Error::Corrupt)?;
                 if !link.matches(&file.store) {
@@ -772,7 +776,17 @@ impl Project {
             ..Default::default()
         };
         drop(raw);
-        self.reconcile(&remote, &link, &local_files, index, &mut stats)?;
+        let mut ledger = Default::default();
+        let mut state = window::ExchangeWindow::open(&remote, &index, &local_files, &mut ledger)?;
+        self.reconcile(
+            &remote,
+            &link,
+            &local_files,
+            index,
+            None,
+            &mut stats,
+            &mut state,
+        )?;
         Ok((link, stats))
     }
     /// Exchange records only. The folder reconciler handles the actual
@@ -814,14 +828,41 @@ impl Project {
             remote.manifest(None)?
         };
         let files = local(store.server_files())?;
-        let index = self.reconcile(&remote, link, &files, index, &mut stats)?;
+        let mut state = window::ExchangeWindow::open(&remote, &index, &files, &mut cache.ledger)?;
+        let mut index = self.reconcile(
+            &remote,
+            link,
+            &files,
+            index,
+            store.server_head(),
+            &mut stats,
+            &mut state,
+        )?;
+        if let Some(head) = store.server_head() {
+            state.maintain(self, &remote, &mut index, &files, head)?;
+        }
         if let Some(head) = store.server_head()
             && !index.files.contains_key(&format!(
                 ".videron-sync/{}/revisions/{head}.json",
                 link.lineage
             ))
         {
-            return Err(Error::Corrupt);
+            if !state.waiting
+                && !state
+                    .window
+                    .as_ref()
+                    .is_some_and(|w| w.retired.contains_key(head))
+            {
+                return Err(Error::Corrupt);
+            }
+            // Reconcile on disk first. Do not mark an offline edit as sent.
+            cache.versions = index
+                .files
+                .keys()
+                .filter(|p| p.contains("/revisions/"))
+                .count();
+            cache.latest = Some((link.clone(), index));
+            return Ok(stats);
         }
         let stamp = local(store.folder_stamp())?.ok_or(Error::Local)?;
         cache.versions = index
@@ -839,7 +880,9 @@ impl Project {
         link: &Link,
         files: &ServerFiles,
         mut index: Manifest,
+        head: Option<&str>,
         stats: &mut Stats,
+        state: &mut window::ExchangeWindow<'_>,
     ) -> Result<Manifest> {
         if !link.encrypted && index.previous_lineage == link.lineage {
             return Err(Error::Protected);
@@ -852,15 +895,11 @@ impl Project {
         let mut uploaded = Vec::new();
         // Take revisions first, publish them last. No reader should discover
         // a new head before all of its objects have reached the server.
-        let send: Vec<_> = paths
-            .iter()
-            .rev()
-            .filter(|p| !index.files.contains_key(*p))
-            .collect();
+        let send = state.outgoing(self, &index, files, &paths, head)?;
         let boundary = send.partition_point(|p| p.contains("/objects/"));
         self.cancel.begin_history(send.len(), boundary);
         for chunk in [&send[..boundary], &send[boundary..]] {
-            let sent = self.send_records(remote, &index, files, chunk)?;
+            let sent = self.send_records(remote, &index, files, chunk, !link.encrypted)?;
             for (path, sum, len) in sent {
                 stats.uploaded += usize::from(len != 0);
                 stats.sent += len;
@@ -900,9 +939,14 @@ impl Project {
                 .state
                 .total
                 .fetch_add(receive.len(), Ordering::Release);
-            stats.received += self.receive_records(remote, &index, &receive, |path, data| {
-                files.put(path, data).map_err(|_| Error::Corrupt)
-            })?;
+            stats.received += self.receive_updates(
+                remote,
+                &index,
+                files,
+                &receive,
+                objects,
+                head.filter(|_| !link.encrypted),
+            )?;
             stats.downloaded += receive.len();
         }
         self.cancel.check()?;

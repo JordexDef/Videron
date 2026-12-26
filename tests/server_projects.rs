@@ -193,6 +193,37 @@ fn two_clients() {
         project_b.exchange(&lb, &fb.store, &mut xb).unwrap();
         let idle = project_a.exchange(&la, &fa.store, &mut xa).unwrap();
         assert_eq!(idle.sent + idle.received, 0);
+        if count >= 128 && !encrypted && env::var("VD_PROJECT_WINDOW").as_deref() == Ok("1") {
+            assert!(delta.sent < 4096 && incoming.received < 4096);
+            let start = Instant::now();
+            let mut sent = 0;
+            for step in 0..66 {
+                edit(&mut fa, one, &format!("edit-{step}"));
+                let update = project_a.exchange(&la, &fa.store, &mut xa).unwrap();
+                assert!(update.sent < 4096, "{step} {update:?}");
+                sent += update.sent;
+                assert!(xa.versions(&la).unwrap() <= 64);
+            }
+            println!("66 uploads with cuts {sent} bytes in {:?}", start.elapsed());
+            project_b.exchange(&lb, &fb.store, &mut xb).unwrap();
+            reconcile(&mut fb);
+            project_b.exchange(&lb, &fb.store, &mut xb).unwrap();
+            assert_eq!(fb.store.public_title(one), Some("edit-65"));
+            assert_eq!(fb.store.verify_history().unwrap(), 64);
+            edit(&mut fa, one, "after-cut");
+            let start = Instant::now();
+            let d = project_a.exchange(&la, &fa.store, &mut xa).unwrap();
+            let r = project_b.exchange(&lb, &fb.store, &mut xb).unwrap();
+            println!(
+                "After cut upload {d:?} download {r:?} time {:?}",
+                start.elapsed()
+            );
+            assert!(d.sent < 4096 && r.received < 4096);
+            reconcile(&mut fb);
+            project_b.exchange(&lb, &fb.store, &mut xb).unwrap();
+            assert_eq!(fb.store.public_title(one), Some("after-cut"));
+            assert_eq!(fb.store.verify_history().unwrap(), 64);
+        }
         state("off");
         edit(&mut fa, one, "only A");
         edit(&mut fb, two, "only B");

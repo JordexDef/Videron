@@ -42,6 +42,7 @@ impl Project {
         index: &Manifest,
         files: &ServerFiles,
         records: &[&'a String],
+        plaintext: bool,
     ) -> Result<Vec<Sent<'a>>> {
         let groups = self.batches(remote, index, records, |r, group| {
             let mut sent = Vec::with_capacity(group.len());
@@ -62,6 +63,17 @@ impl Project {
             for &path in group {
                 self.cancel.check()?;
                 let data = local(files.read(path))?;
+                // Keep bulk imports batched. During normal editing the one
+                // outgoing revision can reuse its parent's unchanged ranges.
+                if plaintext
+                    && records.len() == 1
+                    && index.revision_delta
+                    && path.contains("/revisions/")
+                    && let Some(bytes) = self.send_revision(remote, index, files, path, &data)?
+                {
+                    self.cancel.state.done.fetch_add(1, Ordering::Relaxed);
+                    return Ok(vec![(path.as_str(), Sha256::digest(&data).into(), bytes)]);
+                }
                 let size = 8 + path.len() + data.len();
                 if !packet.is_empty() && bytes + size > BYTES {
                     send(&mut packet)?;
@@ -130,9 +142,11 @@ impl Project {
         std::thread::scope(|scope| {
             let mut tasks = Vec::new();
             for _ in 1..4.min(n) {
-                let Ok(task) =
-                    std::thread::Builder::new().spawn_scoped(scope, || work(&self.remote()?))
-                else {
+                let Ok(task) = std::thread::Builder::new().spawn_scoped(scope, || {
+                    let worker = self.remote()?;
+                    worker.use_window(index)?;
+                    work(&worker)
+                }) else {
                     break;
                 };
                 tasks.push(task);

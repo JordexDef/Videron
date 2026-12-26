@@ -3,7 +3,10 @@
 //! involved in moving a binding.
 use super::*;
 use crate::{
-    legacy_history::protection::{remove_copy, remove_empty},
+    legacy_history::{
+        protection::{remove_copy, remove_empty},
+        window,
+    },
     recovery_file::Journal,
     storage::OpenFile,
 };
@@ -55,7 +58,7 @@ pub fn relocate(
     switch.check(&dir)?;
     clean(store, &dir)?;
     let main = files.main().map_err(|_| Error::Changed)?;
-    if files.list().map_err(|_| Error::Changed)? != history.names {
+    if !history.matches(&files)? {
         return Err(Error::Changed);
     }
     cancel.check()?;
@@ -101,6 +104,14 @@ pub fn relocate(
                         != switch.after
                 {
                     return Err(crate::legacy_history::CHANGED);
+                }
+                for copy in [&files, &moved] {
+                    if !history
+                        .matches_window(copy)
+                        .map_err(|_| crate::legacy_history::CHANGED)?
+                    {
+                        return Err(crate::legacy_history::CHANGED);
+                    }
                 }
                 files.current()?;
                 moved.current()
@@ -244,8 +255,9 @@ impl Binding {
 }
 
 pub(super) struct History {
-    pub(super) names: Vec<String>,
+    names: Vec<String>,
     digests: Vec<[u8; 32]>,
+    window: Option<[u8; 32]>,
 }
 
 impl History {
@@ -257,6 +269,7 @@ impl History {
         stage: Option<&Path>,
         cancel: &Cancel,
     ) -> Result<Self> {
+        let before = working::window_digest(files.path(), files.lineage())?;
         let names = local(files.list())?;
         let mut digests = Vec::with_capacity(names.len());
         cancel.state.total.store(names.len() * 2, Ordering::Relaxed);
@@ -270,13 +283,36 @@ impl History {
             cancel.state.done.fetch_add(1, Ordering::Relaxed);
         }
         digests.reverse();
-        if head.is_some() || names.iter().any(|name| name.contains("/revisions/")) {
+        cancel.check()?;
+        let window = working::copy_window(files.path(), stage, files.lineage())?;
+        if window != before {
+            return Err(Error::Changed);
+        }
+        if window.is_some()
+            || head.is_some()
+            || names.iter().any(|name| name.contains("/revisions/"))
+        {
             let checked = files
                 .verify_staged_history(stage.unwrap_or(files.path()), head, &|| cancel.stopped());
             cancel.check()?;
             checked.map_err(|_| Error::Corrupt)?;
         }
-        Ok(Self { names, digests })
+        Ok(Self {
+            names,
+            digests,
+            window,
+        })
+    }
+
+    fn matches_window(&self, files: &ServerFiles) -> Result<bool> {
+        Ok(working::window_digest(files.path(), files.lineage())? == self.window)
+    }
+
+    pub(super) fn matches(&self, files: &ServerFiles) -> Result<bool> {
+        Ok(
+            files.list().map_err(|_| Error::Changed)? == self.names
+                && self.matches_window(files)?,
+        )
     }
 
     fn verify(&self, source: &ServerFiles, target: &ServerFiles, cancel: &Cancel) -> Result<()> {
@@ -291,7 +327,7 @@ impl History {
             cancel.state.done.fetch_add(1, Ordering::Relaxed);
         }
         for files in [source, target] {
-            if local(files.list())? != self.names {
+            if !self.matches(files)? {
                 return Err(Error::Changed);
             }
         }
@@ -321,6 +357,9 @@ impl History {
         }
         let root = local(parent.child(HISTORY))?;
         let graph = local(root.child(lineage))?;
+        if let Some(digest) = &self.window {
+            local(remove_copy(&graph, window::NAME, digest))?;
+        }
         for kind in ["revisions", "objects"] {
             let prefix = format!("{HISTORY}/{lineage}/{kind}/");
             if !self.names.iter().any(|name| name.starts_with(&prefix)) {

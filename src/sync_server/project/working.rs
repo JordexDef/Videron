@@ -3,6 +3,8 @@
 //! A working copy consists of Videron.space and its own immutable history.
 use super::*;
 use crate::{
+    history_write::publish,
+    legacy_history::{SIZE, window},
     recovery_file::Journal,
     storage::server_files::{copy_record, local_records},
 };
@@ -204,6 +206,49 @@ pub(super) fn records(path: &Path, lineage: &str) -> Result<Vec<String>> {
     local(local_records(path, lineage))
 }
 
+fn graph(main: &Path, lineage: &str) -> std::result::Result<Directory, &'static str> {
+    if !valid_id(lineage) {
+        return Err(crate::legacy_history::INVALID);
+    }
+    Directory::root(main.parent().ok_or(crate::legacy_history::UNSAFE)?)?
+        .child(HISTORY)?
+        .child(lineage)
+}
+
+fn window_bytes(main: &Path, lineage: &str) -> Result<Option<Vec<u8>>> {
+    match graph(main, lineage).and_then(|dir| dir.bytes(window::NAME.as_ref(), SIZE)) {
+        Ok(raw) => Ok(Some(raw)),
+        Err(MISSING) => Ok(None),
+        Err(_) => Err(Error::Local),
+    }
+}
+
+pub(super) fn window_digest(main: &Path, lineage: &str) -> Result<Option<[u8; 32]>> {
+    Ok(window_bytes(main, lineage)?.map(|raw| Sha256::digest(raw).into()))
+}
+
+/// This receipt is local graph metadata, never a record in the file index.
+/// Preserve its exact preimage so rollback and removal can check the bytes.
+pub(super) fn copy_window(
+    source: &Path,
+    target: Option<&Path>,
+    lineage: &str,
+) -> Result<Option<[u8; 32]>> {
+    let Some(raw) = window_bytes(source, lineage)? else {
+        return Ok(None);
+    };
+    let receipt: window::Window = serde_json::from_slice(&raw).map_err(|_| Error::Corrupt)?;
+    if receipt.lineage != lineage {
+        return Err(Error::Corrupt);
+    }
+    receipt.validate().map_err(|_| Error::Corrupt)?;
+    if let Some(target) = target {
+        let dest = local(graph(target, lineage))?;
+        publish(&dest, window::NAME, &raw).map_err(|_| Error::Local)?;
+    }
+    Ok(Some(Sha256::digest(raw).into()))
+}
+
 pub(super) fn copy_history(
     source: &Path,
     target: &Path,
@@ -211,13 +256,31 @@ pub(super) fn copy_history(
     cancel: &Cancel,
 ) -> Result<Vec<String>> {
     no_pending(source)?;
+    let before = window_digest(source, &link.lineage)?;
     let records = records(source, &link.lineage)?;
     for name in records.iter().rev() {
         cancel.check()?;
         let bytes = local(copy_record(source, &link.lineage, name, link.encrypted))?;
         local(stage_file(target, &link.lineage, name, &bytes))?;
     }
+    cancel.check()?;
+    if copy_window(source, Some(target), &link.lineage)? != before {
+        return Err(Error::Changed);
+    }
     Ok(records)
+}
+
+#[cfg(test)]
+pub(super) fn retire_root(store: &Store, id: &str) -> window::Window {
+    let files = store.server_files().unwrap();
+    let window = window::Window {
+        lineage: files.lineage().into(),
+        version: "f".repeat(64),
+        retired: [(id.into(), Vec::new())].into(),
+    };
+    window.save(files.path()).unwrap();
+    files.erase_record("revisions", id).unwrap();
+    window
 }
 
 #[cfg(test)]

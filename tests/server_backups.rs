@@ -395,6 +395,44 @@ fn two_clients_manage_retention_and_restore_independent_snapshots() {
     assert_eq!(before, fs::read(la.path()).unwrap());
     assert_eq!(captured.cursor, remote.manifest(None).unwrap().cursor);
     assert_eq!(reduced, left.backups(&la, &fa.store).unwrap());
+
+    // The original bootstrap is now outside the live history. The TAR
+    // receipt must let a new lineage start at the oldest retained revision.
+    for i in 0..=Store::HISTORY_DEPTH {
+        edit(&mut fa, &id, &format!("trimmed {i}"), None);
+    }
+    sync(&left, &la, &mut fa, &mut Cache::default());
+    assert_eq!(fa.store.verify_history().unwrap(), Store::HISTORY_DEPTH);
+    let trimmed = left
+        .create_backup(&la, &fa.store, &reduced.revision)
+        .unwrap();
+    let newest = trimmed.items.iter().find(|i| i.kind == "manual").unwrap();
+    let target = tempdir().unwrap();
+    let copy = left
+        .restore_backup(
+            &la,
+            &fa.store,
+            &trimmed,
+            &newest.id,
+            "Retained history",
+            target.path(),
+        )
+        .unwrap();
+    assert!(matches!(Store::open(copy.store.path(), None), Err(LOCKED)));
+    let copy = Store::open(copy.store.path(), Some(PASSWORD)).unwrap();
+    let history = copy.history.unwrap().unwrap();
+    let versions = history.list().unwrap();
+    assert_eq!(versions.warning, None);
+    assert_eq!(versions.revisions.len(), Store::HISTORY_DEPTH + 1);
+    for (n, revision) in versions.revisions.iter().skip(1).enumerate() {
+        let payload = history.read(revision).unwrap();
+        let data: serde_json::Value = serde_json::from_str(&payload).unwrap();
+        assert_eq!(
+            data["notes"][0]["title"],
+            format!("trimmed {}", Store::HISTORY_DEPTH - n)
+        );
+    }
+    assert!(versions.revisions.last().unwrap().parents.is_empty());
     la.pause(a).unwrap();
     assert_eq!(left.backups(&la, &fa.store), Err(Error::Changed));
 }

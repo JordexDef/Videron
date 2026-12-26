@@ -259,8 +259,41 @@ impl ServerFiles {
         )
     }
 
+    pub(crate) fn inspect_history(
+        &self,
+        ledger: &mut crate::legacy_history::window::Ledger,
+        ids: &std::collections::HashSet<&str>,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<()> {
+        ledger.inspect(
+            &self.identity,
+            self.key.clone(),
+            &self.lineage,
+            ids,
+            cancelled,
+        )
+    }
+
+    pub(crate) fn erase_record(&self, kind: &str, id: &str) -> Result<()> {
+        let path = format!("{ROOT}/{}/{kind}/{id}.json", self.lineage);
+        let item = record(&self.lineage, &path)?;
+        with_dir(&self.identity, &self.lineage, item.kind, false, |dir| {
+            let raw = item.load(dir, self.key.as_deref())?;
+            crate::legacy_history::protection::remove_copy(
+                dir,
+                item.name,
+                &Sha256::digest(&raw).into(),
+            )
+        })
+    }
+
     pub(crate) fn needs_history_copy(&self) -> Result<bool> {
         use crate::legacy_history::protection::HISTORY_BUDGET;
+        // A standalone publication must not depend on another server's
+        // tombstones even when there are exactly 64 physical revisions.
+        if crate::legacy_history::window::Window::load(&self.identity, &self.lineage)?.is_some() {
+            return Ok(true);
+        }
         let result = with_dir(&self.identity, &self.lineage, "revisions", false, |dir| {
             let mut count = 0usize;
             let mut bytes = 0u64;

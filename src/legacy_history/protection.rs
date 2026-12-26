@@ -249,7 +249,10 @@ impl Inventory {
             &self.objects,
             &self.revisions,
             reader(OBJECTS)?,
-            reader(REVISIONS)?,
+            window::Live(
+                reader(REVISIONS)?,
+                window::Window::read(&graph, &self.lineage)?.as_ref(),
+            ),
             None,
             Cursor::Saved(cursor),
         )
@@ -334,7 +337,7 @@ impl Inventory {
             Cursor::OnlyTip(head) => {
                 // Every revision except the saved head must have a child.
                 // The walk below separately rejects cycles and missing parents.
-                if ready.len() != 1
+                if ready.is_empty()
                     || children.contains_key(head)
                     || children.len() + 1 != pending.len()
                 {
@@ -344,7 +347,11 @@ impl Inventory {
             }
             #[cfg(feature = "server")]
             Cursor::Descendant(mut tip) => {
-                if ready.len() != 1 {
+                // A previous restore can have cut through a merge and
+                // re-keyed both parents as independent roots. Accept these
+                // only when they converge to a single tip. The complete
+                // walk below still rejects cycles and unverified parents.
+                if ready.is_empty() || (ready.len() > 1 && children.len() + 1 != pending.len()) {
                     return Err(INVALID);
                 }
                 let mut steps = 0;
@@ -367,6 +374,9 @@ impl Inventory {
                 *parent = mapped.get(parent.as_str()).ok_or(MISSING)?.clone();
             }
             parents.sort_unstable();
+            // Removing different retired ancestors can make two identical
+            // documents acquire the same new ID. Keep one valid edge.
+            parents.dedup();
             rev.parents = (!parents.is_empty()).then_some(parents);
             for old in rev
                 .values

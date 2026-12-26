@@ -51,6 +51,7 @@ pub enum Error {
     BackupUnsupported,
     BackupInvalid,
     ProtectionUnsupported,
+    ProtectionWindow,
     ProtectionPending,
     ProtectionPassword,
     Backup,
@@ -103,6 +104,9 @@ impl Error {
                 "Не удалось проверить резервную копию. Исходное пространство не изменено"
             }
             Self::BackupPolicy => "Изменились условия хранения копий. Проверьте их ещё раз",
+            Self::ProtectionWindow => {
+                "После сокращения истории шифрование на месте недоступно. Создайте защищённую копию в отдельном проекте."
+            }
             Self::ProtectionUnsupported => {
                 "Обновите Videron Sync для шифрования существующего проекта"
             }

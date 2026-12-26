@@ -1,12 +1,17 @@
 use super::super::backup_stream::tar_fixture;
 use super::*;
 use crate::history_write::Snapshot;
+use crate::legacy_history::window::{self, Window};
 use std::fs;
 use tempfile::tempdir;
 
 const MAIN: &str = "Videron.space";
 
 fn archive(store: &Store, main: &[u8]) -> Vec<u8> {
+    archive_with_window(store, main, None)
+}
+
+fn archive_with_window(store: &Store, main: &[u8], cut: Option<&Window>) -> Vec<u8> {
     let files = store.server_files().unwrap();
     let mut entries = Vec::new();
     for path in files.list().unwrap() {
@@ -21,7 +26,180 @@ fn archive(store: &Store, main: &[u8]) -> Vec<u8> {
         .collect();
     let main_name = format!("main-{}", files.lineage());
     refs.push((&main_name, main));
+    let raw;
+    if let Some(window) = cut {
+        raw = serde_json::to_vec(window).unwrap();
+        refs.insert(0, (window::NAME, &raw));
+    }
     tar_fixture(&refs)
+}
+
+#[test]
+fn shallow_tar_restores_the_live_tip_without_recreating_the_retired_bootstrap() {
+    for password in [None, Some("protected-test")] {
+        let source = tempdir().unwrap();
+        let dest = tempdir().unwrap();
+        let initial =
+            Store::create_workspace(&source.path().join(MAIN), "Original", password).unwrap();
+        let bytes = initial.store.server_files().unwrap().main().unwrap();
+        let first = initial
+            .store
+            .create_note("A", "first", None, 0., 0.)
+            .unwrap();
+        let saved = first
+            .store
+            .create_note("B", "second", None, 0., 0.)
+            .unwrap();
+        let list = saved.history.unwrap().unwrap().list().unwrap();
+        let root = list.revisions.last().unwrap();
+        assert!(root.parents.is_empty());
+        let files = saved.store.server_files().unwrap();
+        let mut cut = Window {
+            lineage: files.lineage().into(),
+            version: "c".repeat(64),
+            retired: [(root.id.clone(), Vec::new())].into(),
+        };
+        files.erase_record("revisions", &root.id).unwrap();
+        let backup = archive_with_window(&saved.store, &bytes, Some(&cut));
+        let restore = |data: &[u8], path: &std::path::Path| {
+            saved
+                .store
+                .restore_backup(path, "Restored", "tar", &mut &data[..], &|| false)
+        };
+        let copy = restore(&backup, dest.path()).unwrap();
+        assert_eq!(copy.store.current_space().notes, 2);
+        assert_eq!(copy.store.encrypted(), password.is_some());
+        assert_ne!(copy.store.lineage(), Some(files.lineage()));
+        let history = copy.history.unwrap().unwrap();
+        let list = history.list().unwrap();
+        assert_eq!(list.warning, None);
+        assert_eq!(list.revisions.len(), 3); // two live revisions and the new name
+        assert_eq!(list.revisions.last().unwrap().notes, 1);
+        assert!(list.revisions.last().unwrap().parents.is_empty());
+        assert!(
+            Window::load(copy.store.path(), copy.store.lineage().unwrap())
+                .unwrap()
+                .is_none()
+        );
+        Store::open(copy.store.path(), password).unwrap();
+
+        let reject = |cut: &Window| {
+            let bad = archive_with_window(&saved.store, &bytes, Some(cut));
+            let failed = tempdir().unwrap();
+            assert!(restore(&bad, failed.path()).is_err());
+            assert!(!failed.path().join(MAIN).exists());
+        };
+        cut.lineage = "f".repeat(64);
+        reject(&cut);
+        cut.lineage = files.lineage().into();
+        // A live revision may not be marked as retired. An absent parent
+        // must never be treated as another cut without a matching receipt.
+        let parent = first.store.server_head().unwrap();
+        cut.retired.insert(parent.into(), vec![root.id.clone()]);
+        reject(&cut);
+        cut.retired.remove(parent);
+        files.erase_record("revisions", parent).unwrap();
+        reject(&cut);
+    }
+}
+
+#[test]
+fn shallow_merge_preserves_both_parents_and_can_be_backed_up_again() {
+    check_shallow_merge(false);
+    check_shallow_merge(true);
+}
+
+fn check_shallow_merge(identical: bool) {
+    let source = tempdir().unwrap();
+    let path = source.path().join(MAIN);
+    let initial = Store::create_workspace(&path, "Original", None).unwrap();
+    let bytes = initial.store.server_files().unwrap().main().unwrap();
+    let mut old = protection::unwrap_space(&bytes).unwrap();
+    let root = Snapshot::from_payload(&protection::payload(&old).unwrap(), None, None).unwrap();
+    let saved = initial.store.create_note("A", "A", None, 0., 0.).unwrap();
+    let files = saved.store.server_files().unwrap();
+    let mut cut = Window {
+        lineage: files.lineage().into(),
+        version: "c".repeat(64),
+        retired: [(root.head.clone(), Vec::new())].into(),
+    };
+    old["name"] = json!("Second branch");
+    let mut second = Snapshot::from_payload(
+        &protection::payload(&old).unwrap(),
+        None,
+        Some(vec![root.head.clone()]),
+    )
+    .unwrap();
+    if identical {
+        // The two branches have different parents but the same final
+        // payload. Removing those parents must not create duplicate edges.
+        cut.retired
+            .insert(second.head.clone(), vec![root.head.clone()]);
+        let current = protection::unwrap_space(&files.main().unwrap()).unwrap();
+        second = Snapshot::from_payload(
+            &protection::payload(&current).unwrap(),
+            None,
+            Some(vec![second.head]),
+        )
+        .unwrap();
+    }
+    second.publish(&path, None).unwrap();
+    files.erase_record("revisions", &root.head).unwrap();
+    let mut parents = vec![saved.store.server_head().unwrap().to_owned(), second.head];
+    parents.sort_unstable();
+    old["name"] = json!("Merged");
+    let merge =
+        Snapshot::from_payload(&protection::payload(&old).unwrap(), None, Some(parents)).unwrap();
+    merge.publish(&path, None).unwrap();
+    let backup = archive_with_window(&saved.store, &bytes, Some(&cut));
+    let dest = tempdir().unwrap();
+    let copy = saved
+        .store
+        .restore_backup(
+            dest.path(),
+            "Restored",
+            "tar",
+            &mut backup.as_slice(),
+            &|| false,
+        )
+        .unwrap();
+    let list = copy.history.unwrap().unwrap().list().unwrap();
+    assert_eq!(list.warning, None);
+    let live = if identical { 3 } else { 4 };
+    assert_eq!(list.revisions.len(), live);
+    assert_eq!(list.revisions[1].parents.len(), live - 2);
+    assert!(list.revisions[2..].iter().all(|r| r.parents.is_empty()));
+    assert_eq!(copy.store.verify_history().unwrap(), live);
+    let main = copy.store.server_files().unwrap().main().unwrap();
+    let backup = archive(&copy.store, &main);
+    let again = tempdir().unwrap();
+    let next = copy
+        .store
+        .restore_backup(
+            again.path(),
+            "Again",
+            "tar",
+            &mut backup.as_slice(),
+            &|| false,
+        )
+        .unwrap();
+    assert_eq!(next.store.verify_history().unwrap(), live + 1);
+
+    // Two unrelated roots with distinct tips must still be rejected.
+    let mut isolated = protection::unwrap_space(&main).unwrap();
+    isolated["name"] = json!("Unrelated");
+    let other =
+        Snapshot::from_payload(&protection::payload(&isolated).unwrap(), None, Some(vec![]))
+            .unwrap();
+    other.publish(copy.store.path(), None).unwrap();
+    let bad = archive(&copy.store, &main);
+    let failed = tempdir().unwrap();
+    assert!(
+        copy.store
+            .restore_backup(failed.path(), "Bad", "tar", &mut bad.as_slice(), &|| false)
+            .is_err()
+    );
+    assert!(!failed.path().join(MAIN).exists());
 }
 
 #[test]

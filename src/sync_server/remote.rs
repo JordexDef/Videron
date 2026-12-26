@@ -23,7 +23,9 @@ use zeroize::Zeroizing;
 
 mod backups;
 pub(super) mod batch;
+pub(super) mod delta;
 mod protection;
+mod window;
 
 const PAGE: usize = 2048;
 const INDEX_BYTES: usize = 32 << 20; // also supports older, unpaged servers
@@ -40,6 +42,9 @@ pub struct Manifest {
     pub main: String,
     pub files: Files,
     pub(super) batched: bool,
+    pub(super) revision_delta: bool,
+    pub(super) windows: bool,
+    pub(super) window: String,
     // Salt cache identity with the credential fingerprint and project ID.
     // Never use a cursor from a different grant, origin or server.
     scope: [u8; 32],
@@ -123,6 +128,7 @@ pub struct Remote {
     access: Access,
     channel: Channel,
     strict: bool,
+    window: Mutex<String>,
     scope: [u8; 32],
 }
 
@@ -154,12 +160,17 @@ impl Remote {
             access: access.clone(),
             channel,
             strict,
+            window: Mutex::default(),
             scope,
         })
     }
 
     fn authorize<T>(&self, req: RequestBuilder<T>) -> Result<RequestBuilder<T>, Error> {
-        let req = wire::authorize(req, &self.access.token)?;
+        let mut req = wire::authorize(req, &self.access.token)?.header("X-Videron-Window", "1");
+        let version = self.window.lock().map_err(|_| Error::Local)?;
+        if !version.is_empty() {
+            req = req.header("X-Videron-Window-Version", version.as_str());
+        }
         Ok(if self.project.is_empty() {
             req
         } else {
@@ -204,7 +215,7 @@ impl Remote {
         &self,
         build: impl Fn() -> RequestBuilder<WithoutBody>,
         limit: usize,
-    ) -> Result<(Zeroizing<Vec<u8>>, bool), Error> {
+    ) -> Result<(Zeroizing<Vec<u8>>, bool, bool, bool), Error> {
         // A socket may close after ureq's idle probe but before the response.
         // Retry only a read that got disconnected before the response headers.
         // A PUT with an unknown outcome always requires a fresh index instead.
@@ -219,7 +230,14 @@ impl Remote {
         }
         let reply = reply.map_err(|err| self.channel.failure(err))?;
         let batched = one(reply.headers(), "X-Videron-Batch") == Some("1");
-        Ok((self.response(reply, false, limit)?, batched))
+        let revision_delta = one(reply.headers(), "X-Videron-Delta") == Some("1");
+        let windows = one(reply.headers(), "X-Videron-Window") == Some("1");
+        Ok((
+            self.response(reply, false, limit)?,
+            batched,
+            revision_delta,
+            windows,
+        ))
     }
 
     /// Wait for a hint against the *event* cursor of the last applied
@@ -262,7 +280,7 @@ impl Remote {
     }
 
     fn page(&self, since: &str, snapshot: &str, offset: usize) -> Result<Page, Error> {
-        let (bytes, batched) = self.get(
+        let (bytes, batched, revision_delta, windows) = self.get(
             || {
                 let mut req = self
                     .channel
@@ -286,6 +304,11 @@ impl Remote {
         )?;
         let mut page = Page::parse(&bytes, since, self.project.is_empty())?;
         page.batched = batched;
+        page.revision_delta = revision_delta;
+        page.windows = windows;
+        if !page.window.is_empty() && (!windows || !valid_id(&page.window)) {
+            return Err(Error::Protocol);
+        }
         Ok(page)
     }
 
@@ -334,7 +357,7 @@ impl Remote {
         if !path.is_empty() {
             record_lineage(path)?;
         }
-        let (raw, _) = self.get(
+        let (raw, _, _, _) = self.get(
             || {
                 if path.is_empty() {
                     self.channel.client.get(format!("{}main", self.prefix))
@@ -430,6 +453,14 @@ fn record_lineage(path: &str) -> Result<&str, Error> {
 struct Page {
     #[serde(skip)]
     batched: bool,
+    #[serde(skip)]
+    revision_delta: bool,
+    #[serde(skip)]
+    windows: bool,
+    #[serde(default)]
+    window: String,
+    #[serde(default)]
+    removed: Vec<String>,
     cursor: String,
     #[serde(default)]
     index_cursor: String,
@@ -476,7 +507,9 @@ fn unique_files<'de, D: Deserializer<'de>>(d: D) -> Result<Files, D::Error> {
 impl Page {
     fn parse(bytes: &[u8], since: &str, default_project: bool) -> Result<Self, Error> {
         let p: Self = serde_json::from_slice(bytes).map_err(|_| Error::Protocol)?;
-        if p.summary
+        if (!p.removed.is_empty()
+            && (p.base.is_empty() || p.window.is_empty() || p.removed.len() > 1024))
+            || p.summary
             || p.cursor.is_empty()
             || p.cursor.len() > 128
             || p.index_cursor.len() > 128
@@ -520,7 +553,10 @@ impl Page {
     fn extend(&mut self, part: Self) -> Result<(), Error> {
         // Keep the first event cursor. Concurrent pushes are appended beyond the
         // frozen index and should wake the next poll even if they land mid-page.
-        if self.index_cursor != part.index_cursor
+        if self.window != part.window
+            || !part.removed.is_empty()
+            || self.windows != part.windows
+            || self.index_cursor != part.index_cursor
             || self.lineage != part.lineage
             || self.main != part.main
             || part.page_total == 0
@@ -534,6 +570,7 @@ impl Page {
             return Err(Error::Protocol);
         }
         self.batched &= part.batched;
+        self.revision_delta &= part.revision_delta;
         for (path, digest) in part.files {
             if self.files.insert(path, digest).is_some() {
                 return Err(Error::Protocol);
@@ -563,10 +600,19 @@ impl Page {
                 && self.previous_lineage == old.previous_lineage
                 && self.project_name == old.project_name
                 && self.batched == old.batched
+                && self.windows == old.windows
+                && self.window == old.window
+                && self.removed.is_empty()
+                && self.revision_delta == old.revision_delta
             {
                 return Ok(None);
             }
             let mut files = old.files.clone();
+            for name in self.removed {
+                if files.remove(&name).is_none() {
+                    return Err(Error::Changed);
+                }
+            }
             for (path, digest) in self.files {
                 if files.len() >= MAX_RECORDS || files.insert(path, digest).is_some() {
                     return Err(Error::Protocol);
@@ -583,6 +629,9 @@ impl Page {
             previous_lineage: self.previous_lineage,
             files: self.files,
             batched: self.batched,
+            revision_delta: self.revision_delta,
+            window: self.window,
+            windows: self.windows,
             project_name: self.project_name,
         }))
     }

@@ -126,6 +126,43 @@ fn local_before_first_save_preserves_the_slot_and_never_touches_neighboring_file
 }
 
 #[test]
+fn shallow_encrypted_copy_preserves_the_cut_on_move_and_on_staging() {
+    let mut c = Case::new(Some("sample-passphrase"));
+    c.edit("First");
+    c.edit("Second");
+    let old = &c.file.store;
+    let list = c
+        .file
+        .history
+        .as_ref()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .list()
+        .unwrap();
+    let cut = working::retire_root(old, &list.revisions.last().unwrap().id);
+    let before = working::window_digest(old.path(), &cut.lineage).unwrap();
+    assert!(before.is_some());
+    let stage = Staged::new(&c.dir, None).unwrap();
+    working::copy_history(old.path(), &stage.path(), &c.link(), &Cancel::default()).unwrap();
+    assert_eq!(
+        working::window_digest(&stage.path(), &cut.lineage).unwrap(),
+        before
+    );
+    let (moved, _) = c.run(&Cancel::default()).unwrap();
+    for store in [&c.file.store, &moved.store] {
+        assert_eq!(
+            working::window_digest(store.path(), &cut.lineage).unwrap(),
+            before
+        );
+    }
+    let list = moved.history.unwrap().unwrap().list().unwrap();
+    assert_eq!(list.warning, None);
+    assert_eq!(list.revisions.len(), 2);
+    assert_eq!(list.revisions.last().unwrap().notes, 1);
+}
+
+#[test]
 fn encrypted_paused_binding_moves_exact_offline_graph_and_session_key() {
     let password = Some("fixture-move-password");
     let mut c = Case::new(password);

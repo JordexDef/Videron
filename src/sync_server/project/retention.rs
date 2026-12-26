@@ -3,6 +3,11 @@
 use super::*;
 
 impl Cache {
+    pub fn rolling_history(&self, link: &Link) -> bool {
+        self.latest
+            .as_ref()
+            .is_some_and(|(bound, m)| bound == link && m.windows)
+    }
     /// Updated on the exchange worker, never scan a folder during rendering.
     pub fn versions(&self, link: &Link) -> Option<usize> {
         let (bound, _) = self.latest.as_ref()?;

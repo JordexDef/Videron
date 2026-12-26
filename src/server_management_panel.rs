@@ -347,7 +347,13 @@ impl MapView {
                             .flex_wrap()
                             .justify_between()
                             .child(sub(p).child(crate::tr_format(
-                                "История проекта · {count}",
+                                if state.transfer.rolling
+                                    && count <= videron_map::storage::Store::HISTORY_DEPTH
+                                {
+                                    "История проекта · {count} из 64"
+                                } else {
+                                    "История проекта · {count}"
+                                },
                                 &[("count", &versions)],
                             )))
                             .when(

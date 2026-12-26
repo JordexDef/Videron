@@ -3,7 +3,7 @@
 //! after both the tar terminator and (for VDB) the authenticated EOF.
 use super::{Result, Store};
 use crate::{
-    legacy_history::{ENVELOPE_SIZE, valid_id},
+    legacy_history::{ENVELOPE_SIZE, SIZE, valid_id, window},
     vault,
 };
 use std::collections::HashSet;
@@ -130,7 +130,8 @@ fn tar(input: &mut dyn Read, lineage: &str, legacy: bool, consume: &mut Sink<'_>
             .or_else(|| name.strip_prefix("revisions-"))
             .and_then(|tail| tail.strip_suffix(".json"))
             .is_some_and(valid_id);
-        if (!metadata && name != main && !record) || !names.insert(name.to_owned()) {
+        let receipt = !legacy && name == window::NAME;
+        if (!metadata && name != main && !record && !receipt) || !names.insert(name.to_owned()) {
             return Err(BAD);
         }
         let size = size as usize;
@@ -143,7 +144,7 @@ fn tar(input: &mut dyn Read, lineage: &str, legacy: bool, consume: &mut Sink<'_>
             }
         } else {
             // Keep the same bound as the working-copy record verifier.
-            if size > ENVELOPE_SIZE {
+            if size > ENVELOPE_SIZE || (receipt && size > SIZE) {
                 return Err(LARGE);
             }
             if size == 0 {
@@ -222,8 +223,12 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(seen, [record, main]);
+        assert_eq!(seen, [record.as_str(), main.as_str()]);
         assert!(tar(&mut data.as_slice(), &id, false, &mut |_, _, _| Ok(())).is_err());
+        let data = archive(&[window::NAME, &main]);
+        assert!(tar(&mut data.as_slice(), &id, true, &mut |_, _, _| Ok(())).is_err());
+        let duplicate = archive(&[window::NAME, window::NAME, &main]);
+        assert!(tar(&mut duplicate.as_slice(), &id, false, &mut |_, _, _| Ok(())).is_err());
     }
 
     #[test]

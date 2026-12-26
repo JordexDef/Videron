@@ -197,6 +197,9 @@ impl Remote {
         match reply.status().as_u16() {
             401 | 403 => Err(Error::Auth),
             410 => Err(wire::gone(headers, &self.project)),
+            409 if one(headers, "X-Videron-Protection-Blocked") == Some("history-window") => {
+                Err(Error::ProtectionWindow)
+            }
             409 | 412 => Err(Error::Changed),
             429 => Err(Error::Rate),
             507 => Err(Error::Backup),

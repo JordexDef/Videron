@@ -5,6 +5,7 @@ pub(crate) mod protection;
 #[cfg(feature = "server")]
 pub(crate) mod restore;
 mod shared;
+pub(crate) mod window;
 use crate::vault::{Envelope, Key, SYNC};
 use serde::{Deserialize, Deserializer, de::IgnoredAny};
 use serde_json::value::RawValue;
@@ -291,6 +292,7 @@ impl History {
     /// uncommitted heads in the directory are not part of this document.
     pub fn list(&self) -> Result<List> {
         let graph = self.graph()?;
+        let window = window::Window::read(&graph, &self.lineage)?;
         let mut reader = Records::new(&graph, &self.lineage, "revisions", MAX_MANIFESTS)?;
         let mut seen = HashSet::new();
         let mut queue = VecDeque::from([(self.head.clone(), 0)]);
@@ -313,7 +315,10 @@ impl History {
                     continue;
                 }
             };
-            let parents = manifest.parents.unwrap_or_default();
+            let mut parents = manifest.parents.unwrap_or_default();
+            if let Some(window) = &window {
+                parents = window.live_parents(parents);
+            }
             queue.extend(parents.iter().map(|p| (p.clone(), depth + 1)));
             let mut hashes = manifest.lists.remove("notes").ok_or(INVALID)?;
             hashes.sort_unstable();

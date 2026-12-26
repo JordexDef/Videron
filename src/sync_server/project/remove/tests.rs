@@ -78,6 +78,28 @@ impl Case {
 }
 
 #[test]
+fn shallow_copy_removal_checks_the_exact_window_before_deleting_it() {
+    let mut c = Case::new(None, true);
+    c.bound();
+    let reopened = Store::open(c.store.path(), None).unwrap();
+    let list = reopened.history.unwrap().unwrap().list().unwrap();
+    let cut = working::retire_root(&c.store, &list.revisions.last().unwrap().id);
+    let graph = c.copy.join(HISTORY).join(&cut.lineage);
+    let receipt = graph.join(crate::legacy_history::window::NAME);
+    let bytes = fs::read(&receipt).unwrap();
+    let changed = receipt.clone();
+    AT_DETACH.set(Some(Box::new(move || {
+        fs::write(changed, b"changed").unwrap()
+    })));
+    assert_eq!(c.run(true), Err(Error::Changed));
+    c.still_here();
+    assert_eq!(fs::read(&receipt).unwrap(), b"changed");
+    fs::write(receipt, bytes).unwrap();
+    c.run(true).unwrap();
+    assert!(!graph.exists());
+}
+
+#[test]
 fn encrypted_paused_copy_deletes_only_authenticated_records_and_preserves_neighbors() {
     let mut c = Case::new(Some("sample-passphrase"), true);
     let sibling = c.profile.personal().with_file_name("other.space");

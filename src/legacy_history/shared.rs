@@ -152,7 +152,11 @@ impl ParentCache {
         // authenticate the selected snapshots again when materializing them.
         let mut reader = Records::new(&graph, lineage, "revisions", MAX_MANIFESTS * 4)?;
         let files = reader.dir.record_stamps(MAX_HEADS)?;
-        if !files.contains_key(local) || !files.contains_key(disk) {
+        let window = window::Window::read(&graph, lineage)?;
+        let available = |id: &str| {
+            files.contains_key(id) || window.as_ref().is_some_and(|w| w.retired.contains_key(id))
+        };
+        if !available(local) || !available(disk) {
             return Err(MISSING);
         }
         index
@@ -165,6 +169,40 @@ impl ParentCache {
                     stamp,
                     parents: manifest.parents.unwrap_or_default(),
                 });
+            }
+        }
+        if let Some(w) = window {
+            // Complete just the missing edges between real records. Never
+            // promote a tombstone to a candidate document or fabricate data.
+            let mut ancestors = Vec::new();
+            for (id, entry) in &index.entries {
+                if w.retired.get(id).is_some_and(|p| p != &entry.parents) {
+                    return Err(INVALID);
+                }
+                ancestors.extend(
+                    entry
+                        .parents
+                        .iter()
+                        .filter(|p| !index.entries.contains_key(*p))
+                        .cloned(),
+                );
+            }
+            while let Some(id) = ancestors.pop() {
+                if index.entries.contains_key(&id) {
+                    continue;
+                }
+                let parents = w.retired.get(&id).ok_or(MISSING)?.clone();
+                ancestors.extend(parents.iter().cloned());
+                index.entries.insert(
+                    id,
+                    Entry {
+                        stamp: Stamp(0, SystemTime::UNIX_EPOCH),
+                        parents,
+                    },
+                );
+            }
+            if !index.entries.contains_key(local) || !index.entries.contains_key(disk) {
+                return Err(MISSING);
             }
         }
         index.select(local, disk)

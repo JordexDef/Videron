@@ -152,7 +152,7 @@ fn two_clients_keep_recent_history() {
     ));
     old_a.exchange(&la, &alice.store, &mut ca).unwrap();
     assert!(ca.confirmed(&alice.store));
-    assert_eq!(ca.versions(&la), Some(Store::HISTORY_DEPTH + 1));
+    assert_eq!(ca.versions(&la), Some(Store::HISTORY_DEPTH));
     assert!(matches!(
         new_b.publish_recent(&lb, &bob.store, &Layout::capture(&bob.file.maps), None),
         Err(Error::Changed)
@@ -194,12 +194,135 @@ fn two_clients_keep_recent_history() {
         alice.store.public_title(&id),
         Some("only on the old branch")
     );
-    assert_eq!(
-        alice.store.verify_history().unwrap(),
-        Store::HISTORY_DEPTH + 2
-    );
+    old_a.exchange(&la, &alice.store, &mut ca).unwrap();
+    assert_eq!(alice.store.verify_history().unwrap(), Store::HISTORY_DEPTH);
     let idle = new_a.exchange(&next, &fork.store, &mut cc).unwrap();
     assert_eq!(idle.sent + idle.received, 0);
     assert_eq!(fork.store.public_title(&id), Some(title.as_str()));
     assert_eq!(records(&source.store), original);
+}
+
+fn rolling(password: Option<&str>, conflict: bool) {
+    let url = fixture();
+    let secret = zeroize::Zeroizing::new(env::var("VIDERON_SERVER_PASSWORD").unwrap());
+    let (a, b, local, c) = (
+        tempdir().unwrap(),
+        tempdir().unwrap(),
+        tempdir().unwrap(),
+        tempdir().unwrap(),
+    );
+    let first = sync_server::login(a.path(), &url, &secret, false, None).unwrap();
+    let second = sync_server::login(b.path(), &url, &secret, false, None).unwrap();
+    let pa = Project::new(a.path(), &first.access, "", Cancel::default());
+    let pb = Project::new(b.path(), &second.access, "", Cancel::default());
+    let pc = Project::new(c.path(), &second.access, "", Cancel::default());
+    let mut origin =
+        Store::create_workspace(&local.path().join("Videron.space"), "Demo", password).unwrap();
+    for (n, title) in ["First", "Second"].iter().enumerate() {
+        origin = origin
+            .store
+            .create_note(title, "small", None, n as f32 * 100., 0.)
+            .unwrap();
+    }
+    let ids: Vec<_> = origin.file.maps[0]
+        .scene
+        .nodes
+        .iter()
+        .map(|n| n.id.clone())
+        .collect();
+    let (la, _) = pa
+        .publish(&origin.store, &Layout::capture(&origin.file.maps))
+        .unwrap();
+    let lb = pb.open().unwrap().unwrap();
+    let mut alice = Store::open(la.path(), password).unwrap();
+    let mut bob = Store::open(lb.path(), password).unwrap();
+    let (mut ca, mut cb) = (Cache::default(), Cache::default());
+    pa.exchange(&la, &alice.store, &mut ca).unwrap();
+    pb.exchange(&lb, &bob.store, &mut cb).unwrap();
+    let offline = &ids[usize::from(!conflict)];
+    change(&mut bob, offline, "offline");
+    let before = records(&bob.store);
+    // A long offline gap in both directions. Exercise cold discovery, a
+    // many-record cut, and a second cut in an incremental exchange.
+    for i in 0..68 {
+        change(&mut alice, &ids[0], &format!("v{i}"));
+    }
+    pa.exchange(&la, &alice.store, &mut ca).unwrap();
+    assert_eq!(alice.store.verify_history().unwrap(), 64);
+    change(&mut alice, &ids[0], "last");
+    pa.exchange(&la, &alice.store, &mut ca).unwrap();
+    assert_eq!(ca.versions(&la), Some(64));
+    assert_eq!(alice.store.verify_history().unwrap(), 64);
+    // Re-open to invalidate the selection token of the old working file.
+    let checked = Store::open(la.path(), password).unwrap();
+    let list = checked
+        .history
+        .as_ref()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .list()
+        .unwrap();
+    assert_eq!(list.revisions.len(), 64);
+    assert!(list.warning.is_none());
+    assert_eq!(list.revisions.last().unwrap().parents.len(), 0);
+    let pulled = pb.exchange(&lb, &bob.store, &mut cb).unwrap();
+    assert_eq!(pulled.uploaded, 0);
+    assert!(!cb.confirmed(&bob.store));
+    assert!(before.iter().all(|pair| records(&bob.store).contains(pair)));
+    // A restart while a merge is pending must preserve the shared base.
+    bob = Store::open(lb.path(), password).unwrap();
+    if conflict {
+        let layout = Layout::capture(&bob.file.maps);
+        let SharedUpdate::Conflict(case) = bob.store.sync_folder(&layout, None).unwrap() else {
+            panic!("expected conflict")
+        };
+        assert!(case.local.contains("offline") && case.remote.contains("last"));
+        let SharedUpdate::Applied(result) = bob
+            .store
+            .sync_folder(&layout, Some(&case.choose(false)))
+            .unwrap()
+        else {
+            panic!("choice")
+        };
+        bob = *result;
+    } else {
+        apply(&mut bob);
+        assert_eq!(bob.store.public_title(&ids[0]), Some("last"));
+    }
+    assert_eq!(bob.store.public_title(offline), Some("offline"));
+    cb = Cache::default();
+    let pushed = pb.exchange(&lb, &bob.store, &mut cb).unwrap();
+    assert!(cb.confirmed(&bob.store));
+    assert!(pushed.uploaded > 0 && pushed.uploaded < 8);
+    assert_eq!(bob.store.verify_history().unwrap(), 64);
+    pa.exchange(&la, &alice.store, &mut ca).unwrap();
+    apply(&mut alice);
+    assert_eq!(alice.store.public_title(offline), Some("offline"));
+    pa.exchange(&la, &alice.store, &mut ca).unwrap();
+    assert_eq!(alice.store.verify_history().unwrap(), 64);
+    assert_eq!(ca.versions(&la), Some(64));
+    let lc = pc.open().unwrap().unwrap();
+    let mut third = Store::open(lc.path(), password).unwrap();
+    if password.is_some() {
+        apply(&mut third);
+    }
+    assert_eq!(third.store.public_title(offline), Some("offline"));
+    assert_eq!(third.store.verify_history().unwrap(), 64);
+    let t = pc
+        .exchange(&lc, &third.store, &mut Cache::default())
+        .unwrap();
+    assert_eq!(t.uploaded + t.downloaded, 0);
+}
+
+#[test]
+#[ignore = "fresh loopback fixture only"]
+fn rolling_merge_after_offline_gap() {
+    rolling(None, false)
+}
+
+#[test]
+#[ignore = "fresh loopback fixture only"]
+fn rolling_conflict_encrypted() {
+    rolling(Some("disposable-test-103"), true)
 }

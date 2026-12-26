@@ -50,7 +50,7 @@ pub fn remove_local(profile: &mut Profile, store: &Store, expected: Option<&Link
     binding.check(&dir)?;
     clean(store, &dir)?;
     let main = files.main().map_err(|_| Error::Changed)?;
-    if files.list().map_err(|_| Error::Changed)? != history.names {
+    if !history.matches(&files)? {
         return Err(Error::Changed);
     }
     binding.publish(&dir)?;
@@ -61,7 +61,7 @@ pub fn remove_local(profile: &mut Profile, store: &Store, expected: Option<&Link
         // This runs under the same publication lock as registry writes.
         if registry(&dir).map_err(|_| CHANGED)?.1 != binding.after
             || store.protection_pending(&dir)
-            || files.list()? != history.names
+            || !history.matches(&files).map_err(|_| CHANGED)?
         {
             return Err(CHANGED);
         }

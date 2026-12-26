@@ -6,12 +6,12 @@ pub(crate) const BUDGET: usize = 64 * 1024 * 1024;
 
 /// Authenticate the original bytes before detaching the oldest retained
 /// snapshot. No other parent links may be removed.
-struct Retained {
-    reader: Records,
+struct Retained<T> {
+    reader: T,
     root: Option<String>,
 }
 
-impl RecordReader for Retained {
+impl<T: RecordReader> RecordReader for Retained<T> {
     fn record(&mut self, id: &str) -> Result<Zeroizing<String>> {
         self.reader.record(id)
     }
@@ -32,7 +32,12 @@ struct Selection {
 }
 
 impl Selection {
-    fn recent(reader: &mut Records, head: &str, keep: usize, mut bytes: usize) -> Result<Self> {
+    fn recent(
+        reader: &mut impl RecordReader,
+        head: &str,
+        keep: usize,
+        mut bytes: usize,
+    ) -> Result<Self> {
         if keep == 0 {
             return Err(INVALID);
         }
@@ -96,7 +101,10 @@ impl Inventory {
             &self.objects,
             &self.revisions,
             Records::new(&graph, &self.lineage, OBJECTS, usize::MAX)?,
-            Records::new(&graph, &self.lineage, REVISIONS, usize::MAX)?,
+            window::Live(
+                Records::new(&graph, &self.lineage, REVISIONS, usize::MAX)?,
+                window::Window::read(&graph, &self.lineage)?.as_ref(),
+            ),
             None,
             Cursor::OnlyTip(head),
         )?;
@@ -119,7 +127,11 @@ impl Inventory {
             return Err(INVALID);
         }
         let src = shared::archive(source, key.clone(), &self.lineage)?;
-        let mut reader = Records::new(&src, &self.lineage, REVISIONS, usize::MAX)?;
+        let window = window::Window::read(&src, &self.lineage)?;
+        let mut reader = window::Live(
+            Records::new(&src, &self.lineage, REVISIONS, usize::MAX)?,
+            window.as_ref(),
+        );
         let tail = Selection::recent(&mut reader, head, keep, BUDGET)?;
         let dst = create(target, lineage, key.clone())?;
         let mut objects = Records::new(&dst, lineage, OBJECTS, usize::MAX)?;
