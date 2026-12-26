@@ -1279,20 +1279,18 @@ impl MapView {
                             pal,
                             cx,
                         ))
-                        .child(
-                            button("ok-io", confirm, Action::DialogOk, true, pal, cx).when(
-                                unlock,
-                                |b| {
-                                    b.h(px(32.))
-                                        .px_4()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .bg(rgb(pal.text))
-                                        .text_color(rgb(pal.bg))
-                                        .hover(move |b| b.bg(rgb(pal.highlight)))
-                                        .active(move |b| b.bg(rgb(pal.text)))
-                                },
-                            ),
-                        ),
+                        .child(if unlock {
+                            button_frame("ok-io", confirm, Action::DialogOk, true, pal, cx)
+                                .h(px(32.))
+                                .px_4()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .bg(rgb(pal.text))
+                                .text_color(rgb(pal.bg))
+                                .hover(move |b| b.bg(rgb(pal.highlight)))
+                                .active(move |b| b.bg(rgb(pal.text)))
+                        } else {
+                            button("ok-io", confirm, Action::DialogOk, true, pal, cx)
+                        }),
                 ),
             )
             .into_any_element()

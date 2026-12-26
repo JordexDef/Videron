@@ -287,6 +287,21 @@ fn button(
     pal: Palette,
     cx: &mut Context<MapView>,
 ) -> Stateful<Div> {
+    button_frame(id, label, action, active, pal, cx)
+        .hover(move |b| b.bg(rgb(if active { pal.active } else { pal.line })))
+        .active(move |b| b.bg(rgb(pal.active)))
+}
+
+// GPUI accepts only one hover and active style per control. Callers with
+// custom interaction colours start from the unstyled interaction states.
+fn button_frame(
+    id: &'static str,
+    label: &'static str,
+    action: Action,
+    active: bool,
+    pal: Palette,
+    cx: &mut Context<MapView>,
+) -> Stateful<Div> {
     let label = crate::tr(label);
     let name = match id {
         "minus" => crate::tr("Отдалить · −"),
@@ -323,8 +338,6 @@ fn button(
         .text_size(px(13.))
         .text_color(rgb(if active { pal.highlight } else { pal.text }))
         .when(active, |b| b.bg(rgb(pal.active)))
-        .hover(move |b| b.bg(rgb(if active { pal.active } else { pal.line })))
-        .active(move |b| b.bg(rgb(pal.active)))
         .on_click(cx.listener(move |v, _, w, cx| v.act(action, w, cx)))
         .child(label)
 }
