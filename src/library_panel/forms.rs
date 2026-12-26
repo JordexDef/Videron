@@ -49,7 +49,11 @@ impl MapView {
                                         .truncate()
                                         .child(self.maps[self.idx].title.clone()),
                                 )
-                                .child(sub(p).child("Ctrl + Enter")),
+                                .child(sub(p).child(if cfg!(target_os = "macos") {
+                                    "⌘ + Enter"
+                                } else {
+                                    "Ctrl + Enter"
+                                })),
                         );
                 }
             }
@@ -62,12 +66,11 @@ impl MapView {
                     .as_ref()
                     .map(|p| p.to_string_lossy().to_string())
                     .unwrap_or_else(|| {
-                        if external {
+                        crate::tr_owned(if external {
                             "Папка не выбрана"
                         } else {
                             "В библиотеке Videron"
-                        }
-                        .to_owned()
+                        })
                     });
                 body = body.child(
                     div()
@@ -243,6 +246,7 @@ impl MapView {
         }
         body.child(
             row()
+                .flex_wrap()
                 .justify_end()
                 .mt_2()
                 .child(

@@ -148,6 +148,9 @@ const BINDINGS: &[Binding] = &[
     Binding(Tabs, "Ctrl+Shift+Tab", "Предыдущая вкладка"),
     Binding(Tabs, "Ctrl+W", "Закрыть вкладку"),
     Binding(Tabs, "Ctrl+Shift+T", "Вернуть закрытую вкладку"),
+    #[cfg(target_os = "macos")]
+    Binding(Tabs, "Ctrl+[ / Ctrl+]", "Назад и вперёд по истории"),
+    #[cfg(not(target_os = "macos"))]
     Binding(Tabs, "Alt+← / Alt+→", "Назад и вперёд по истории"),
     Binding(Tabs, "F6", "Перейти к полосе вкладок"),
     Binding(Tabs, "F8", "Режим сосредоточения в редакторе"),
@@ -245,16 +248,50 @@ pub(crate) struct Guide {
     pub(crate) page: usize,
 }
 
+// Normalize both macOS keycaps and typed names. Keep the final key separate
+// from the modifiers so literal +, arrows and Cyrillic letters still work.
+fn chord_name(query: &str) -> String {
+    let expanded = query
+        .replace('⌘', "cmd+")
+        .replace('⌃', "ctrl+")
+        .replace('⇧', "shift+")
+        .replace('⌥', "alt+");
+    let (mut command, mut alt, mut shift) = (false, false, false);
+    let mut parts = expanded.split('+').map(str::trim).peekable();
+    while let Some(&part) = parts.peek() {
+        match part {
+            "cmd" | "command" | "ctrl" | "control" => command = true,
+            "option" | "opt" | "alt" => alt = true,
+            "shift" => shift = true,
+            _ => break,
+        }
+        parts.next();
+    }
+    let mut names = Vec::new();
+    if command {
+        names.push("ctrl");
+    }
+    if alt {
+        names.push("alt");
+    }
+    if shift {
+        names.push("shift");
+    }
+    names.extend(parts.map(shortcuts::normalize));
+    let name = names.join("+");
+    if name == "ctrl+alt+f" {
+        "ctrl+h".into()
+    } else {
+        name
+    }
+}
+
 // Match key names separately from words. A single Russian key in a chord
 // denotes the same position as its English counterpart. Free text is literal.
 fn find(topic: Topic, query: &str) -> Vec<usize> {
     let query = query.trim().to_lowercase().replace('−', "-");
     let words: Vec<_> = query.split_whitespace().collect();
-    let chord = query
-        .split('+')
-        .map(|s| shortcuts::normalize(s.trim()))
-        .collect::<Vec<_>>()
-        .join("+");
+    let chord = chord_name(&query);
     let english = videron_map::i18n::Translator::new("en", None);
     BINDINGS
         .iter()
@@ -459,6 +496,8 @@ impl MapView {
             .when(searching, |r| {
                 r.child(
                     session_panel::password_control("guide-clear", p)
+                        .role(accesskit::Role::Button)
+                        .aria_label(crate::tr("Очистить поиск"))
                         .child(icon(Symbol::Close, p.muted))
                         .on_click(cx.listener(|v, _, w, cx| {
                             if let Some(g) = &mut v.library.help {
@@ -474,6 +513,9 @@ impl MapView {
                 let active = !searching && t == g.topic;
                 div()
                     .id(("guide-topic", i))
+                    .role(accesskit::Role::Button)
+                    .aria_label(crate::tr(t.title()))
+                    .aria_toggled(active.into())
                     .px(px(if short { 5. } else { 8. }))
                     .py_1()
                     .rounded_md()
@@ -513,10 +555,13 @@ impl MapView {
                         .border_color(rgb(p.line))
                         .bg(rgb(p.bg))
                         .text_size(px(12.))
-                        .child(s)
+                        .child(shortcuts::label(s).into_owned())
                 }));
             list = list.child(
                 row()
+                    .id(("guide-binding", idx))
+                    .role(accesskit::Role::Label)
+                    .aria_label(format!("{} · {}", crate::tr(title), shortcuts::label(keys)))
                     .min_h(px(37.))
                     .py_1()
                     .border_b_1()
@@ -537,6 +582,12 @@ impl MapView {
         }
         let step = |back: bool, cx: &mut Context<Self>| {
             control(if back { "guide-prev" } else { "guide-next" }, p, false)
+                .role(accesskit::Role::Button)
+                .aria_label(crate::tr(if back {
+                    "Предыдущая страница"
+                } else {
+                    "Следующая страница"
+                }))
                 .child(if back { "←" } else { "→" })
                 .on_click(cx.listener(move |v, _, w, cx| {
                     if let Some(g) = &mut v.library.help {
@@ -595,6 +646,19 @@ mod tests {
             let hits = find(Map, en);
             assert!(!hits.is_empty());
             assert_eq!(hits, find(Tree, ru));
+        }
+        for (reference, alias) in [
+            ("Ctrl+K", "⌘Л"),
+            ("Ctrl+K", "Cmd+K"),
+            ("Ctrl+Shift+F", "⇧⌘F"),
+            ("Ctrl+Shift+F", "command+shift+f"),
+            ("Ctrl+H", "⌥⌘F"),
+            ("Ctrl++", "⌘+"),
+            ("Ctrl+Shift+Tab", "⌃⇧Tab"),
+        ] {
+            let hits = find(Map, reference);
+            assert!(!hits.is_empty(), "{reference}");
+            assert_eq!(hits, find(Tree, alias), "{alias}");
         }
         let save = find(Map, "ctrl+s");
         assert!(!save.is_empty());

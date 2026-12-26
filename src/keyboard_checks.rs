@@ -397,6 +397,10 @@ async fn keyboard_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     assert!(!undo.1.is_empty());
     query(cx, "Ctrl+Z");
     assert_eq!(guided(cx), undo);
+    query(cx, "⌘Я");
+    assert_eq!(guided(cx), undo);
+    query(cx, "⌘K");
+    assert!(!guided(cx).1.is_empty());
     query(cx, "вкладк");
     assert!(guided(cx).1.len() > 3);
     filter_snapshot(h, cx, &format!("keyboard-search-{theme}"));

@@ -525,6 +525,8 @@ impl MapView {
         let view = viewport(w);
         let width = (view.x - 32.).min(784.);
         let height = (view.y - 32.).min(536.);
+        let compact = width < 620.;
+        let short = height < 400.;
         let rail = div()
             .id("settings-sections")
             .role(accesskit::Role::TabList)
@@ -533,15 +535,19 @@ impl MapView {
             .flex()
             .flex_col()
             .flex_shrink_0()
-            .w(px(201.))
+            .w(px(if compact { 52. } else { 201. }))
+            .min_h_0()
+            .overflow_y_scroll()
             .rounded_tl(px(11.))
             .rounded_bl(px(11.))
             .bg(rgb(p.navigation()))
             .border_r_1()
             .border_color(rgb(p.line))
-            .p(px(12.))
+            .p(px(if compact || short { 6. } else { 12. }))
             .gap_1()
-            .child(heading().ml_2().my_2().mb_4().child(crate::tr("Настройки")))
+            .when(!compact && !short, |d| {
+                d.child(heading().ml_2().my_2().mb_4().child(crate::tr("Настройки")))
+            })
             .children(Section::ALL.into_iter().map(|tab| {
                 let active = section == tab;
                 let glyph = if active { p.text } else { p.muted };
@@ -554,25 +560,38 @@ impl MapView {
                         active && self.focus.is_focused(w) && self.settings_back().is_none(),
                         |d| d.aria_active_descendant(),
                     )
-                    .h(px(36.))
-                    .justify_start()
-                    .gap(px(10.))
+                    .h(px(if short { 32. } else { 36. }))
+                    .flex_shrink_0()
+                    .when(!compact, |d| d.justify_start().gap(px(10.)))
+                    .when(compact, |d| {
+                        d.justify_center().tooltip(move |_, cx| {
+                            cx.new(move |_| crate::library_tools::Hint(tab.title(), p))
+                                .into()
+                        })
+                    })
                     .rounded_md()
                     .when(active, |d| {
                         d.bg(rgb(p.active)).font_weight(FontWeight::SEMIBOLD)
                     })
                     .child(tab_icon::icon(tab.icon(), glyph, 16.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .child(crate::tr(tab.title())),
-                    )
+                    .when(!compact, |d| {
+                        d.child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .child(crate::tr(tab.title())),
+                        )
+                    })
             }))
             .child(div().flex_1())
-            .when(height > 465., |d| {
-                d.child(sub(p).px_2().pb_1().child("Ctrl + Tab  ·  ↑  ↓"))
+            .when(!compact && height > 465., |d| {
+                d.child(
+                    sub(p)
+                        .px_2()
+                        .pb_1()
+                        .child(crate::shortcuts::label("Ctrl+Tab  ·  ↑  ↓").into_owned()),
+                )
             });
         let back = self.settings_back();
         let label = if matches!(self.library.page, Page::Security)

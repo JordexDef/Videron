@@ -38,6 +38,16 @@ impl MapView {
             }))
     }
 
+    pub(super) fn compact_tile_toolbar(&self, width: f32) -> bool {
+        // Floating folders also fit their 144 px view switch beside the sorting controls.
+        let minimum = if self.folder_layout_in_header() {
+            548.
+        } else {
+            692.
+        };
+        width < minimum
+    }
+
     pub(super) fn tile_toolbar(&self, width: f32, pal: Palette, cx: &mut Context<Self>) -> Div {
         let view = self.explorer.tiles.view.unwrap();
         let selection = &self.explorer.selection;
@@ -71,7 +81,7 @@ impl MapView {
                 .border_color(rgb(pal.line))
                 .bg(rgb(pal.panel))
         };
-        let compact = width < 548.;
+        let compact = self.compact_tile_toolbar(width);
         let mode = (!self.folder_layout_in_header()).then(|| {
             segment()
                 .child(
@@ -80,7 +90,7 @@ impl MapView {
                         .child(crate::tr("Плитки")),
                 )
                 .child(
-                    control("folder-map", pal, false)
+                    library_tools::tracked(control("folder-map", pal, false), "folder-map")
                         .w(px(66.))
                         .child(crate::tr("Карта"))
                         .on_click(cx.listener(move |v, _, w, cx| {
@@ -97,7 +107,7 @@ impl MapView {
         });
         let sort = segment()
             .child(
-                control("tiles-name", pal, !view.by_date)
+                library_tools::tracked(control("tiles-name", pal, !view.by_date), "tiles-name")
                     .w(px(80.))
                     .child(crate::tr("По имени"))
                     .on_click(cx.listener(move |v, _, w, cx| {
@@ -112,7 +122,7 @@ impl MapView {
                     })),
             )
             .child(
-                control("tiles-date", pal, view.by_date)
+                library_tools::tracked(control("tiles-date", pal, view.by_date), "tiles-date")
                     .w(px(108.))
                     .child(crate::tr("По изменению"))
                     .on_click(cx.listener(move |v, _, w, cx| {
@@ -144,7 +154,7 @@ impl MapView {
         ] {
             let enabled = to != view.size;
             size = size.child(
-                control(id, pal, false)
+                library_tools::tracked(control(id, pal, false), id)
                     .w(px(32.))
                     .px_0()
                     .tooltip(move |_, cx| cx.new(move |_| Hint(tip, pal)).into())

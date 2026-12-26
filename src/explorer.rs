@@ -372,6 +372,10 @@ impl MapView {
         if let Some(i) = nav.tabs.iter().position(|id| id == &Tab::Folder(page)) {
             nav.tab_scroll.scroll_to_item(i);
         }
+        self.reveal_tree_folder(page);
+    }
+    fn reveal_tree_folder(&self, page: usize) {
+        let nav = &self.explorer;
         if nav.tree
             && let Some(i) = nav
                 .rows
@@ -478,11 +482,25 @@ impl MapView {
                 }
             }
             Browse::ToggleTree => {
-                if self.explorer.tree {
+                let nav = &mut self.explorer;
+                nav.tree = !nav.tree;
+                nav.tree_cursor = None;
+                nav.hover = None;
+                nav.tree_pointer = None;
+                if nav.tree {
+                    for page in nav.index.path(current) {
+                        nav.collapsed.remove(&page);
+                    }
+                    nav.rows = nav.index.tree_items(
+                        &self.maps[FOLDERS..],
+                        &nav.collapsed,
+                        &nav.closed_tracks,
+                        &nav.closed_stages,
+                    );
+                    self.reveal_tree_folder(current);
+                } else if nav.selection.tree_active() {
                     self.clear_selection();
                 }
-                self.explorer.tree = !self.explorer.tree;
-                self.sync_explorer(true);
             }
             Browse::Fold(id) => {
                 if !self.explorer.collapsed.remove(&id) {
@@ -518,6 +536,9 @@ impl MapView {
             }
             Browse::List(_) | Browse::FolderTiles(_) => {
                 let value = matches!(b, Browse::List(true));
+                if value && self.listing() && self.preview.is_none() {
+                    return;
+                }
                 // A local list contains every note on the map. Show a map
                 // selection as actual checkboxes before allowing Delete.
                 let map_ids = if value

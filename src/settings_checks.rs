@@ -81,6 +81,27 @@ async fn settings_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
         assert!(v.library.server.password.is_some());
     })
     .unwrap();
+    let address = "settings-test.invalid:8743";
+    enter_name(h, cx, address);
+    for pair in [true, false] {
+        h.update(cx, |v, w, cx| {
+            let input = v.library.server.password.as_ref().unwrap();
+            input.update(cx, |f, cx| {
+                f.replace_text_in_range(None, "test value", w, cx);
+                assert_eq!(f.secret(), Some("test value"));
+            });
+        })
+        .unwrap();
+        catalog(h, cx, Catalog::ServerMode);
+        h.update(cx, |v, w, cx| {
+            assert_eq!(v.library.server.pair, pair);
+            assert_eq!(v.library.name.as_ref().unwrap().read(cx).as_str(), address);
+            let input = v.library.server.password.as_ref().unwrap().read(cx);
+            assert_eq!(input.secret(), Some(""));
+            assert!(input.focus_handle(cx).is_focused(w));
+        })
+        .unwrap();
+    }
     click_filter(h, cx, "settings-back");
     section(cx, Some(Sync));
     h.read_with(cx, |v, _| {
@@ -89,6 +110,19 @@ async fn settings_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     .unwrap();
     click_filter(h, cx, "settings-space");
     click_filter(h, cx, "settings-manage");
+    catalog(h, cx, Catalog::Relocate);
+    h.read_with(cx, |v, _| {
+        assert!(matches!(
+            v.library.page,
+            crate::library_ui::Page::Relocate(_)
+        ));
+    })
+    .unwrap();
+    click_filter(h, cx, "settings-back");
+    h.read_with(cx, |v, _| {
+        assert!(matches!(v.library.page, crate::library_ui::Page::Manage));
+    })
+    .unwrap();
     click_filter(h, cx, "settings-back");
     section(cx, Some(Space));
     click_filter(h, cx, "settings-protect");
@@ -160,6 +194,33 @@ async fn settings_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     history_text(h, cx, "План поездки");
     wait_for(h, cx, "save after closing settings", |v| v.io.auto.saved()).await;
     check_theme(cx, Some(dark));
+
+    let initial = h
+        .update(cx, |_, w, _| {
+            let initial = w.viewport_size();
+            w.resize(size(px(860.), px(480.)));
+            initial
+        })
+        .unwrap();
+    for _ in 0..100 {
+        if h.update(cx, |_, w, _| w.viewport_size().height <= px(481.))
+            .unwrap()
+        {
+            break;
+        }
+        cx.background_executor()
+            .timer(Duration::from_millis(20))
+            .await;
+    }
+    h.update(cx, |_, w, _| assert!(w.viewport_size().height <= px(481.)))
+        .unwrap();
+    press(h, cx, "ctrl-,");
+    click_filter(h, cx, "settings-help");
+    section(cx, Some(Help));
+    click_filter(h, cx, "settings-general");
+    section(cx, Some(General));
+    press(h, cx, "escape");
+    h.update(cx, |_, w, _| w.resize(initial)).unwrap();
 }
 
 // Exercise the rendered language picker, then relaunch from the same profile.

@@ -113,7 +113,7 @@ async fn tile_cover_motion(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     let sample = |i| TRACE.with(|trace| trace.borrow().as_ref().unwrap().visible[&i]);
     TRACE.with(|trace| trace.replace(Some(Default::default())));
     frame(cx, 0);
-    tile_control(h, cx, -91., 30.);
+    click_filter(h, cx, "tiles-plus");
     quick_move(h, cx, p(2., 2.));
     frame(cx, 0);
     assert!(!sample(0).0);

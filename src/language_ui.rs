@@ -19,31 +19,33 @@ fn active() -> Option<Rc<Labels>> {
 
 pub(crate) fn tr(key: &'static str) -> SharedString {
     let Some(labels) = active() else {
-        return key.into();
+        return shortcuts::label(key).into_owned().into();
     };
-    if labels.dictionary.locale() == "ru" {
+    if labels.dictionary.locale() == "ru"
+        && !(cfg!(target_os = "macos") && shortcuts::has_shortcut(key))
+    {
         return key.into();
     }
     labels
         .cache
         .borrow_mut()
         .entry(key)
-        .or_insert_with(|| labels.dictionary.text(key).to_owned().into())
+        .or_insert_with(|| {
+            shortcuts::label(labels.dictionary.text(key))
+                .into_owned()
+                .into()
+        })
         .clone()
 }
 pub(crate) fn tr_owned(key: &str) -> String {
     let labels = active();
-    labels
-        .as_ref()
-        .map_or(key, |l| l.dictionary.text(key))
-        .to_owned()
+    let text = labels.as_ref().map_or(key, |l| l.dictionary.text(key));
+    shortcuts::label(text).into_owned()
 }
 pub(crate) fn tr_format(key: &str, params: &[(&str, &str)]) -> String {
-    if let Some(labels) = active() {
-        labels.dictionary.format(key, params)
-    } else {
-        Translator::new("ru", None).format(key, params)
-    }
+    let labels = active();
+    let text = labels.as_ref().map_or(key, |l| l.dictionary.text(key));
+    Translator::interpolate(&shortcuts::label(text), params)
 }
 
 #[derive(Default)]

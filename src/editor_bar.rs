@@ -95,6 +95,25 @@ fn valid_link(value: &str) -> bool {
 }
 
 impl Menu {
+    fn panel_width(self, available: f32) -> f32 {
+        let preferred: f32 = match self {
+            Self::Find => 392.,
+            Self::Link => 362.,
+            _ => 208.,
+        };
+        preferred.min((available - 20.).max(0.))
+    }
+
+    fn stacked(self, width: f32) -> bool {
+        // With inline actions, only width - 208 px remains for the query.
+        self == Self::Find && width < 340.
+    }
+
+    fn input_width(self, width: f32) -> f32 {
+        let inline = self == Self::Find && !self.stacked(width);
+        (width - if inline { 208. } else { 36. }).max(0.)
+    }
+
     fn items(self, embedded: bool, dark: bool) -> &'static [(&'static str, &'static str)] {
         match self {
             Self::Insert if embedded => &[("image", "Изображение"), ("code", "Блок кода")],
@@ -497,6 +516,10 @@ impl Editor {
         .detach();
     }
     fn command(&mut self, id: &'static str, w: &mut Window, cx: &mut Context<Self>) {
+        // An unavailable history action must not dismiss a dialog or steal focus.
+        if matches!(id, "undo" | "redo") && !self.doc.can_replay(id == "redo") {
+            return;
+        }
         self.quick_handle = None;
         if matches!(
             (self.menu, id),
@@ -557,11 +580,8 @@ impl Editor {
         let p = self.pal;
         let h = self.width;
         let dialog = matches!(menu, Menu::Link | Menu::Find);
-        let width = match menu {
-            Menu::Find => 392f32.min(h - 20.),
-            Menu::Link => 362f32.min(h - 20.),
-            _ => 208.,
-        };
+        let width = menu.panel_width(h);
+        let stacked = menu.stacked(width);
         let dx = match menu {
             Menu::Insert => -291.,
             Menu::Style => -182.,
@@ -570,10 +590,10 @@ impl Editor {
             Menu::Link => -65.,
             Menu::Find => h * 0.5 - width - 18.,
             Menu::Block(row) | Menu::Image(row) => {
-                return Some(self.block_menu(row, cx));
+                return Some(self.block_menu(row, w, cx));
             }
         };
-        let left = (h * 0.5 + dx).max(6.).min(h - width - 6.);
+        let left = (h * 0.5 + dx).clamp(6., (h - width - 6.).max(6.));
         let mut panel = div()
             .id("edit-menu")
             .opacity(self.feedback.menu_opacity)
@@ -624,11 +644,7 @@ impl Editor {
                     continue;
                 }
                 f.update(cx, |v, cx| {
-                    v.resize(
-                        (width - if link { 36. } else { 208. }).max(48.),
-                        p.bg == crate::DARK.bg,
-                        cx,
-                    )
+                    v.resize(menu.input_width(width), p.bg == crate::DARK.bg, cx)
                 });
                 let invalid = match (link, i) {
                     (true, 0) => self.link_invalid,
@@ -637,27 +653,37 @@ impl Editor {
                     (false, _) => self.finder.replacement_error.is_some(),
                 };
                 let focused = f.read(cx).focus_handle(cx).is_focused(w);
-                let field = div().flex().flex_shrink_0().gap_1().items_center().child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .px_2()
-                        .rounded(px(7.))
-                        .border_1()
-                        .border_color(rgb(if invalid {
-                            p.danger()
-                        } else if focused {
-                            p.accent()
-                        } else {
-                            p.inset()
-                        }))
-                        .bg(rgb(p.inset()))
-                        .child(f),
-                );
+                let field = div()
+                    .flex()
+                    .flex_shrink_0()
+                    .gap_1()
+                    .items_center()
+                    .when(stacked, |d| d.flex_col().items_end())
+                    .child(
+                        div()
+                            .when(stacked, |d| d.w_full())
+                            .when(!stacked, |d| d.flex_1())
+                            .min_w_0()
+                            .px_2()
+                            .rounded(px(7.))
+                            .border_1()
+                            .border_color(rgb(if invalid {
+                                p.danger()
+                            } else if focused {
+                                p.accent()
+                            } else {
+                                p.inset()
+                            }))
+                            .bg(rgb(p.inset()))
+                            .child(f),
+                    );
                 panel = panel.child(if link {
                     field
                 } else {
-                    field.child(self.find_actions(i, count, position, cx))
+                    field.child(
+                        self.find_actions(i, count, position, cx)
+                            .when(stacked, |d| d.w_full()),
+                    )
                 });
                 if link && i == 0 && self.link_invalid {
                     panel = panel.child(
@@ -701,13 +727,15 @@ impl Editor {
                             .child(crate::tr("Группы  $1, $2    ·    Всё совпадение  $0")),
                     );
                 }
-                if self.quick || self.finder.has_selection() {
+                if stacked || self.quick || self.finder.has_selection() {
                     panel = panel.child(self.find_modes(cx));
                 }
             }
             panel = panel.child(
                 div()
                     .flex()
+                    .flex_wrap()
+                    .flex_shrink_0()
                     .justify_end()
                     .items_center()
                     .gap_1()
@@ -719,22 +747,28 @@ impl Editor {
                                 run["href"].is_string() || run["folderPath"].is_string()
                             }),
                         |d| {
-                            let remove = control("remove-link", p, false)
-                                .relative()
-                                .child(crate::tr("Убрать ссылку"))
-                                .on_click(cx.listener(|v, _, w, cx| {
-                                    v.doc.link("", "");
-                                    v.resume(w, cx);
-                                    v.changed(cx);
-                                }));
+                            let remove = crate::accessible_button(
+                                control("remove-link", p, false),
+                                "remove-link",
+                                crate::tr("Убрать ссылку"),
+                            )
+                            .flex_shrink_0()
+                            .relative()
+                            .child(crate::tr("Убрать ссылку"))
+                            .on_click(cx.listener(|v, _, w, cx| {
+                                v.doc.link("", "");
+                                v.resume(w, cx);
+                                v.changed(cx);
+                            }));
                             #[cfg(feature = "screenshots")]
                             let remove = crate::library_checks::watch_filter(remove, "remove-link");
                             d.child(remove).child(div().flex_1())
                         },
                     )
-                    .when(!link && !self.quick && !self.finder.has_selection(), |d| {
-                        d.child(self.find_modes(cx)).child(div().flex_1())
-                    })
+                    .when(
+                        !link && !stacked && !self.quick && !self.finder.has_selection(),
+                        |d| d.child(self.find_modes(cx)).child(div().flex_1()),
+                    )
                     .when(!link && self.finder.has_selection(), |d| {
                         d.child(self.find_scope_button(cx)).child(div().flex_1())
                     })
@@ -748,31 +782,47 @@ impl Editor {
                                 )
                             },
                         );
-                        let b = control("find-in-entry", p, self.quick_scope.is_some())
-                            .relative()
-                            .child(label)
-                            .on_click(cx.listener(|v, _, w, cx| {
-                                v.quick_scope = v.quick_scope.is_none().then_some(v.doc.caret.row);
-                                v.refresh_matches(cx);
-                                if let Some(q) = &v.query {
-                                    q.read(cx).focus_handle(cx).focus(w, cx);
-                                }
-                                cx.notify();
-                            }));
+                        let b = crate::accessible_button(
+                            control("find-in-entry", p, self.quick_scope.is_some()),
+                            "find-in-entry",
+                            label.clone().into(),
+                        )
+                        .aria_toggled(self.quick_scope.is_some().into())
+                        .flex_shrink_0()
+                        .relative()
+                        .child(label)
+                        .on_click(cx.listener(|v, _, w, cx| {
+                            v.quick_scope = v.quick_scope.is_none().then_some(v.doc.caret.row);
+                            v.refresh_matches(cx);
+                            if let Some(q) = &v.query {
+                                q.read(cx).focus_handle(cx).focus(w, cx);
+                            }
+                            cx.notify();
+                        }));
                         #[cfg(feature = "screenshots")]
                         let b = crate::library_checks::watch_filter(b, "find-in-entry");
                         d.child(b).child(div().flex_1())
                     })
                     .child(
-                        control("close-find", p, false)
-                            .child(crate::tr("Закрыть"))
-                            .on_click(cx.listener(|v, _, w, cx| v.resume(w, cx))),
+                        crate::accessible_button(
+                            control("close-find", p, false),
+                            "close-find",
+                            crate::tr("Закрыть"),
+                        )
+                        .flex_shrink_0()
+                        .child(crate::tr("Закрыть"))
+                        .on_click(cx.listener(|v, _, w, cx| v.resume(w, cx))),
                     )
                     .when(link, |d| {
                         d.child(
-                            control("apply-link", p, true)
-                                .child(crate::tr("Применить"))
-                                .on_click(cx.listener(|v, _, w, cx| v.apply_link(w, cx))),
+                            crate::accessible_button(
+                                control("apply-link", p, true),
+                                "apply-link",
+                                crate::tr("Применить"),
+                            )
+                            .flex_shrink_0()
+                            .child(crate::tr("Применить"))
+                            .on_click(cx.listener(|v, _, w, cx| v.apply_link(w, cx))),
                         )
                     }),
             );
@@ -797,11 +847,19 @@ impl Editor {
                     matches!(key, "undo" | "redo") && !self.doc.can_replay(key == "redo");
                 panel = panel.child(
                     control(("edit-item", i), p, current)
+                        .role(accesskit::Role::MenuItem)
+                        .accessibility_id(format!("edit-item-{key}"))
+                        .aria_label(crate::tr(label))
+                        .aria_selected(current)
                         .rounded(px(7.))
                         .when(current, |d| {
                             d.bg(rgb(p.selection())).text_color(rgb(p.accent()))
                         })
-                        .when(unavailable, |d| d.opacity(0.5))
+                        .when(unavailable, |d| {
+                            d.opacity(0.5)
+                                .cursor_default()
+                                .a11y_synthetic_children(|node| node.parent_node().set_disabled())
+                        })
                         .when(menu == Menu::More, |d| {
                             let ink = if current { p.accent() } else { p.muted };
                             d.children(toolbar::overflow_icon(key, ink))
@@ -817,16 +875,21 @@ impl Editor {
                             applied.is_some_and(|id| id.eq_ignore_ascii_case(key)),
                             |d| d.child(div().flex_1()).child(icon(Icon::Check, p.accent())),
                         )
-                        .on_click(cx.listener(move |v, _, w, cx| v.command(key, w, cx))),
+                        .when(!unavailable, |d| {
+                            d.on_click(cx.listener(move |v, _, w, cx| v.command(key, w, cx)))
+                        }),
                 );
             }
         }
         if menu == Menu::Color {
             let f = self.query.as_ref().unwrap();
-            f.update(cx, |v, cx| v.resize(113., p.bg == crate::DARK.bg, cx));
+            f.update(cx, |v, cx| {
+                v.resize((width - 95.).max(0.), p.bg == crate::DARK.bg, cx)
+            });
             panel = panel.child(
                 div()
                     .flex()
+                    .flex_shrink_0()
                     .gap_1()
                     .px_1()
                     .items_center()
@@ -844,9 +907,14 @@ impl Editor {
                             .child(f.clone()),
                     )
                     .child(
-                        control("custom-color", p, false)
-                            .child("OK")
-                            .on_click(cx.listener(|v, _, w, cx| v.apply_color(w, cx))),
+                        crate::accessible_button(
+                            control("custom-color", p, false),
+                            "custom-color",
+                            "OK".into(),
+                        )
+                        .flex_shrink_0()
+                        .child("OK")
+                        .on_click(cx.listener(|v, _, w, cx| v.apply_color(w, cx))),
                     ),
             );
         }
@@ -871,6 +939,29 @@ impl Editor {
         Some(layer.child(panel).into_any_element())
     }
 }
+#[cfg(test)]
+mod layout_tests {
+    use super::Menu;
+
+    #[test]
+    fn search_keeps_room_for_typing_in_narrow_editors() {
+        for available in [240., 280., 320., 359., 360., 407., 800.] {
+            let width = Menu::Find.panel_width(available);
+            assert!(width + 20. <= available);
+            assert_eq!(Menu::Find.stacked(width), available < 360.);
+            let input = Menu::Find.input_width(width);
+            assert!(input >= 132.);
+            let actions = if Menu::Find.stacked(width) { 0. } else { 174. };
+            assert!(input + actions + 28. <= width);
+        }
+        assert_eq!(Menu::Find.panel_width(900.), 392.);
+        assert_eq!(Menu::Link.input_width(362.), 326.);
+        assert!(!Menu::Link.stacked(280.));
+        assert_eq!(Menu::Insert.panel_width(210.), 190.);
+        assert_eq!(Menu::Find.panel_width(10.), 0.);
+    }
+}
+
 #[cfg(test)]
 mod link_tests {
     use super::{valid_link, valid_url};

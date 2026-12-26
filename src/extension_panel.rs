@@ -12,7 +12,15 @@ impl Panel {
         cx: &mut Context<MapView>,
     ) -> crate::session_panel::Control {
         self.nav
-            .row(session_panel::password_control(id, p), &action, p)
+            .row(
+                crate::accessible_button(
+                    session_panel::password_control(id, p),
+                    id,
+                    crate::tr(label),
+                ),
+                &action,
+                p,
+            )
             .on_click(cx.listener(move |v, _, w, cx| {
                 v.catalog_action(Command::Extension(action.clone()), w, cx)
             }))
@@ -24,8 +32,12 @@ impl Panel {
         p: Palette,
         cx: &mut Context<MapView>,
     ) -> crate::session_panel::Control {
-        let b =
-            primary("ext-confirm", Command::Extension(Ext::Confirm), p, cx).child(crate::tr(label));
+        let b = crate::accessible_button(
+            primary("ext-confirm", Command::Extension(Ext::Confirm), p, cx),
+            "ext-confirm",
+            crate::tr(label),
+        )
+        .child(crate::tr(label));
         #[cfg(feature = "screenshots")]
         let b = crate::library_checks::watch_filter(b.relative(), "ext-confirm");
         self.nav.row(b, &Ext::Confirm, p)
@@ -42,6 +54,7 @@ impl Panel {
             .row(
                 row()
                     .id(id)
+                    .role(accesskit::Role::Button)
                     .px_2()
                     .py_2()
                     .cursor_pointer()
@@ -231,6 +244,8 @@ impl MapView {
                     rows = rows.child(
                         panel
                             .action_row(("lang-builtin", i), Ext::Use(locale.into()), p, cx)
+                            .aria_label(title)
+                            .aria_toggled((current == locale).into())
                             .child(name(title))
                             .child(sub(p).child(crate::tr("Встроено")))
                             .child(indicator(current == locale, p)),
@@ -240,6 +255,8 @@ impl MapView {
                     rows = rows.child(
                         panel
                             .action_row(("lang-pack", i), Ext::Language(i), p, cx)
+                            .aria_label(label(&pack.name, 80))
+                            .aria_toggled((current == pack.locale).into())
                             .child(name(&pack.name))
                             .child(sub(p).truncate().child(pack.locale.clone()))
                             .child(indicator(current == pack.locale, p))
@@ -362,6 +379,7 @@ impl MapView {
                     .child(
                         panel
                             .action_row(("ext-spectrum", 0), Ext::Spectrum, p, cx)
+                            .aria_label(crate::tr("Спектр тегов"))
                             .child(tab_icon::icon(
                                 "lucide/chart-no-axes-combined",
                                 p.highlight,
@@ -374,6 +392,7 @@ impl MapView {
                     .child(
                         panel
                             .action_row(("ext-languages", 0), Ext::Languages, p, cx)
+                            .aria_label(crate::tr("Языковые пакеты"))
                             .child(tab_icon::icon("lucide/languages", p.highlight, 16.))
                             .child(name(&crate::tr("Языковые пакеты")))
                             .child(
@@ -431,6 +450,7 @@ impl MapView {
                     views = views.child(
                         panel
                             .action_row(("ext-view", i), Ext::Details(i), p, cx)
+                            .aria_label(format!("{} · {status}", label(&m.name, 80)))
                             .child(name(&m.name))
                             .child(sub(p).child(status))
                             .child("›"),
@@ -452,6 +472,7 @@ impl MapView {
                                         p,
                                         cx,
                                     )
+                                    .aria_label(cmd.title.clone())
                                     .ml_3()
                                     .child(sub(p).child("↳"))
                                     .child(name(&cmd.title))
@@ -485,6 +506,7 @@ impl MapView {
                         let mut commands = div().flex().flex_col().gap_1().child(
                             panel
                                 .action_row(("ext-launch", 0), Ext::View(None), p, cx)
+                                .aria_label(crate::tr("Открыть расширение"))
                                 .child(crate::tr("Открыть расширение"))
                                 .child("›"),
                         );
@@ -497,6 +519,7 @@ impl MapView {
                                 commands = commands.child(
                                     panel
                                         .action_row(("ext-command", j), Ext::View(Some(j)), p, cx)
+                                        .aria_label(cmd.title.clone())
                                         .child(name(&cmd.title))
                                         .child(sub(p).child(label))
                                         .child("›"),
@@ -643,6 +666,11 @@ impl MapView {
                         rows = rows.child(
                             panel
                                 .action_row(("ext-visit", i), Ext::Visit(id.clone()), p, cx)
+                                .aria_label(if title.trim().is_empty() {
+                                    untitled.to_string()
+                                } else {
+                                    title.to_string()
+                                })
                                 .child(name(if title.trim().is_empty() {
                                     &untitled
                                 } else {
@@ -665,6 +693,7 @@ impl MapView {
                         rows = rows.child(
                             panel
                                 .action_row(("ext-tag", i), Ext::Tag(i), p, cx)
+                                .aria_label(format!("#{tag} · {}", notes.len()))
                                 .child(name(&format!("#{tag}")))
                                 .child(
                                     div()

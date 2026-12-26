@@ -411,7 +411,12 @@ impl Editor {
 
     pub(super) fn find_modes(&self, cx: &mut Context<Self>) -> Div {
         let options = self.finder.options;
-        let mut row = div().flex().gap_1().items_center().flex_shrink_0();
+        let mut row = div()
+            .flex()
+            .flex_wrap()
+            .gap_1()
+            .items_center()
+            .flex_shrink_0();
         for (id, label, tip, active, mode) in [
             (
                 "find-case",
@@ -451,6 +456,7 @@ impl Editor {
         cx: &mut Context<Self>,
     ) -> Div {
         let p = self.pal;
+        let enabled = count > 0 && !self.find_pending() && self.find_query_current(cx);
         let mut row = div()
             .flex()
             .gap_1()
@@ -508,8 +514,12 @@ impl Editor {
                     button(id, p, false, label, tip)
                         .text_size(px(15.))
                         .px_1()
-                        .when(count == 0, |d| d.opacity(0.45).cursor_default())
-                        .when(count > 0, |d| {
+                        .when(!enabled, |d| {
+                            d.opacity(0.45)
+                                .cursor_default()
+                                .a11y_synthetic_children(|node| node.parent_node().set_disabled())
+                        })
+                        .when(enabled, |d| {
                             d.on_click(cx.listener(move |v, _, _, cx| v.find(back, cx)))
                         }),
                 );
@@ -547,8 +557,12 @@ impl Editor {
             ] {
                 row = row.child(
                     button(id, p, false, label, tip)
-                        .when(count == 0, |d| d.opacity(0.45).cursor_default())
-                        .when(count > 0, |d| {
+                        .when(!enabled, |d| {
+                            d.opacity(0.45)
+                                .cursor_default()
+                                .a11y_synthetic_children(|node| node.parent_node().set_disabled())
+                        })
+                        .when(enabled, |d| {
                             d.on_click(cx.listener(move |v, _, _, cx| v.replace_matches(all, cx)))
                         }),
                 );

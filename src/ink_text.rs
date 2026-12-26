@@ -6,6 +6,60 @@ use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 use zeroize::{Zeroize, Zeroizing};
 
+// This context is present only on the active text path. It lets the shell
+// reserve Option+Arrow for editing without disabling history on other views.
+pub(crate) const WORD_NAVIGATION: &str = "VideronWordNavigation";
+
+pub(crate) fn owns_word_motion(k: &Keystroke, w: &Window) -> bool {
+    cfg!(target_os = "macos")
+        && matches!(k.key.as_str(), "left" | "right")
+        && k.modifiers.alt
+        && !k.modifiers.control
+        && !k.modifiers.platform
+        && w.context_stack()
+            .iter()
+            .any(|c| c.contains(WORD_NAVIGATION))
+}
+
+// Share the native caret rules between single-line fields and note bodies.
+// Shift extends the selection along the same route.
+pub(crate) fn caret_motion(key: &str, m: Modifiers, mac: bool) -> (&str, bool) {
+    if mac && m.platform && !m.alt && !m.control {
+        match key {
+            "left" => return ("home", false),
+            "right" => return ("end", false),
+            "up" => return ("home", true),
+            "down" => return ("end", true),
+            _ => {}
+        }
+    }
+    let option = mac && m.alt && !m.platform && !m.control && matches!(key, "left" | "right");
+    (key, option || (m.control || m.platform) && !m.alt)
+}
+
+// The input is the part of the current block on one side of the caret.
+// Option+Right lands at the end of the next word. Ctrl+Right on Windows
+// lands at the beginning of the next word instead.
+pub(crate) fn word_stop(text: &str, forward: bool, mac: bool, deleting: bool) -> usize {
+    let mut parts = text.split_word_bound_indices();
+    if !forward {
+        return parts
+            .rfind(|(_, s)| !s.trim().is_empty())
+            .map_or(0, |(i, _)| i);
+    }
+    // Delete a word without also consuming the space after it.
+    if mac || deleting {
+        parts
+            .find(|(_, s)| !s.trim().is_empty())
+            .map_or(text.len(), |(i, s)| i + s.len())
+    } else {
+        parts
+            .skip(1)
+            .find(|(_, s)| !s.trim().is_empty())
+            .map_or(text.len(), |(i, _)| i)
+    }
+}
+
 const LINE: f32 = 22.;
 const MAX_ROWS: usize = 6;
 
@@ -70,6 +124,28 @@ impl Draft {
         self.head = to;
         if !extend {
             self.anchor = to;
+        }
+    }
+
+    fn shortcut_target(&self, key: &str, mods: Modifiers, mac: bool) -> Option<usize> {
+        if !self.single_line {
+            return None;
+        }
+        let direction = match key {
+            "delete" => "right",
+            "backspace" => "left",
+            "left" | "right" | "up" | "down" => key,
+            _ => return None,
+        };
+        let deleting = matches!(key, "backspace" | "delete");
+        match caret_motion(direction, mods, mac) {
+            ("home", _) => Some(0),
+            ("end", _) => Some(self.text.len()),
+            ("left", true) => Some(word_stop(&self.text[..self.head], false, mac, deleting)),
+            ("right", true) => {
+                Some(self.head + word_stop(&self.text[self.head..], true, mac, deleting))
+            }
+            _ => None,
         }
     }
 
@@ -726,6 +802,25 @@ impl CaptionInput {
             cx.stop_propagation();
             return;
         }
+        if let Some(target) = self
+            .draft
+            .shortcut_target(key, mods, cfg!(target_os = "macos"))
+        {
+            if matches!(key, "backspace" | "delete") {
+                // Pass a range instead of moving the anchor so Undo restores
+                // the original caret. Password drafts contain only bullets.
+                let range = sel
+                    .is_empty()
+                    .then(|| utf16(&self.draft.text, head.min(target)..head.max(target)));
+                self.replace_text_in_range(range, "", w, cx);
+            } else {
+                self.draft.set(target, mods.shift);
+                self.updated(false, w, cx);
+            }
+            w.prevent_default();
+            cx.stop_propagation();
+            return;
+        }
         match key {
             // The parent handles Esc and confirmation. Only captions insert a newline.
             "enter"
@@ -1166,6 +1261,9 @@ impl Render for CaptionInput {
             .relative()
             .when(self.allow_peek, |d| d.pr(px(28.)))
             .track_focus(&self.focus)
+            .when(self.draft.single_line && !self.composing(), |d| {
+                d.key_context(WORD_NAVIGATION)
+            })
             .when(self.composing(), |d| {
                 d.key_context(crate::shortcuts::PREEDIT)
             })
@@ -1402,7 +1500,51 @@ impl EntityInputHandler for CaptionInput {
 #[cfg(test)]
 mod tests {
     use super::{Draft, Password, Row, bytes, utf16};
-    use gpui::ClipboardItem;
+    use gpui::{ClipboardItem, Modifiers};
+
+    #[test]
+    fn line_shortcuts_move_by_word_or_to_the_edge_and_extend_selection() {
+        let mut d = Draft::folder("новая   заметка");
+        d.set("новая".len(), false);
+        let cmd = Modifiers {
+            platform: true,
+            ..Default::default()
+        };
+        let option = Modifiers {
+            alt: true,
+            shift: true,
+            ..Default::default()
+        };
+        assert_eq!(d.shortcut_target("left", cmd, true), Some(0));
+        assert_eq!(d.shortcut_target("right", cmd, true), Some(d.text.len()));
+        assert_eq!(d.shortcut_target("backspace", cmd, true), Some(0));
+        assert_eq!(d.shortcut_target("right", option, false), None);
+        let next = d.shortcut_target("right", option, true).unwrap();
+        d.set(next, option.shift);
+        assert_eq!(&d.text[d.selection()], "   заметка");
+        assert_eq!(
+            d.shortcut_target("left", option, true),
+            Some("новая   ".len())
+        );
+        assert_eq!(d.shortcut_target("up", Modifiers::default(), true), None);
+        assert_eq!(Draft::default().shortcut_target("left", cmd, true), None);
+    }
+
+    #[test]
+    fn word_deletion_preserves_trailing_spaces_and_combining_marks() {
+        let mut d = Draft::folder("е\u{301}лка  зелёная");
+        d.set(0, false);
+        let ctrl = Modifiers {
+            control: true,
+            ..Default::default()
+        };
+        let next = d.shortcut_target("right", ctrl, false).unwrap();
+        let delete = d.shortcut_target("delete", ctrl, false).unwrap();
+        assert_eq!(&d.text[next..], "зелёная");
+        assert_eq!(&d.text[..delete], "е\u{301}лка");
+        d.replace(0..delete, "", None);
+        assert_eq!(d.text, "  зелёная");
+    }
 
     #[test]
     fn sheet_cell_edits_preserve_original_line_endings_and_tabs() {

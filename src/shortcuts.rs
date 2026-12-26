@@ -1,6 +1,36 @@
 //! Command keys only. Keep the platform's text and IME events untouched.
 use gpui::{KeyDownEvent, Keystroke, Window};
 
+/// Only decorate interface strings. Values entered by the user must never
+/// go through this conversion, including parameters in localized messages.
+pub(crate) fn label(text: &str) -> std::borrow::Cow<'_, str> {
+    if cfg!(target_os = "macos") && has_shortcut(text) {
+        mac_label(text).into()
+    } else {
+        text.into()
+    }
+}
+
+pub(crate) fn has_shortcut(text: &str) -> bool {
+    text.contains("Ctrl+") || text.contains("Alt+") || text.contains("Shift+")
+}
+
+fn mac_label(text: &str) -> String {
+    // Keep Control for tab switching, column selection and Move. Command-M
+    // and Command-H belong to macOS, so show the alternative for Replace.
+    text.replace("Ctrl+Shift+Tab", "⌃⇧Tab")
+        .replace("Ctrl+Tab", "⌃Tab")
+        .replace("Ctrl+Space", "⌃Space")
+        .replace("Ctrl+M", "⌃M")
+        .replace("Ctrl+H", "⌥⌘F")
+        .replace("Ctrl+Alt+Shift+", "⌥⇧⌘")
+        .replace("Ctrl+Alt+", "⌥⌘")
+        .replace("Ctrl+Shift+", "⇧⌘")
+        .replace("Ctrl+", "⌘")
+        .replace("Shift+", "⇧")
+        .replace("Alt+", "⌥")
+}
+
 /// A preedit can outlive the key that started it. During that interval the
 /// platform may send Delete, Enter or Esc without prefer_character_input.
 /// Only inspect the active focus path, never a hidden or unfocused draft.
@@ -39,7 +69,7 @@ pub(crate) fn find_mode(k: &Keystroke) -> Option<bool> {
     if command(k) {
         match physical(k) {
             "f" => return Some(false),
-            "h" => return Some(true),
+            "h" if !cfg!(target_os = "macos") || !m.platform => return Some(true),
             _ => {}
         }
     }
@@ -111,6 +141,22 @@ pub(crate) fn normalize(key: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mac_keycaps_respect_system_shortcuts() {
+        assert_eq!(
+            mac_label("Ctrl+F / Ctrl+H · Ctrl+Shift+Tab · Ctrl+M"),
+            "⌘F / ⌥⌘F · ⌃⇧Tab · ⌃M"
+        );
+        assert_eq!(mac_label("Ctrl+Alt+Shift+N · Ctrl++"), "⌥⇧⌘N · ⌘+");
+        let mut hide = Keystroke::default();
+        hide.modifiers.platform = true;
+        hide.key = "h".into();
+        assert_eq!(
+            find_mode(&hide),
+            (!cfg!(target_os = "macos")).then_some(true)
+        );
+    }
 
     #[test]
     fn replace_shortcuts_do_not_intercept_altgr() {

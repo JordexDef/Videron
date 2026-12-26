@@ -496,6 +496,13 @@ pub(super) fn check(handle: WindowHandle<MapView>, cx: &mut App) {
         let edge = point_grid(1, Columns, cx);
         let narrower = edge - p(184. * cam.zoom, 0.);
         hover(edge, cx);
+        assert_eq!(handle.read(cx).unwrap().grid_hover.unwrap().handle, None);
+        click(point_grid(1, Move, cx), 1, cx);
+        hover(edge, cx);
+        assert_eq!(
+            handle.read(cx).unwrap().grid_hover.unwrap().handle,
+            Some(Columns)
+        );
         drag(edge, narrower, cx);
         release(narrower, cx);
         let narrow = positions(cx);

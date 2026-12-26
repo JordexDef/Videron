@@ -161,7 +161,7 @@ impl MapView {
             }
             Server if self.library.server.form.active() => Command::ServerBack,
             Server | Sync | Manage => Command::Settings(section),
-            Create | Rename(_) | Delete(_) | Forget(..) => Command::Cancel,
+            Create | Rename(_) | Delete(_) | Forget(..) | Relocate(_) | Copy(_) => Command::Cancel,
             Extensions
                 if self.library.extensions.as_ref().is_some_and(|panel| {
                     section == Section::General

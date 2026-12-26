@@ -560,6 +560,13 @@ impl Render for Editor {
             .bg(rgb(pal.bg))
             .text_color(rgb(pal.text))
             .track_focus(&self.focus)
+            .when(
+                self.marked.is_none()
+                    && self.menu.is_none()
+                    && self.focus.is_focused(w)
+                    && self.doc.body.get(self.doc.caret.row).is_some_and(editable),
+                |d| d.key_context(crate::ink_text::WORD_NAVIGATION),
+            )
             .when(self.marked.is_some() && self.focus.is_focused(w), |d| {
                 d.key_context(crate::shortcuts::PREEDIT)
             })

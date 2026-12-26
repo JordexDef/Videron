@@ -365,6 +365,10 @@ impl Cache {
     }
 }
 fn staging(dir: &Path) -> Result<tempfile::TempDir> {
+    // Keep a new working copy's path identical to the one Profile returns
+    // on reopen, even when macOS supplies a /var or /tmp alias.
+    #[cfg(target_os = "macos")]
+    let dir = identity(dir);
     tempfile::Builder::new()
         .prefix("server-copy-")
         .tempdir_in(dir)

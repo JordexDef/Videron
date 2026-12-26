@@ -105,15 +105,15 @@ async fn tile_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     };
 
     order(cx, false, 1);
-    control(cx, -250., 30.);
+    click_filter(h, cx, "tiles-date");
     order(cx, true, 1);
-    control(cx, -339., 30.);
+    click_filter(h, cx, "tiles-name");
     order(cx, false, 1);
-    control(cx, -157., 30.);
+    click_filter(h, cx, "tiles-minus");
     order(cx, false, 0);
     press(h, cx, "0");
     order(cx, false, 1);
-    control(cx, -91., 30.);
+    click_filter(h, cx, "tiles-plus");
     order(cx, false, 2);
     // Visible covers decode one at a time. An idle cache between jobs does
     // not mean every onscreen row has received its first layout yet.
@@ -164,14 +164,14 @@ async fn tile_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     order(cx, false, 2);
 
     choose(cx, 2, false);
-    control(cx, 6., 100.);
+    control(cx, 6., 130.);
     batch_selected(h, cx, &[], &[]);
     choose(cx, 2, false);
     choose(cx, 3, true);
     let from = tile(cx, 2);
     let to = tile(cx, 0);
     let gap = h
-        .update(cx, |v, w, _| v.center(w) - v.extent(w) * 0.5 + p(6., 100.))
+        .update(cx, |v, w, _| v.center(w) - v.extent(w) * 0.5 + p(6., 130.))
         .unwrap();
     drag(h, cx, from, (gap.x, gap.y));
     h.update(cx, |v, _, _| assert!(!v.board.can_undo()))
@@ -221,9 +221,9 @@ async fn tile_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     order(cx, false, 2);
     batch_selected(h, cx, &["photo", "drawing"], &[]);
     press(h, cx, "escape");
-    control(cx, -250., 30.);
+    click_filter(h, cx, "tiles-date");
     order(cx, true, 2);
-    control(cx, 123., 30.);
+    click_filter(h, cx, "folder-map");
     h.update(cx, |v, _, _| assert!(!v.show_tiles())).unwrap();
     control(cx, -149., 35.);
     order(cx, true, 2);
@@ -236,6 +236,13 @@ async fn tile_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
         assert!(v.show_tiles() && !v.explorer.pane.open)
     })
     .unwrap();
+    press(h, cx, "ctrl-2");
+    h.update(cx, |v, _, _| assert!(v.listing())).unwrap();
+    press(h, cx, "ctrl-1");
+    h.update(cx, |v, _, _| assert!(!v.listing() && !v.show_tiles()))
+        .unwrap();
+    click_filter(h, cx, "mode-tiles");
+    draw(h, cx);
     click_filter(h, cx, "mode-map");
     draw(h, cx);
     h.update(cx, |v, _, _| assert!(!v.show_tiles())).unwrap();

@@ -92,12 +92,8 @@ impl MapView {
                 )
             });
         let mut switch = row().gap_0().rounded(px(10.)).p(px(3.)).bg(rgb(p.inset()));
-        let tiles = layouts && self.show_tiles();
-        let map = if layouts {
-            Browse::FolderTiles(false)
-        } else {
-            Browse::List(false)
-        };
+        let tiles = self.show_tiles();
+        let map = self.folder_map_action();
         let modes = [
             ("mode-map", "Карта", map, !self.listing() && !tiles),
             ("mode-tiles", "Плитки", Browse::FolderTiles(true), tiles),

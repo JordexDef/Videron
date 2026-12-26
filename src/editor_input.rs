@@ -2,7 +2,7 @@
 //! address just the active paragraph, in UTF-16. The document uses byte offsets.
 use super::*;
 use crate::editor_doc::Fragment;
-use crate::ink_text::{bytes, utf16};
+use crate::ink_text::{bytes, caret_motion, utf16, word_stop};
 use unicode_segmentation::UnicodeSegmentation;
 
 // Use platform HTML on Windows, macOS and X11. Keep GPUI metadata for
@@ -129,7 +129,7 @@ fn paste_prose(doc: &mut Doc, text: &str, metadata: Option<&str>) {
 }
 
 impl Editor {
-    fn adjacent(&self, key: &str, cmd: bool) -> Pos {
+    fn adjacent(&self, key: &str, cmd: bool, deleting: bool) -> Pos {
         let at = self.doc.caret;
         let s = self.doc.text(at.row);
         let forward = matches!(key, "right" | "down" | "end");
@@ -157,7 +157,7 @@ impl Editor {
                 let rem = &s[at.byte..];
                 at.byte
                     + if cmd {
-                        rem.split_word_bounds().next().map_or(0, str::len)
+                        word_stop(rem, true, cfg!(target_os = "macos"), deleting)
                     } else {
                         rem.graphemes(true).next().map_or(0, str::len)
                     }
@@ -167,10 +167,7 @@ impl Editor {
                 }
                 let before = &s[..at.byte];
                 if cmd {
-                    before
-                        .split_word_bound_indices()
-                        .next_back()
-                        .map_or(0, |(i, _)| i)
+                    word_stop(before, false, cfg!(target_os = "macos"), deleting)
                 } else {
                     before
                         .grapheme_indices(true)
@@ -181,7 +178,13 @@ impl Editor {
             return Pos { row: at.row, byte };
         }
         let Some(l) = self.rows.get(&at.row) else {
-            return other();
+            // A widget without a text layout has no line boundary. Never
+            // expand Command+Delete into a selection in a neighboring block.
+            return if matches!(key, "home" | "end") {
+                at
+            } else {
+                other()
+            };
         };
         let mut pt = l.at(at.byte);
         match key {
@@ -330,9 +333,6 @@ impl Editor {
             cx.stop_propagation();
             return;
         }
-        if matches!(key, "up" | "down" | "home" | "end") && !cmd {
-            self.prepare_navigation(key, w, cx);
-        }
         match key {
             "escape" if self.code_menu.take().is_some() => cx.notify(),
             "escape" if a != b => self.select_to(self.doc.caret, false, w, cx),
@@ -441,18 +441,32 @@ impl Editor {
                 self.changed(cx);
             }
             "backspace" | "delete" => {
-                if cmd && a == b {
-                    let other = self.adjacent(if key == "delete" { "right" } else { "left" }, true);
+                let backward = key == "backspace";
+                let direction = if backward { "left" } else { "right" };
+                let (motion, word) = caret_motion(direction, m, cfg!(target_os = "macos"));
+                let line = matches!(motion, "home" | "end");
+                if a == b && (line || word) {
+                    if line {
+                        self.prepare_navigation(motion, w, cx);
+                    }
+                    let other = self.adjacent(motion, word, true);
                     self.doc.select(a, other);
                 }
-                self.doc.delete(key == "backspace");
-                self.changed(cx);
+                // At a line boundary Command+Delete must not merge blocks.
+                if !line || self.doc.anchor != self.doc.caret {
+                    self.doc.delete(backward);
+                    self.changed(cx);
+                }
             }
             "left" | "right" | "up" | "down" | "home" | "end" => {
-                let to = match key {
-                    "left" if !m.shift && a != b => a,
-                    "right" if !m.shift && a != b => b,
-                    _ => self.adjacent(key, cmd),
+                let (motion, modified) = caret_motion(key, m, cfg!(target_os = "macos"));
+                if matches!(motion, "up" | "down" | "home" | "end") && !modified {
+                    self.prepare_navigation(motion, w, cx);
+                }
+                let to = match motion {
+                    "left" if !m.shift && !modified && a != b => a,
+                    "right" if !m.shift && !modified && a != b => b,
+                    _ => self.adjacent(motion, modified, false),
                 };
                 self.select_to(to, m.shift, w, cx);
             }
@@ -905,6 +919,55 @@ impl EntityInputHandler for Editor {
         Some(self.doc.text(self.doc.caret.row).encode_utf16().count())
     }
 }
+#[cfg(test)]
+mod motion_tests {
+    use super::{Modifiers, caret_motion, word_stop};
+
+    #[test]
+    fn mac_command_moves_to_line_and_document_edges_even_with_shift() {
+        for shift in [false, true] {
+            let cmd = Modifiers {
+                platform: true,
+                shift,
+                ..Default::default()
+            };
+            assert_eq!(caret_motion("left", cmd, true), ("home", false));
+            assert_eq!(caret_motion("right", cmd, true), ("end", false));
+            assert_eq!(caret_motion("up", cmd, true), ("home", true));
+            assert_eq!(caret_motion("down", cmd, true), ("end", true));
+            let option = Modifiers {
+                alt: true,
+                shift,
+                ..Default::default()
+            };
+            assert_eq!(caret_motion("left", option, true), ("left", true));
+            assert_eq!(caret_motion("right", option, false), ("right", false));
+            let ctrl = Modifiers {
+                control: true,
+                shift,
+                ..Default::default()
+            };
+            assert_eq!(caret_motion("right", ctrl, false), ("right", true));
+            assert_eq!(caret_motion("home", ctrl, false), ("home", true));
+        }
+    }
+
+    #[test]
+    fn word_motion_skips_spaces_without_splitting_unicode() {
+        let s = "первое  второе";
+        assert_eq!(&s[..word_stop(s, true, true, false)], "первое");
+        assert_eq!(&s[word_stop(s, true, false, false)..], "второе");
+        assert_eq!(&s[word_stop(s, true, false, true)..], "  второе");
+        assert_eq!(&s[word_stop(s, false, true, false)..], "второе");
+        assert_eq!(word_stop("второе   ", false, false, false), 0);
+        assert_eq!(
+            word_stop("  e\u{301}", true, true, false),
+            "  e\u{301}".len()
+        );
+        assert_eq!(word_stop("  ", true, true, false), 2);
+    }
+}
+
 #[cfg(test)]
 mod clipboard_tests {
     use super::{Doc, json, paste_prose, paste_text};

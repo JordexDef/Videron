@@ -125,6 +125,10 @@ impl Drop for Running {
 }
 
 impl Search {
+    pub(super) fn occurrences_open(&self) -> bool {
+        self.open && self.details.is_some()
+    }
+
     fn map_action(&self) -> Submit {
         if self.query.is_empty() && !self.filters.active() {
             Submit::Locate

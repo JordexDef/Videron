@@ -47,7 +47,6 @@ impl MapView {
         };
         let width = (viewport(w).x - reserved + if self.compact_standalone(w) { 108. } else { 0. })
             / self.explorer.tabs.len() as f32;
-        let scroll = self.explorer.tab_scroll.clone();
         let mut tabs = div()
             .flex()
             .flex_1()
@@ -60,14 +59,8 @@ impl MapView {
             .track_focus(&self.tab_focus)
             .overflow_x_scroll()
             .track_scroll(&self.explorer.tab_scroll)
-            .on_scroll(move |e, _, cx| {
-                let delta = e.delta.pixel_delta(px(32.));
-                if delta.y != px(0.) {
-                    let offset = scroll.offset().x + delta.y;
-                    scroll.set_offset(point(offset.clamp(-scroll.max_offset().x, px(0.)), px(0.)));
-                    cx.stop_propagation();
-                }
-            });
+            // GPUI already scrolls a horizontal list with either axis.
+            .on_scroll(|_, _, cx| cx.stop_propagation());
         for (i, tab) in self.explorer.tabs.iter().enumerate() {
             let current = self.tab_active(tab);
             let focused =

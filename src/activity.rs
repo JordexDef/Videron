@@ -1,4 +1,4 @@
-//! Indeterminate progress for a visible operation. Let GPUI own both the
+//! Progress for a visible operation. Let GPUI own both the
 //! initial delay and the frame cap. Dropping the element cancels its wakeup.
 //! Measurable transfers keep their real byte/item counters in the parent.
 use super::*;
@@ -16,6 +16,54 @@ pub(crate) fn status(phase: &'static str) -> impl IntoElement {
         .a11y_synthetic_children(|node| node.parent_node().set_live(accesskit::Live::Polite))
         .min_w_0()
         .child(text)
+}
+
+// Transfers count files on the server and copy/verification steps when moving
+// a local folder. Keep the unit next to the counter at every window width.
+pub(crate) fn transfer_progress(
+    pal: Palette,
+    color: u32,
+    done: usize,
+    total: usize,
+    unit: &'static str,
+    detail: &'static str,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .text_size(px(12.))
+        .text_color(rgb(pal.muted))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(crate::tr(unit))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .whitespace_nowrap()
+                        .child(format!("{done} / {total}")),
+                ),
+        )
+        .child(
+            div()
+                .w_full()
+                .h(px(4.))
+                .rounded_full()
+                .bg(rgb(pal.line))
+                .child(
+                    div()
+                        .h_full()
+                        .rounded_full()
+                        .bg(rgb(color))
+                        .w(relative((done as f32 / total as f32).min(1.))),
+                ),
+        )
+        .child(crate::tr(detail))
 }
 
 #[derive(IntoElement)]

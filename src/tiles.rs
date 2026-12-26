@@ -128,11 +128,17 @@ impl MapView {
         }
     }
 
+    pub(super) fn folder_map_action(&self) -> Browse {
+        if self.folder_path_active() && self.map_search.is_none() && self.archive.version.is_none()
+        {
+            Browse::FolderTiles(false)
+        } else {
+            Browse::List(false)
+        }
+    }
+
     pub(super) fn folder_layout_in_header(&self) -> bool {
-        self.folder_path_active()
-            && !self.explorer.pane.open
-            && self.map_search.is_none()
-            && self.archive.version.is_none()
+        matches!(self.folder_map_action(), Browse::FolderTiles(false)) && !self.explorer.pane.open
     }
 
     pub(super) fn choose_folder_layout(
@@ -213,11 +219,16 @@ impl MapView {
         // Dropping a tile on the gaps must never rearrange its map.
         let half = self.extent(w) * 0.5;
         let delta = point - self.center(w);
+        let toolbar = if self.compact_tile_toolbar(half.x * 2.) {
+            105.
+        } else {
+            61.
+        };
         (from_tree
             && delta.x.abs() < half.x
             && delta.y.abs() < half.y
-            && delta.y + half.y > if half.x * 2. < 548. { 105. } else { 61. })
-        .then_some(self.idx - FOLDERS)
+            && delta.y + half.y > toolbar)
+            .then_some(self.idx - FOLDERS)
     }
     pub(super) fn tile_under(&self, point: Pos, w: &Window) -> Option<Item> {
         if self.explorer.entries.is_empty() {

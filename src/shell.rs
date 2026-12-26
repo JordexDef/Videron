@@ -81,6 +81,10 @@ impl MapView {
 impl Render for MapView {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.library.language.bind();
+        #[cfg(target_os = "macos")]
+        if w.is_window_active() {
+            crate::mac_menu::refresh(&self.library.language, cx);
+        }
         self.refresh_file_drop(w, cx);
         self.refresh_pair(w);
         self.normalize_folder_cursor(w);
@@ -254,6 +258,13 @@ impl Render for MapView {
                 }
                 if v.explorer.look.open() && !v.io.blocked() && !v.access.menu {
                     v.look_key(e, w, cx);
+                    return;
+                }
+                // Let macOS text fields handle word movement before history
+                // navigation. An open matches list still owns its paging keys.
+                if crate::ink_text::owns_word_motion(&e.keystroke, w)
+                    && (!v.search.occurrences_open() || e.keystroke.modifiers.shift)
+                {
                     return;
                 }
                 if v.search.open

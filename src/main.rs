@@ -51,6 +51,8 @@ mod library_sidebar;
 mod library_start;
 mod library_tools;
 mod library_ui;
+#[cfg(target_os = "macos")]
+mod mac_menu;
 mod mcp_ui;
 use language_ui::{tr, tr_format, tr_owned};
 mod map_links;
@@ -660,6 +662,10 @@ fn main() {
         });
         cx.spawn(async move |cx| {
             let handle = handle.await.expect("create GPUI window");
+            #[cfg(target_os = "macos")]
+            if !smoke {
+                cx.update(mac_menu::install);
+            }
             if smoke {
                 #[cfg(all(feature = "screenshots", windows))]
                 if test_geometry {

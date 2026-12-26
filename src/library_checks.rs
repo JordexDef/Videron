@@ -1119,9 +1119,25 @@ async fn note_tabs(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     click(h, cx, x, y);
     expect_tabs(h, cx, &[B, A], Some(&first));
     // Visit history follows the note's identity, independent of strip order.
-    press(h, cx, "alt-left");
+    press(
+        h,
+        cx,
+        if cfg!(target_os = "macos") {
+            "cmd-["
+        } else {
+            "alt-left"
+        },
+    );
     expect_tabs(h, cx, &[B, A], Some(&second));
-    press(h, cx, "alt-right");
+    press(
+        h,
+        cx,
+        if cfg!(target_os = "macos") {
+            "cmd-]"
+        } else {
+            "alt-right"
+        },
+    );
     expect_tabs(h, cx, &[B, A], Some(&first));
     assert_eq!(editor_doc(h, cx), plain);
     press(h, cx, "end");

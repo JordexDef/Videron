@@ -6,7 +6,14 @@ use crate::{library_tools::Hint, session_panel::motion::Button};
 const COMPACT_WIDTH: f32 = 720.;
 
 fn tip(id: &'static str, label: &'static str, p: Palette, on: bool, focused: bool) -> Button {
-    Button::editor(id, p, on, focused)
+    crate::accessible_button(Button::editor(id, p, on, focused), id, crate::tr(label))
+        .when(matches!(id, "task" | "bold" | "italic"), |b| {
+            b.aria_toggled(on.into())
+        })
+        .when(
+            matches!(id, "insert" | "styles" | "more" | "color" | "find"),
+            |b| b.aria_expanded(on),
+        )
         .h(px(32.))
         .rounded(px(7.))
         // Reserve the focus ring on every button so tabbing never shifts text.
@@ -98,13 +105,23 @@ impl Editor {
     pub(in crate::editor) fn toolbar(&self, w: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let p = self.pal;
         let tools = self.tools();
+        // An embedded note can be as narrow as 240 px, including its frame.
+        let narrow = self.width < 352.;
         let focused = self
             .toolbar_focus
             .is_focused(w)
             .then(|| tools[self.toolbar_cursor.min(tools.len() - 1)]);
         let btn = |id: &'static str, label, active, cx: &mut Context<Self>| {
+            let unavailable = matches!(id, "undo" | "redo") && !self.doc.can_replay(id == "redo");
             let button = tip(id, label, p, active, focused == Some(id))
-                .on_click(cx.listener(move |v, _, w, cx| v.command(id, w, cx)));
+                .when(narrow, |b| b.px(px(3.)))
+                .when(unavailable, |b| {
+                    b.cursor_default()
+                        .a11y_synthetic_children(|node| node.parent_node().set_disabled())
+                })
+                .when(!unavailable, |b| {
+                    b.on_click(cx.listener(move |v, _, w, cx| v.command(id, w, cx)))
+                });
             #[cfg(feature = "screenshots")]
             let button = crate::library_checks::watch_filter(button.relative(), id);
             button
@@ -154,7 +171,7 @@ impl Editor {
             .bg(rgb(p.bg))
             .flex_shrink_0()
             .flex()
-            .gap(px(2.))
+            .gap(px(if narrow { 0. } else { 2. }))
             .items_center()
             .justify_center()
             .text_color(rgb(p.muted))
@@ -174,15 +191,26 @@ impl Editor {
                     .child(icon(Icon::Plus, p.accent()))
                     .when(self.width >= 450., |d| d.child(crate::tr("Вставить"))),
                 )
-                .child(bar())
+                .when(!narrow, |d| d.child(bar()))
             })
             .when(!self.quick, |d| {
                 d.child(
                     btn("styles", "Стиль абзаца   Ctrl+Shift+P", style_open, cx)
-                        .w(px(if compact { 92. } else { 120. }))
+                        .w(px(if self.width < 300. {
+                            40.
+                        } else if compact {
+                            92.
+                        } else {
+                            120.
+                        }))
                         .justify_between()
+                        .aria_description(crate::tr(label))
                         .when(!style_open, |b| b.text_color(rgb(p.text)))
-                        .child(div().min_w_0().truncate().child(crate::tr(label)))
+                        .child(div().min_w_0().truncate().child(if self.width < 300. {
+                            "¶".into()
+                        } else {
+                            crate::tr(label)
+                        }))
                         .child(icon(Icon::Down, ink(style_open))),
                 )
                 .child(

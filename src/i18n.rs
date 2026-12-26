@@ -48,7 +48,11 @@ impl Translator {
 
     /// Interpolate exactly once. Values containing braces remain literal.
     pub fn format(&self, ru: &str, params: &[(&str, &str)]) -> String {
-        let text = self.text(ru);
+        Self::interpolate(self.text(ru), params)
+    }
+
+    /// Substitute parameters after any platform-specific presentation changes.
+    pub fn interpolate(text: &str, params: &[(&str, &str)]) -> String {
         if params.is_empty() || !text.contains('{') {
             return text.to_owned();
         }

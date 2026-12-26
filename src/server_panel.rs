@@ -15,6 +15,10 @@ pub(super) fn switch(
     cx: &mut Context<MapView>,
 ) -> crate::session_panel::Control {
     button_for(id, cmd, p, cx)
+        .role(accesskit::Role::CheckBox)
+        .accessibility_id(id)
+        .aria_label(crate::tr(label))
+        .aria_toggled(enabled.into())
         .justify_start()
         .child(
             div()
@@ -107,24 +111,14 @@ impl MapView {
                         .child(heading().child(crate::activity::status(state.form.status))),
                 )
                 .when(total > 0, |d| {
-                    d.child(
-                        row()
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .h(px(4.))
-                                    .rounded_full()
-                                    .bg(rgb(p.line))
-                                    .child(
-                                        div()
-                                            .h_full()
-                                            .rounded_full()
-                                            .bg(rgb(good))
-                                            .w(relative((done as f32 / total as f32).min(1.))),
-                                    ),
-                            )
-                            .child(sub(p).child(format!("{done} / {total}"))),
-                    )
+                    d.child(crate::activity::transfer_progress(
+                        p,
+                        good,
+                        done,
+                        total,
+                        "Файлы истории проекта",
+                        "В историю входят версии заметок, вложения и другие данные проекта.",
+                    ))
                 })
                 .child(sub(p).child(crate::tr(if state.form.sending {
                     "При остановке созданный проект и уже переданные файлы останутся на сервере."
@@ -570,6 +564,10 @@ impl MapView {
                 body =
                     body.child(
                         div()
+                            .id("server-address")
+                            .role(accesskit::Role::Group)
+                            .accessibility_id("server-address")
+                            .aria_label(crate::tr("Адрес сервера"))
                             .flex()
                             .flex_col()
                             .gap_1()
@@ -580,17 +578,27 @@ impl MapView {
                             ))),
                     );
             }
+            let credential = crate::tr(if state.pair {
+                "Код подключения"
+            } else {
+                "Пароль сервера"
+            });
+            let mode = crate::tr(if state.pair {
+                "Войти с паролем"
+            } else {
+                "Использовать код подключения"
+            });
             body = body
                 .child(
                     div()
+                        .id("server-credential")
+                        .role(accesskit::Role::Group)
+                        .accessibility_id("server-credential")
+                        .aria_label(credential.clone())
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .child(crate::tr(if state.pair {
-                            "Код подключения"
-                        } else {
-                            "Пароль сервера"
-                        }))
+                        .child(credential)
                         .child(field_box(pw, w, p, cx))
                         .child(sub(p).child(crate::tr(if state.pair {
                             "Вставьте ссылку, начинающуюся с videron-sync://"
@@ -615,17 +623,23 @@ impl MapView {
                 })
                 .child(
                     row()
+                        .flex_wrap()
                         .justify_between()
-                        .child(button_for("server-mode", Command::ServerMode, p, cx).child(
-                            crate::tr(if state.pair {
-                                "Войти с паролем"
-                            } else {
-                                "Использовать код подключения"
-                            }),
-                        ))
                         .child(
-                            primary("server-submit", Command::Submit, p, cx)
-                                .child(crate::tr("Подключиться")),
+                            crate::accessible_button(
+                                button_for("server-mode", Command::ServerMode, p, cx),
+                                "server-mode",
+                                mode.clone(),
+                            )
+                            .child(mode),
+                        )
+                        .child(
+                            crate::accessible_button(
+                                primary("server-submit", Command::Submit, p, cx),
+                                "server-submit",
+                                crate::tr("Подключиться"),
+                            )
+                            .child(crate::tr("Подключиться")),
                         ),
                 );
         }

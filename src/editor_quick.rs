@@ -88,7 +88,7 @@ impl Editor {
         };
         let id = if first { "entry-first" } else { "entry-new" };
         watch(
-            control(id, p, true)
+            crate::accessible_button(control(id, p, true), id, crate::tr(label))
                 .relative()
                 .gap_1()
                 .border_1()

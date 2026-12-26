@@ -262,7 +262,7 @@ pub(super) fn field(
             None => CaptionInput::password(cx),
         };
         input.dark = dark;
-        input.compact(356.)
+        input.fill_width()
     })
 }
 impl MapView {
@@ -279,7 +279,7 @@ impl MapView {
         self.library.opened = Some(Instant::now());
         self.library.name = Some(field(Some(title), dark, cx));
         self.library.body = Some(cx.new(|cx| {
-            let mut input = CaptionInput::new(body, cx).compact(372.);
+            let mut input = CaptionInput::new(body, cx).fill_width();
             input.dark = dark;
             input
         }));

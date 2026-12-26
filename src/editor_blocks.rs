@@ -170,6 +170,10 @@ impl Editor {
             .iter()
             .position(|a| a.enabled(row, self.doc.body.len()))
             .unwrap_or(0);
+        let scroll = ScrollHandle::new();
+        // The title is the first child, followed by one child per action.
+        scroll.scroll_to_item(self.choice + 1);
+        self.menu_scroll = Some(scroll);
         cx.notify();
     }
 
@@ -190,11 +194,22 @@ impl Editor {
                 .placeholder("Подпись")
                 .limit(2048)
         });
-        self.replace = Some(cx.new(|cx| {
+        let size = cx.new(|cx| {
             CaptionInput::single_line(width, cx)
                 .placeholder("Авто")
                 .limit(12)
-        }));
+        });
+        cx.observe(&size, |v, input, cx| {
+            if v.grip.invalid
+                && v.replace.as_ref() == Some(&input)
+                && width_input(input.read(cx).as_str()).is_ok()
+            {
+                v.grip.invalid = false;
+                cx.notify();
+            }
+        })
+        .detach();
+        self.replace = Some(size);
         caption.update(cx, |f, cx| f.focus_and_select(w, cx));
         self.query = Some(caption);
         cx.notify();
@@ -392,6 +407,9 @@ impl Editor {
             "delete" if !e.is_held => self.block_command(BlockAction::Remove, row, w, cx),
             _ => {}
         }
+        if let Some(scroll) = &self.menu_scroll {
+            scroll.scroll_to_item(self.choice + 1);
+        }
         cx.notify();
         true
     }
@@ -428,8 +446,9 @@ impl Editor {
                 || self.private && block["type"] == "credentials";
             let enter = if activate { "   ·   Enter" } else { "" };
             format!(
-                "{}    Tab   ·   Shift+Tab{enter}",
-                label(row, self.doc.body.len())
+                "{}    Tab   ·   {}{enter}",
+                label(row, self.doc.body.len()),
+                crate::shortcuts::label("Shift+Tab")
             )
         } else {
             let row = self.grip.focused.filter(|&row| self.doc.caret.row == row)?;
@@ -479,7 +498,12 @@ impl Editor {
         )
     }
 
-    pub(super) fn block_menu(&mut self, row: usize, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn block_menu(
+        &mut self,
+        row: usize,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let editing = self.menu == Some(Menu::Image(row));
         let p = self.pal;
         let width = (if editing { 338f32 } else { 224f32 }).min((self.width - 12.).max(96.));
@@ -518,6 +542,9 @@ impl Editor {
         let mut panel = div()
             .id("block-actions")
             .opacity(self.feedback.menu_opacity)
+            .when_some(self.menu_scroll.as_ref(), |d, scroll| {
+                d.track_scroll(scroll)
+            })
             .max_h(px((room - 8.).max(88.)))
             .overflow_y_scroll()
             .absolute()
@@ -556,6 +583,13 @@ impl Editor {
                 f.update(cx, |v, cx| {
                     v.resize((width - 36.).max(48.), p.bg == crate::DARK.bg, cx)
                 });
+                let border = if i == 1 && self.grip.invalid {
+                    p.danger()
+                } else if f.read(cx).focus_handle(cx).is_focused(w) {
+                    p.accent()
+                } else {
+                    p.line
+                };
                 panel = panel
                     .child(
                         div()
@@ -575,7 +609,7 @@ impl Editor {
                             .px_2()
                             .rounded_md()
                             .border_1()
-                            .border_color(rgb(p.line))
+                            .border_color(rgb(border))
                             .child(f),
                     );
             }
@@ -584,7 +618,7 @@ impl Editor {
                     div()
                         .px_2()
                         .text_size(px(12.))
-                        .text_color(rgb(p.outline[3]))
+                        .text_color(rgb(p.danger()))
                         .child(crate::tr(
                             "Введите ширину от 1 до 16 384 или оставьте поле пустым",
                         )),
@@ -598,14 +632,22 @@ impl Editor {
                     .justify_end()
                     .gap_1()
                     .child(
-                        control("block-cancel", p, false)
-                            .child(crate::tr("Отмена"))
-                            .on_click(cx.listener(|v, _, w, cx| v.resume(w, cx))),
+                        crate::accessible_button(
+                            control("block-cancel", p, false),
+                            "block-cancel",
+                            crate::tr("Отмена"),
+                        )
+                        .child(crate::tr("Отмена"))
+                        .on_click(cx.listener(|v, _, w, cx| v.resume(w, cx))),
                     )
                     .child(
-                        control("block-done", p, true)
-                            .child(crate::tr("Готово"))
-                            .on_click(cx.listener(move |v, _, w, cx| v.apply_picture(row, w, cx))),
+                        crate::accessible_button(
+                            control("block-done", p, true),
+                            "block-done",
+                            crate::tr("Готово"),
+                        )
+                        .child(crate::tr("Готово"))
+                        .on_click(cx.listener(move |v, _, w, cx| v.apply_picture(row, w, cx))),
                     ),
             );
         } else {
@@ -624,6 +666,7 @@ impl Editor {
                     .child(crate::tr(action.label()))
                     .role(accesskit::Role::MenuItem)
                     .accessibility_id(action.key())
+                    .aria_selected(i == self.choice)
                     .aria_label(crate::tr(action.label()));
                 #[cfg(feature = "screenshots")]
                 let button = crate::library_checks::watch_filter(button.relative(), action.key());

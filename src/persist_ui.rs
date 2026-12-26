@@ -350,7 +350,7 @@ impl MapView {
                     CaptionInput::password(cx)
                 };
                 input.dark = dark;
-                input.compact(336.)
+                input.fill_width()
             })
         };
         let input = match &mode {
@@ -894,6 +894,67 @@ impl MapView {
         })
         .detach();
     }
+    fn unlock_duration(
+        &self,
+        selected: NoteTerm,
+        compact: bool,
+        pal: Palette,
+        cx: &Context<Self>,
+    ) -> Div {
+        // Keep timed options together. The two longer labels refer to session boundaries.
+        let mut minutes = div().flex().gap_1();
+        let mut session_limits = div().flex().gap_1().when(compact, |row| row.flex_col());
+        for (i, term) in NOTE_CHOICES.into_iter().enumerate() {
+            let active = term == selected;
+            let label = crate::tr(session::term_label(term));
+            let choice = div()
+                .id(("term", i))
+                .role(accesskit::Role::Button)
+                .aria_label(label.clone())
+                .aria_toggled(active.into())
+                .flex()
+                .items_center()
+                .justify_center()
+                .when(!compact || matches!(term, NoteTerm::Minutes(_)), |b| {
+                    b.flex_1()
+                })
+                .min_w_0()
+                .min_h(px(32.))
+                .px_1()
+                .py_1()
+                .rounded_md()
+                .cursor_pointer()
+                .text_size(px(13.))
+                .text_center()
+                .border_1()
+                .border_color(rgb(if active { pal.highlight } else { pal.line }))
+                .when(active, |c| {
+                    c.bg(rgb(pal.active)).text_color(rgb(pal.highlight))
+                })
+                .hover(move |c| c.bg(rgb(pal.active)))
+                .on_click(cx.listener(move |v, _, _, cx| {
+                    if let Some(d) = v.io.dialog.as_mut() {
+                        d.term = term;
+                        v.io.refocus = true;
+                        cx.notify()
+                    }
+                }))
+                .child(label);
+            match term {
+                NoteTerm::Minutes(_) => minutes = minutes.child(choice),
+                NoteTerm::Close | NoteTerm::Workspace => {
+                    session_limits = session_limits.child(choice)
+                }
+            }
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(minutes)
+            .child(session_limits)
+    }
+
     pub(super) fn io_panel(&self, w: &Window, pal: Palette, cx: &mut Context<Self>) -> AnyElement {
         let overlay = div()
             .absolute()
@@ -924,28 +985,22 @@ impl MapView {
                 let job = job.clone();
                 card.w(px(318.))
                     .when(total > 0, |d| {
-                        d.child(
-                            div().h(px(4.)).rounded_full().bg(rgb(pal.line)).child(
-                                div()
-                                    .h_full()
-                                    .rounded_full()
-                                    .bg(rgb(pal.outline[1]))
-                                    .w(relative((done as f32 / total as f32).min(1.))),
-                            ),
-                        )
+                        d.child(crate::activity::transfer_progress(
+                            pal,
+                            pal.outline[1],
+                            done,
+                            total,
+                            "Шаги переноса истории",
+                            "Каждый файл истории сначала копируется, затем проверяется.",
+                        ))
                     })
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .justify_between()
+                            .justify_end()
                             .text_size(px(12.))
                             .text_color(rgb(pal.muted))
-                            .child(if total > 0 {
-                                format!("{done} / {total}")
-                            } else {
-                                String::new()
-                            })
                             .map(|r| {
                                 if job.stopped() {
                                     r.child(crate::tr("Останавливаю перенос…"))
@@ -1068,52 +1123,39 @@ impl MapView {
                 .py_1()
                 .child(e.clone())
         };
+        let unlock = matches!(d.mode, Mode::Unlock(_));
+        let available = (f32::from(w.viewport_size().width) - 32.).max(156.);
+        let description = div()
+            .text_size(px(13.))
+            .text_color(rgb(pal.muted))
+            .child(info);
         let card = card
             .id("io-dialog")
-            .max_h(px((f32::from(w.viewport_size().height) - 24.).max(200.)))
+            .role(accesskit::Role::Dialog)
+            .accessibility_id("io-dialog")
+            .aria_label(crate::tr(heading))
+            .max_h(px((f32::from(w.viewport_size().height) - 24.).max(1.)))
             .overflow_y_scroll()
-            .w(px(392.))
+            .w(px(if unlock { 424. } else { 392. }))
+            .max_w(px(available))
+            .when(unlock, |s| s.p_5().gap_4())
             .child(
                 div()
                     .text_size(px(17.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(crate::tr(heading)),
             )
-            .child(
-                div()
-                    .text_size(px(13.))
-                    .text_color(rgb(pal.muted))
-                    .child(info),
-            )
-            .when(matches!(d.mode, Mode::Unlock(_)), |s| {
-                let mut row = div().flex().flex_wrap().gap_1();
-                for (i, term) in NOTE_CHOICES.into_iter().enumerate() {
-                    let active = term == d.term;
-                    row = row.child(
-                        div()
-                            .id(("term", i))
-                            .px_2()
-                            .py_1()
-                            .rounded_md()
-                            .cursor_pointer()
-                            .text_size(px(13.))
-                            .border_1()
-                            .border_color(rgb(if active { pal.highlight } else { pal.line }))
-                            .when(active, |c| {
-                                c.bg(rgb(pal.active)).text_color(rgb(pal.highlight))
-                            })
-                            .hover(move |c| c.bg(rgb(pal.active)))
-                            .on_click(cx.listener(move |v, _, _, cx| {
-                                if let Some(d) = v.io.dialog.as_mut() {
-                                    d.term = term;
-                                    v.io.refocus = true;
-                                    cx.notify()
-                                }
-                            }))
-                            .child(crate::tr(session::term_label(term))),
-                    );
+            .map(|s| {
+                if unlock {
+                    s.when_some(d.input.as_ref(), |s, e| s.child(field(e)))
+                        .child(
+                            div().flex().flex_col().gap_2()
+                                .child(description)
+                                .child(self.unlock_duration(d.term, available < 384., pal, cx)),
+                        )
+                } else {
+                    s.child(description)
                 }
-                s.child(row)
             })
             .when_some(d.current.as_ref(), |s, e| {
                 s.child(div().text_color(rgb(pal.muted)).child(crate::tr("Текущий пароль"))).child(field(e))
@@ -1121,7 +1163,7 @@ impl MapView {
             .when(d.again.is_some(), |s| {
                 s.child(div().text_color(rgb(pal.muted)).child(crate::tr("Новый пароль")))
             })
-            .when_some(d.input.as_ref(), |s, e| s.child(field(e)))
+            .when_some(d.input.as_ref().filter(|_| !unlock), |s, e| s.child(field(e)))
             .when(matches!(d.mode,Mode::Rename(_)),|s|{
                 let status=if self.io.auto.error.is_some(){"Не удалось сохранить черновик"}
                     else if self.io.auto.staged(){"Черновик сохранён · Esc отменит правку"}
@@ -1143,18 +1185,32 @@ impl MapView {
                 let changing = matches!(&d.mode,Mode::Password(e) if e.op == Operation::Change);
                 if changing || !saved || status.is_some_and(|s|s.message.is_some()){
                     let checked=d.remember;
+                    let label = crate::tr(if changing {
+                        "Запомнить новый ключ на устройстве"
+                    } else if saved {
+                        "Обновить ключ при входе"
+                    } else {
+                        "Запомнить на этом устройстве"
+                    });
                     options=options.child(div().id("remember-device").cursor_pointer().flex().items_center().gap_2()
+                        .role(accesskit::Role::CheckBox)
+                        .aria_label(label.clone())
+                        .aria_toggled(checked.into())
                         .py_1().text_size(px(13.)).hover(move|e|e.text_color(rgb(pal.highlight)))
                         .on_click(cx.listener(|v,_,_,cx|{
                             if let Some(d)=v.io.dialog.as_mut(){d.remember=!d.remember;v.io.refocus=true;cx.notify();}
                         }))
                         .child(div().size(px(16.)).flex().items_center().justify_center().rounded_sm().border_1()
                             .border_color(rgb(if checked{pal.highlight}else{pal.muted})).when(checked,|c|c.bg(rgb(pal.active)).text_color(rgb(pal.highlight)).child("✓")))
-                        .child(crate::tr(if changing{"Запомнить новый ключ на устройстве"}else if saved{"Обновить ключ при входе"}else{"Запомнить на этом устройстве"})));
+                        .child(label));
                 }
                 if d.remember {
                     if let Some(checked)=d.touch_id {
+                        let label = crate::tr("Требовать Touch ID");
                         options=options.child(div().id("require-touch-id").cursor_pointer().flex().items_center().gap_2()
+                            .role(accesskit::Role::CheckBox)
+                            .aria_label(label.clone())
+                            .aria_toggled(checked.into())
                             .py_1().text_size(px(13.)).hover(move|e|e.text_color(rgb(pal.highlight)))
                             .on_click(cx.listener(|v,_,_,cx|{
                                 if let Some(d)=v.io.dialog.as_mut() && d.remember {
@@ -1165,7 +1221,7 @@ impl MapView {
                             }))
                             .child(div().size(px(16.)).flex().items_center().justify_center().rounded_sm().border_1()
                                 .border_color(rgb(if checked{pal.highlight}else{pal.muted})).when(checked,|c|c.bg(rgb(pal.active)).text_color(rgb(pal.highlight)).child("✓")))
-                            .child(crate::tr("Требовать Touch ID")));
+                            .child(label));
                     }
                     options=options.child(div().text_size(px(12.)).text_color(rgb(pal.muted))
                         .child(crate::tr(if d.touch_id==Some(true) {
@@ -1201,6 +1257,7 @@ impl MapView {
                 card.child(
                     div()
                         .flex()
+                        .flex_wrap()
                         .gap_1()
                         .items_center()
                         .when(matches!(d.mode, Mode::ConfirmClose), |r| {
@@ -1222,7 +1279,20 @@ impl MapView {
                             pal,
                             cx,
                         ))
-                        .child(button("ok-io", confirm, Action::DialogOk, true, pal, cx)),
+                        .child(
+                            button("ok-io", confirm, Action::DialogOk, true, pal, cx).when(
+                                unlock,
+                                |b| {
+                                    b.h(px(32.))
+                                        .px_4()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .bg(rgb(pal.text))
+                                        .text_color(rgb(pal.bg))
+                                        .hover(move |b| b.bg(rgb(pal.highlight)))
+                                        .active(move |b| b.bg(rgb(pal.text)))
+                                },
+                            ),
+                        ),
                 ),
             )
             .into_any_element()

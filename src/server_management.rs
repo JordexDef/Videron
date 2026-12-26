@@ -63,10 +63,9 @@ pub(super) enum Outcome {
 impl Work {
     pub(super) fn label(&self) -> &'static str {
         match self {
-            Self::Open(_) | Self::List(_) | Self::Existing(..) => {
-                "Проверяю папку и загружаю записи…"
-            }
-            Self::Publish(_) => "Публикую пространство…",
+            Self::List(_) => "Ищу рабочие копии проекта…",
+            Self::Open(_) | Self::Existing(..) => "Проверяю папку и загружаю историю проекта…",
+            Self::Publish(_) => "Отправляю проект и его историю…",
             Self::Create(..) | Self::StartEmpty(..) => "Создаю проект и рабочую копию…",
             Self::Rename(..) => "Меняю название на сервере…",
             Self::Delete(_) => "Удаляю проект с сервера…",

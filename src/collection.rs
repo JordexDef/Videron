@@ -126,45 +126,49 @@ impl MapView {
                             .into_any_element(),
                     )
                 };
-                div()
-                    .id(id)
-                    .mx(px(12.))
-                    .h(px(34.))
-                    .flex_shrink_0()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .px(px(11.))
-                    .rounded_md()
-                    .cursor_pointer()
-                    .when(active, |d| d.bg(rgb(pal.active)))
-                    .hover(move |d| d.bg(rgb(pal.active)))
-                    .child(
-                        div()
-                            .w(px(17.))
-                            .flex_shrink_0()
-                            .flex()
-                            .justify_center()
-                            .child(icon),
-                    )
-                    .child(
-                        div()
-                            .truncate()
-                            .min_w_0()
-                            .flex_1()
-                            .text_size(px(13.))
-                            .child(tr(scope.label())),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(pal.muted))
-                            .child(number.to_string()),
-                    )
-                    .on_click(cx.listener(move |v, _, w, cx| {
-                        v.act(Action::Browse(Browse::Collection(scope)), w, cx)
-                    }))
-                    .into_any_element()
+                crate::accessible_button(
+                    div().id(id),
+                    id,
+                    format!("{} · {number}", tr(scope.label())).into(),
+                )
+                .aria_toggled(active.into())
+                .mx(px(12.))
+                .h(px(34.))
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .px(px(11.))
+                .rounded_md()
+                .cursor_pointer()
+                .when(active, |d| d.bg(rgb(pal.active)))
+                .hover(move |d| d.bg(rgb(pal.active)))
+                .child(
+                    div()
+                        .w(px(17.))
+                        .flex_shrink_0()
+                        .flex()
+                        .justify_center()
+                        .child(icon),
+                )
+                .child(
+                    div()
+                        .truncate()
+                        .min_w_0()
+                        .flex_1()
+                        .text_size(px(13.))
+                        .child(tr(scope.label())),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(pal.muted))
+                        .child(number.to_string()),
+                )
+                .on_click(cx.listener(move |v, _, w, cx| {
+                    v.act(Action::Browse(Browse::Collection(scope)), w, cx)
+                }))
+                .into_any_element()
             })
             .collect()
     }

@@ -147,22 +147,31 @@ impl MapView {
     }
 
     pub(super) fn open_server(&mut self, pair: bool, w: &mut Window, cx: &mut Context<Self>) {
+        let existing_address = if matches!(self.library.page, Page::Server)
+            && self.library.server.password.is_some()
+        {
+            self.library.name.clone()
+        } else {
+            None
+        };
         self.library.page = Page::Server;
         let Some(dir) = self.server_dir() else {
             self.io.error = Some(Error::Settings.message());
             return;
         };
+        let dark = self.dark(w);
         let state = &mut self.library.server;
         if state.access.is_some() || state.busy {
             self.focus.focus(w, cx);
             return;
         }
-        let pref = Prefs::load(&dir);
         state.pair = pair;
         state.error = None;
-        state.strict = pref.strict;
-        let dark = self.dark(w);
-        let name = field(Some(pref.address), dark, cx);
+        let name = existing_address.unwrap_or_else(|| {
+            let pref = Prefs::load(&dir);
+            state.strict = pref.strict;
+            field(Some(pref.address), dark, cx)
+        });
         let password = field(None, dark, cx);
         if pair || !name.read(cx).as_str().is_empty() {
             password.read(cx).focus_handle(cx).focus(w, cx)

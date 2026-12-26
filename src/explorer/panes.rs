@@ -251,7 +251,7 @@ impl MapView {
                     .child(button(
                         "show-art",
                         "Показать на карте",
-                        Action::Browse(Browse::List(false)),
+                        Action::Browse(self.folder_map_action()),
                         false,
                         pal,
                         cx,

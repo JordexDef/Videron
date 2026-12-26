@@ -8,6 +8,8 @@ use stage_button::{Button as StageButton, Kind as StageControl};
 #[cfg(feature = "screenshots")]
 pub(crate) use stage_button::{DOTS, OPACITY};
 
+const GRID_GRIP_HINT: &str = "Нажмите, чтобы изменить размер. Потяните, чтобы переместить.";
+
 // Keep the demo, or a separately opened grid file, independent of the
 // editable folders example. Switching scenes retains both undo journals.
 pub(super) struct Workspace {
@@ -169,9 +171,9 @@ impl Geometry {
         .into_iter()
         .flatten()
     }
-    fn hit(self, id: u64, local: Pos, track: bool) -> Option<Hover> {
+    fn hit(self, grid: &Grid, local: Pos, resize: bool) -> Option<Hover> {
         let mut hit = Hover {
-            id,
+            id: grid.id,
             handle: None,
             column: None,
             insert: None,
@@ -224,8 +226,11 @@ impl Geometry {
         {
             return None;
         }
+        if !resize {
+            return Some(hit);
+        }
         for k in self.handles() {
-            if track && k == Handle::Columns {
+            if !grid.stages.is_empty() && k == Handle::Columns {
                 continue;
             }
             let delta = local - self.grip(k);
@@ -395,11 +400,17 @@ impl Drag {
         })
     }
 }
-fn hit_grid(grids: &[Grid], cam: Camera, local: Pos, creating: bool) -> Option<Hover> {
+fn hit_grid(
+    grids: &[Grid],
+    cam: Camera,
+    local: Pos,
+    creating: bool,
+    resize: impl Fn(&Grid) -> bool,
+) -> Option<Hover> {
     let point = cam.world(local);
     let mut padding = None;
     for g in grids.iter().rev() {
-        let Some(mut hit) = Geometry::new(g, cam).hit(g.id, local, !g.stages.is_empty()) else {
+        let Some(mut hit) = Geometry::new(g, cam).hit(g, local, resize(g)) else {
             continue;
         };
         if hit.handle.is_some() || hit.insert.is_some() {
@@ -423,6 +434,21 @@ fn hit_grid(grids: &[Grid], cam: Camera, local: Pos, creating: bool) -> Option<H
 }
 
 impl MapView {
+    fn grid_active(&self, id: u64) -> bool {
+        self.visible_grid() == Some(id)
+            || self
+                .drawing
+                .box_targets
+                .as_ref()
+                .is_some_and(|targets| targets.grid == Some(id))
+    }
+
+    fn show_resize_handles(&self, grid: &Grid, active: bool, hovered: bool) -> bool {
+        self.draft.is_none()
+            && self.stage_popup.is_none()
+            && (active || hovered && !grid.stages.is_empty())
+    }
+
     pub(super) fn grid_hint(&self) -> Option<&'static str> {
         if self.idx < FOLDERS || self.listing() || self.grid_drag.is_some() || self.draft.is_some()
         {
@@ -444,6 +470,9 @@ impl MapView {
                 Some(Handle::Move) if h.column.is_some() && g.cols > 1 => {
                     "Двойной щелчок — название, правая кнопка — меню"
                 }
+                Some(Handle::Move) if g.stages.is_empty() && !self.grid_active(g.id) => {
+                    GRID_GRIP_HINT
+                }
                 Some(Handle::Move) => "Переместить всю сетку",
                 _ => return None,
             };
@@ -461,6 +490,7 @@ impl MapView {
             map.scene.camera,
             local,
             !self.drawing.open && self.connect.is_none() && self.library.profile.is_some(),
+            |g| self.show_resize_handles(g, self.grid_active(g.id), true),
         )
     }
     pub(super) fn begin_grid_drag(&mut self, hit: Hover, local: Pos) -> bool {
@@ -644,13 +674,7 @@ impl MapView {
             {
                 continue;
             }
-            let active = editable
-                && (self.visible_grid() == Some(g.id)
-                    || self
-                        .drawing
-                        .box_targets
-                        .as_ref()
-                        .is_some_and(|targets| targets.grid == Some(g.id)));
+            let active = editable && self.grid_active(g.id);
             let selected_slot = match self.explorer.row_menu.as_ref() {
                 Some(menu) if editable => menu.slot(g.id),
                 Some(_) => None,
@@ -683,11 +707,22 @@ impl MapView {
             if let Some(ratio) = self.grid_metric(g.id) {
                 parts.push(map_metrics_ui::paint::grid_outline(lo, hi, ratio, pal));
             }
+            let grid_title = |width, height| {
+                block(title, width, height)
+                    .id(("grid-grip", g.id))
+                    .when(editable, |d| d.cursor(CursorStyle::OpenHand))
+                    .when(editable && !active && g.stages.is_empty(), |d| {
+                        d.tooltip(move |_, cx| {
+                            cx.new(move |_| library_tools::Hint(GRID_GRIP_HINT, pal))
+                                .into()
+                        })
+                    })
+            };
             if geo.named() {
                 let hot = active || hover.is_some_and(|h| h.handle == Some(Handle::Move));
                 let fg = if hot { pal.highlight } else { pal.text };
                 parts.push(
-                    block(title, geo.half_title * 2., 24.)
+                    grid_title(geo.half_title * 2., 24.)
                         .flex()
                         .gap_1()
                         .px_2()
@@ -699,7 +734,6 @@ impl MapView {
                         .bg(rgb(if hot { pal.active } else { pal.panel }))
                         .text_color(rgb(fg))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .when(editable, |d| d.cursor(CursorStyle::OpenHand))
                         .child(stage_button::dots(if hot { fg } else { pal.muted }, None))
                         .child(
                             div()
@@ -711,11 +745,7 @@ impl MapView {
                         .into_any_element(),
                 );
             } else if editable {
-                parts.push(
-                    block(title, 40., 20.)
-                        .cursor(CursorStyle::OpenHand)
-                        .into_any_element(),
-                );
+                parts.push(grid_title(40., 20.).into_any_element());
             }
             if geo.show_stages && title.y >= -45. {
                 let y = geo.header_y() + mid.y;
@@ -843,7 +873,7 @@ impl MapView {
                     );
                 }
             }
-            if editable && (active || hover.is_some()) && self.draft.is_none() && panel.is_none() {
+            if editable && self.show_resize_handles(g, active, hover.is_some()) {
                 if !active {
                     let span = hi - lo;
                     parts.push(
@@ -953,16 +983,20 @@ mod tests {
             center: p(0., 0.),
         };
         let dot = cam.screen(grids[0].position(0));
-        let margin = super::hit_grid(&grids[1..], cam, dot, true).unwrap();
+        let margin = super::hit_grid(&grids[1..], cam, dot, true, |_| false).unwrap();
         assert_eq!((margin.id, margin.handle, margin.empty), (2, None, None));
-        let hit = super::hit_grid(&grids, cam, dot, true).unwrap();
+        let hit = super::hit_grid(&grids, cam, dot, true, |_| false).unwrap();
         assert_eq!((hit.id, hit.empty), (1, Some(0)));
         assert_eq!(
-            super::hit_grid(&grids, cam, dot, false).unwrap().empty,
+            super::hit_grid(&grids, cam, dot, false, |_| false)
+                .unwrap()
+                .empty,
             None
         );
         let grip = Geometry::new(&grids[1], cam).grip(Handle::Pitch);
-        let resize = super::hit_grid(&grids, cam, grip, true).unwrap();
+        let hidden = super::hit_grid(&grids, cam, grip, true, |_| false).unwrap();
+        assert_eq!(hidden.handle, None);
+        let resize = super::hit_grid(&grids, cam, grip, true, |g| g.id == 2).unwrap();
         assert_eq!((resize.id, resize.handle), (2, Some(Handle::Pitch)));
     }
 
@@ -977,9 +1011,9 @@ mod tests {
             };
             let geo = Geometry::new(&g, cam);
             let at = geo.grip(Handle::Pitch);
-            assert_eq!(geo.hit(1, at, false).unwrap().handle, Some(Handle::Pitch));
+            assert_eq!(geo.hit(&g, at, true).unwrap().handle, Some(Handle::Pitch));
             assert_eq!(
-                geo.hit(1, cam.screen(g.position(0)), false).unwrap().handle,
+                geo.hit(&g, cam.screen(g.position(0)), true).unwrap().handle,
                 None
             );
             let mut d = Drag::new(&g, Handle::Pitch, at, cam);
@@ -1018,11 +1052,11 @@ mod tests {
             let geo = Geometry::new(&g, cam);
             let from = geo.grip(Handle::Stage(0));
             assert_eq!(
-                geo.hit(42, from, true).unwrap().handle,
+                geo.hit(&g, from, true).unwrap().handle,
                 Some(Handle::Stage(0))
             );
             assert_eq!(
-                geo.hit(42, geo.header(0), true).unwrap().handle,
+                geo.hit(&g, geo.header(0), true).unwrap().handle,
                 Some(Handle::Move)
             );
             let mut d = Drag::new(&g, Handle::Stage(0), from, cam);

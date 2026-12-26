@@ -238,6 +238,19 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn automatic_copy_keeps_the_same_path_when_reopened_via_a_system_alias() {
+        let home = tempfile::tempdir_in("/tmp").unwrap();
+        let profile = Profile::load_in(home.path()).unwrap();
+        let stage = Staged::new(home.path(), None).unwrap();
+        let file = Store::create_workspace(&stage.path(), "Test", None).unwrap();
+        let path = stage
+            .finish(home.path(), file.store.server_lineage().unwrap())
+            .unwrap();
+        assert_eq!(path, profile.checked_file(&path).unwrap());
+    }
+
     #[test]
     fn install_rechecks_folder_and_preserves_a_file_created_during_transfer() {
         let profile = tempdir().unwrap();

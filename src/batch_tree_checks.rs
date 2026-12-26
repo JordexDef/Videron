@@ -192,6 +192,20 @@ async fn tree_batch(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     batch_selected(h, cx, &["one", "two", "three"], &[]);
     choose(cx, "two", true, true, false);
     batch_selected(h, cx, &["one", "three"], &[]);
+    let list_scroll = h
+        .read_with(cx, |v, _| v.explorer.list_scroll.clone())
+        .unwrap();
+    for action in [Browse::List(true), Browse::ToggleTree, Browse::ToggleTree] {
+        browse(cx, action);
+        batch_selected(h, cx, &["one", "three"], &[]);
+        h.read_with(cx, |v, _| {
+            assert!(std::rc::Rc::ptr_eq(
+                &list_scroll.0,
+                &v.explorer.list_scroll.0
+            ));
+        })
+        .unwrap();
+    }
     if dark {
         capture(h, cx, "tree-batch-list").await;
     }

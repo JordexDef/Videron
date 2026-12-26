@@ -27,6 +27,9 @@ try {
     if ($Headless) {
         # CI has no interactive desktop. Reuse the release dependencies for packaging.
         cargo test --locked --release --lib --test profile --test legacy_history
+        if ($LASTEXITCODE) {throw 'Library or profile tests failed.'}
+        # These UI tests check layout and keyboard routing without opening a window.
+        cargo test --locked --release --bin videron-map -- editor::bar::layout_tests editor::input::motion_tests ink_text::tests library_panel::help::tests shortcuts::tests
     } else {
         cargo test --locked
     }

@@ -245,7 +245,8 @@ impl MapView {
                             w,
                             cx,
                         ),
-                        _ => self.act(Action::Browse(Browse::List(key == "2")), w, cx),
+                        "1" => self.act(Action::Browse(self.folder_map_action()), w, cx),
+                        _ => self.act(Action::Browse(Browse::List(true)), w, cx),
                     }
                 }
                 w.prevent_default();

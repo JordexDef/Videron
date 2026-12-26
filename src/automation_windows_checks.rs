@@ -87,7 +87,7 @@ async fn automation_windows_checks(h: WindowRef, cx: &mut AsyncApp, theme: &str)
             .env("VD_UIA_SECOND", crate::tr("Повторите пароль").to_string())
             .env("VD_UIA_DOWN", moved("2"))
             .env("VD_UIA_UP", moved("1"))
-            .env("VD_UIA_OPEN", crate::tr("Проверяю папку и загружаю записи…").as_ref())
+            .env("VD_UIA_OPEN", crate::tr("Проверяю папку и загружаю историю проекта…").as_ref())
             .env("VD_UIA_CREATE", crate::tr("Создаю проект и рабочую копию…").as_ref())
             .env("VD_UIA_RELOCATE", crate::tr("Переношу проект и историю…").as_ref())
             .creation_flags(0x08000000) // CREATE_NO_WINDOW
@@ -260,7 +260,7 @@ fn inspect_dialog(h: WindowRef, cx: &mut AsyncApp, phase: &str, next: &str) {
                     v.library.page = Page::Server;
                     form.job = Some(Default::default());
                     form.status = if next == "open" {
-                        "Проверяю папку и загружаю записи…"
+                        "Проверяю папку и загружаю историю проекта…"
                     } else {
                         "Создаю проект и рабочую копию…"
                     };
