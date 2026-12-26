@@ -8,6 +8,14 @@ To keep contents private from the first upload, select **Encrypt space** before 
 
 Encryption includes earlier automatic and manual server backups. To include [maintenance archives](#managed-backups), register their directory before enabling encryption. After confirmation, check **Connection details → Server data**. On each other computer, choose **Sync settings… → Enter space password…** to encrypt its working copy and resume sync. [Space encryption and offline edits](guide.md#encryption)
 
+## Batched history transfers
+
+During checkout and synchronization, compatible clients transfer up to 128 history files in one request. A packet including record framing is limited to 4 MiB. Larger files travel individually. Objects arrive before revision manifests. Existing records stay immutable. After interruption the client checks the index for missing records again.
+
+Both the server and the client must support batches. Older versions continue to use individual file transfers. If a reverse proxy sits in front of the service, allow POST and PUT on `/v1/batch` and `/v1/projects/{id}/batch` and forward the Videron headers. Direct connections and the built-in tunnel need no extra configuration.
+
+Updating the server leaves project history and backup retention unchanged. Before updating, stop the service and copy the data directory and any external backup archives. Keep the existing startup options and data path.
+
 ## Install on Linux
 
 Use a Linux VPS or a home virtual machine running systemd, such as Debian or Ubuntu Server. Run `uname -m` to check its architecture. Download the matching archive and extract it on the server, then change to the directory containing `install.sh` and `videron-sync`. [Linux x86_64](https://github.com/JordexDef/Videron/releases/download/v0.56.2/Videron-Sync-0.56.2-linux-amd64.tar.gz) · [Linux aarch64](https://github.com/JordexDef/Videron/releases/download/v0.56.2/Videron-Sync-0.56.2-linux-arm64.tar.gz)

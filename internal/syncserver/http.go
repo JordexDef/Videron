@@ -149,7 +149,7 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		defer p.active.Done()
 		s = p.data
-		if route == "main" || route == "file" || route == "protect" || route == "backups" {
+		if route == "main" || route == "file" || route == "batch" || route == "protect" || route == "backups" {
 			// Cancel a stalled transfer so its open file doesn't hold up physical
 			// deletion (particularly on Windows). Wait for the hook before reuse
 			// of the HTTP connection or response writer.
@@ -157,11 +157,12 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			stop := context.AfterFunc(p.stop, func() {
 				defer close(done)
 				controller := http.NewResponseController(w)
-				if r.Method == http.MethodPut {
+				if r.Method == http.MethodGet || route == "batch" {
+					_ = controller.SetWriteDeadline(time.Now())
+				}
+				if r.Method == http.MethodPut || route == "batch" {
 					_ = controller.SetReadDeadline(time.Now())
 					_ = r.Body.Close()
-				} else if r.Method == http.MethodGet {
-					_ = controller.SetWriteDeadline(time.Now())
 				}
 			})
 			defer func() {
@@ -214,8 +215,11 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "cannot read index", 500)
 			return
 		}
+		w.Header().Set("X-Videron-Batch", "1")
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(index)
+	case "batch":
+		s.serveBatch(w, r)
 	case "main", "file":
 		if r.Method != http.MethodGet && r.Method != http.MethodPut {
 			w.Header().Set("Allow", "GET, PUT")
@@ -235,13 +239,12 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "one path required", 400)
 				return
 			}
-			t.path = values[0]
-			match := apiBlob.FindStringSubmatch(t.path)
-			if match == nil {
+			var ok bool
+			t, ok = recordTarget(values[0])
+			if !ok {
 				http.Error(w, "invalid version path", 400)
 				return
 			}
-			t.lineage, t.name = match[1], match[2]+"-"+match[3]+".json"
 			if err := s.restoreDigest(t.path); err != nil {
 				writePublicationError(w, err)
 				return
@@ -307,7 +310,7 @@ func syncRoute(path string) (route, projectID string) {
 		}
 	}
 	switch route {
-	case "index", "events", "main", "file", "protect", "backups":
+	case "index", "events", "main", "file", "batch", "protect", "backups":
 		return route, projectID
 	}
 	return "", ""
@@ -359,6 +362,14 @@ func (s *store) events(w http.ResponseWriter, r *http.Request) {
 type target struct {
 	main                bool
 	lineage, path, name string
+}
+
+func recordTarget(path string) (target, bool) {
+	m := apiBlob.FindStringSubmatch(path)
+	if m == nil {
+		return target{}, false
+	}
+	return target{path: path, lineage: m[1], name: m[2] + "-" + m[3] + ".json"}, true
 }
 
 func (s *store) get(w http.ResponseWriter, r *http.Request, t target) {
@@ -477,21 +488,31 @@ func (s *store) put(w http.ResponseWriter, r *http.Request, t target) {
 		http.Error(w, "invalid encrypted upload", http.StatusConflict)
 		return
 	}
+	status, reason := s.publishUpload(r, t, name, hash, salt)
+	if status == http.StatusGone {
+		writeGone(w)
+		return
+	}
+	if status != http.StatusNoContent {
+		http.Error(w, reason, status)
+		return
+	}
+	w.Header().Set("ETag", strconv.Quote(hash))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// Each record, whether sent alone or in a batch, goes through the same
+// revocation check, conditional publication, indexing and durability barrier.
+func (s *store) publishUpload(r *http.Request, t target, name, hash string, salt []byte) (int, string) {
 	finish, allowed := beginDeviceCommit(r)
 	if !allowed {
-		http.Error(w, "authentication required", http.StatusUnauthorized)
-		return
+		return http.StatusUnauthorized, "authentication required"
 	}
 	defer finish()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if status = s.checkPut(r, t); status != 0 {
-		if status == http.StatusGone {
-			writeGone(w)
-			return
-		}
-		http.Error(w, http.StatusText(status), status)
-		return
+	if status := s.checkPut(r, t); status != 0 {
+		return status, http.StatusText(status)
 	}
 	existing := s.files[t.path]
 	if t.main {
@@ -499,17 +520,13 @@ func (s *store) put(w http.ResponseWriter, r *http.Request, t target) {
 		t.name = "main-" + t.lineage
 	}
 	if existing == hash {
-		w.Header().Set("ETag", strconv.Quote(hash))
-		w.WriteHeader(http.StatusNoContent)
-		return
+		return http.StatusNoContent, ""
 	}
 	if !t.main && existing != "" {
-		http.Error(w, "immutable version already exists", 409)
-		return
+		return http.StatusConflict, "immutable version already exists"
 	}
-	if err = s.root.Rename(name, t.name); err != nil {
-		http.Error(w, "cannot publish upload", 500)
-		return
+	if err := s.root.Rename(name, t.name); err != nil {
+		return http.StatusInternalServerError, "cannot publish upload"
 	}
 	if t.main {
 		s.main, s.lineage, s.protectionSalt = hash, t.lineage, salt
@@ -521,9 +538,7 @@ func (s *store) put(w http.ResponseWriter, r *http.Request, t target) {
 		s.announce()
 	}
 	if err := s.durability.publish(s.root, "."); err != nil {
-		http.Error(w, "cannot confirm stored file", 500)
-		return
+		return http.StatusInternalServerError, "cannot confirm stored file"
 	}
-	w.Header().Set("ETag", strconv.Quote(hash))
-	w.WriteHeader(http.StatusNoContent)
+	return http.StatusNoContent, ""
 }
