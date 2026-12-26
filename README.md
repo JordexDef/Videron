@@ -2,16 +2,12 @@
   <img src="docs/media/videron.svg" alt="Videron" width="100%">
 </h1>
 
-<p align="center"><strong>Rust · 0.1.0 Preview 1</strong><br>A native desktop client for your note map, built with Rust and GPUI.</p>
+<p align="center"><strong>Rust · 0.1.0 Preview 2</strong><br>A native desktop client for your note map, built with Rust and GPUI.</p>
 
 <p align="center">
-  <a href="https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.1/Videron-0.1.0-preview.1-windows-amd64.zip"><img src="docs/media/windows.svg" height="48" alt="Download for Windows x64 · ZIP"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.1">Release</a> ·
+  <a href="https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.2">Download Preview 2</a> ·
   <a href="docs/guide.md">Guide</a> ·
-  <a href="https://github.com/JordexDef/Videron/tree/go">Stable builds</a> ·
+  <a href="https://github.com/JordexDef/Videron/releases/latest">Stable builds</a> ·
   <a href="README.ru.md">Русский</a>
 </p>
 
@@ -27,15 +23,25 @@
 
 Connect notes with tags, open folders as smaller maps and zoom in to read a passage. Keep text, drawings and formulas together, then search your workspace offline.
 
-## Try the preview
+## Download Preview 2
 
-**Preview build.** Try it on a copy of your workspace. The [stable desktop app and Videron Sync server](https://github.com/JordexDef/Videron/tree/go) are on `go`.
+Choose the **desktop app** for your computer. You only need the server to host your own sync service.
 
-1. Download the Windows x64 ZIP and extract the whole folder.
-2. Run `Videron-Map.exe`. Keep `WebView2Loader.dll` next to it for HTML extensions.
-3. Press **Ctrl+N** to create a note, **Ctrl+K** to search, or **F1** for the keyboard guide.
+| Platform | Desktop app | Videron Sync server |
+|:--|:--|:--|
+| macOS · Apple silicon + Intel | [DMG](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-macOS.dmg) | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-macOS-universal.tar.gz) |
+| Windows · x64 | [ZIP](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-windows-amd64.zip) | [EXE](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-windows-amd64.exe) |
+| Windows · ARM64 | [ZIP](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-windows-arm64.zip) | [EXE](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-windows-arm64.exe) |
+| Linux · x64 | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-linux-amd64.tar.gz) | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-linux-amd64.tar.gz) |
+| Linux · ARM64 | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-linux-arm64.tar.gz) | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-linux-arm64.tar.gz) |
 
-<a href="https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.1">Release notes and SHA-256</a>
+[Release notes](https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.2) · [SHA-256 checksums](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/SHA256SUMS.txt) · [Stable release](https://github.com/JordexDef/Videron/releases/latest)
+
+**Try the preview on a copy.** Before syncing, back up the full server data directory and local workspaces, update all clients and read the [upgrade instructions](https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.2). Sync can automatically trim history to 64 versions. Earlier servers cannot open packed projects.
+
+- **macOS** — Open the DMG and drag Videron to Applications. This preview is signed ad hoc and has no Apple notarization. Gatekeeper may block the first launch.
+- **Windows** — Extract the full ZIP and run `Videron-Map.exe`. Keep `WebView2Loader.dll` next to it. The ARM64 build was cross-compiled and checked for the correct architecture. It still needs a launch test on ARM hardware and does not support dictation.
+- **Linux** — Extract the archive and run `./Videron-Map` from the extracted folder. Keep the `videron-voice` folder next to the executable.
 
 <details>
 <summary><strong>Map routes and canvas notes</strong></summary>
@@ -69,6 +75,8 @@ Connect notes with tags, open folders as smaller maps and zoom in to read a pass
 ## Development builds
 
 Rust desktop development happens on `main`. [GitHub Actions](https://github.com/JordexDef/Videron/actions?query=branch%3Amain) runs tests and packages Windows x64, Linux x64 and macOS builds after code changes. Sign in to GitHub and open a successful run to download the package and its SHA-256 checksum under **Artifacts**. These builds are for testing.
+
+[Windows and Linux ARM64 builds](https://github.com/JordexDef/Videron/actions/workflows/arm64.yml) run on demand in GitHub Actions.
 
 **[Mac builds](https://github.com/JordexDef/Videron/actions/workflows/macos.yml?query=branch%3Amain)** · Choose `arm64` for Apple silicon or `x86_64` for Intel. Extract the download and open the enclosed `Videron.zip`. Test builds are signed ad hoc without Developer ID or notarization.
 

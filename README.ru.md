@@ -2,16 +2,12 @@
   <img src="docs/media/videron.svg" alt="Videron" width="100%">
 </h1>
 
-<p align="center"><strong>Rust · 0.1.0 Preview 1</strong><br>Нативный клиент для работы с картой заметок на Rust и GPUI.</p>
+<p align="center"><strong>Rust · 0.1.0 Preview 2</strong><br>Нативный клиент для работы с картой заметок на Rust и GPUI.</p>
 
 <p align="center">
-  <a href="https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.1/Videron-0.1.0-preview.1-windows-amd64.zip"><img src="docs/media/windows.svg" height="48" alt="Скачать для Windows x64 · ZIP"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.1">Выпуск</a> ·
+  <a href="https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.2">Скачать Preview 2</a> ·
   <a href="docs/guide.ru.md">Справка</a> ·
-  <a href="https://github.com/JordexDef/Videron/blob/go/README.ru.md">Стабильные сборки</a> ·
+  <a href="https://github.com/JordexDef/Videron/releases/latest">Стабильные сборки</a> ·
   <a href="README.md">English</a>
 </p>
 
@@ -27,15 +23,25 @@
 
 Связывайте заметки тегами, открывайте папки как отдельные карты и приближайте их для чтения. Храните текст, рисунки и формулы вместе и ищите записи без подключения к сети.
 
-## Как начать
+## Скачать Preview 2
 
-**Предварительная сборка.** Попробуйте её на копии пространства. [Стабильное приложение и сервер Videron Sync](https://github.com/JordexDef/Videron/blob/go/README.ru.md) остаются в ветке `go`.
+Выберите **приложение** для своего компьютера. Сервер нужен только тем, кто сам размещает службу синхронизации.
 
-1. Скачайте ZIP для Windows x64 и распакуйте архив целиком.
-2. Запустите `Videron-Map.exe`. Оставьте рядом с ним `WebView2Loader.dll` для HTML-расширений.
-3. Нажмите **Ctrl+N**, чтобы создать заметку, **Ctrl+K** для поиска или **F1** для справки по клавишам.
+| Система | Приложение | Сервер Videron Sync |
+|:--|:--|:--|
+| macOS · Apple silicon + Intel | [DMG](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-macOS.dmg) | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-macOS-universal.tar.gz) |
+| Windows · x64 | [ZIP](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-windows-amd64.zip) | [EXE](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-windows-amd64.exe) |
+| Windows · ARM64 | [ZIP](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-windows-arm64.zip) | [EXE](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-windows-arm64.exe) |
+| Linux · x64 | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-linux-amd64.tar.gz) | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-linux-amd64.tar.gz) |
+| Linux · ARM64 | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-linux-arm64.tar.gz) | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-linux-arm64.tar.gz) |
 
-<a href="https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.1">Описание выпуска и контрольная сумма SHA-256</a>
+[Описание выпуска](https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.2) · [Контрольные суммы SHA-256](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/SHA256SUMS.txt) · [Стабильная версия](https://github.com/JordexDef/Videron/releases/latest)
+
+**Попробуйте на копии пространства.** Перед синхронизацией остановите сервер, сохраните полную копию его данных и локальных пространств, обновите все клиенты и прочитайте [порядок обновления](https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.2). При синхронизации история может автоматически сократиться до 64 версий. Старые серверы не читают упакованные проекты.
+
+- **macOS** — откройте DMG и перетащите Videron в «Программы». У сборки локальная подпись без нотариального заверения Apple. При первом запуске macOS может заблокировать приложение.
+- **Windows** — распакуйте весь ZIP и запустите `Videron-Map.exe`. Оставьте `WebView2Loader.dll` рядом с приложением. Для ARM64 проверена архитектура файлов. Запуск на устройстве с Windows ARM64 ещё не проверяли. Диктовка на этой платформе недоступна.
+- **Linux** — распакуйте архив и запустите `./Videron-Map` из этой папки. Оставьте каталог `videron-voice` рядом с приложением.
 
 <details>
 <summary><strong>Маршруты и холст</strong></summary>
@@ -69,6 +75,8 @@
 ## Сборки из исходников
 
 Разработка клиента на Rust идёт в `main`. После изменений кода [GitHub Actions](https://github.com/JordexDef/Videron/actions?query=branch%3Amain) запускает тесты и собирает архивы для Windows x64, Linux x64 и macOS. Войдите в GitHub, откройте успешный запуск и скачайте архив с контрольной суммой из **Artifacts**. Это тестовые сборки.
+
+[Сборки Windows и Linux для ARM64](https://github.com/JordexDef/Videron/actions/workflows/arm64.yml) запускаются вручную в GitHub Actions.
 
 **[Сборки для Mac](https://github.com/JordexDef/Videron/actions/workflows/macos.yml?query=branch%3Amain)** · Выберите `arm64` для Apple Silicon или `x86_64` для Intel. Внутри скачанного архива лежит `Videron.zip` с приложением. У тестовых сборок локальная подпись без Developer ID и нотариализации.
 
