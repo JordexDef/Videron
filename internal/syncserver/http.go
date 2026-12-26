@@ -131,7 +131,8 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, errProjectGone) {
 			// 0.46 verifies credentials using the default index before it can
 			// list named projects. Keep that discovery path read-only.
-			if projectID == "" && route == "index" && r.Method == http.MethodGet && r.Header.Get("X-Videron-Catalog-Version") != "2" {
+			if projectID == "" && route == "index" && r.Method == http.MethodGet &&
+				r.Header.Get("X-Videron-Catalog-Version") != "2" && !r.URL.Query().Has("audit") {
 				w.Header().Set("Content-Type", "application/json")
 				w.Write([]byte(`{"lineage":"","main":"","files":{},"cursor":"deleted"}`))
 			} else {
@@ -208,7 +209,15 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.events(w, r)
 			return
 		}
-		index, err := s.indexFor(r.URL.Query(), r.Header.Get("X-Videron-Window") == "1")
+		query := r.URL.Query()
+		audit := query.Has("audit")
+		var index []byte
+		var err error
+		if audit {
+			index, err = s.auditIndex(r)
+		} else {
+			index, err = s.indexFor(query, r.Header.Get("X-Videron-Window") == "1")
+		}
 		if errors.Is(err, errIndexChanged) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
@@ -224,6 +233,17 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			http.Error(w, "cannot read index", 500)
 			return
+		}
+		if audit {
+			// A grant can be revoked while the page is read. Recheck before
+			// releasing metadata, without delaying revocation on a slow client.
+			finish, ok := beginDeviceCommit(r)
+			if !ok {
+				http.Error(w, "authentication required", http.StatusUnauthorized)
+				return
+			}
+			finish()
+			w.Header().Set("X-Videron-Audit", "1")
 		}
 		w.Header().Set("X-Videron-Batch", "1")
 		w.Header().Set("X-Videron-Delta", "1")

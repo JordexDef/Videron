@@ -43,6 +43,7 @@ type store struct {
 	indexJSON        []byte            // immutable snapshot, invalidated on every successful publication
 	indexEpoch       string            // new on every open; a restart invalidates client cursors
 	paths            []string          // append-only within one epoch; reuses map keys for stable snapshot pagination
+	revisionCount    int               // number of revision paths, maintained alongside paths for paged inventory
 	cursor           string
 	changed          chan struct{}
 }
@@ -57,6 +58,9 @@ var errIndexPage = errors.New("invalid index page")
 func (s *store) addIndexFile(path, hash string) {
 	s.files[path] = hash
 	s.paths = append(s.paths, path)
+	if strings.Contains(path, "/revisions/") {
+		s.revisionCount++
+	}
 }
 
 func (s *store) indexPosition(cursor string) (int, bool) {

@@ -233,6 +233,7 @@ func (next *protection) replace(parent *os.Root, dir string, s *store) error {
 	s.lineage, s.main = lineage, next.main
 	s.indexJSON, s.indexEpoch, s.unhashed = nil, rand.Text(), nil
 	s.paths, s.files = make([]string, 0, len(next.files)), next.files
+	s.revisionCount = next.revisions
 	for path := range s.files {
 		s.paths = append(s.paths, path)
 	}

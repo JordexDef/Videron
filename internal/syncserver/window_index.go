@@ -37,6 +37,9 @@ func (s *store) advanceWindow(next historyWindow, drop map[string]string, retire
 		}
 		delete(s.files, path)
 		delete(s.unhashed, path)
+		if strings.Contains(path, "/revisions/") {
+			s.revisionCount--
+		}
 		if remember {
 			delta.removed = append(delta.removed, windowRemoval{path, i})
 		}

@@ -22,6 +22,12 @@ Back up the stopped service's data directory and external archives. Upgrade all 
 
 For reverse proxies allow GET and POST on `window`, and GET and PUT on `delta`, under both `/v1/` and `/v1/projects/{id}/`. Forward Videron and HTTP precondition headers. Plain projects can transfer changed ranges of a manifest. Fully encrypted workspaces transfer intact sealed manifests.
 
+## Review synchronized files
+
+An authorized client can request file metadata through the existing project index. Forward the query string on `GET /v1/index?audit=1&limit=2048` and `GET /v1/projects/{id}/index?audit=1&limit=2048`, including `snapshot` and `offset` on later pages. Preserve the `X-Videron-Audit` response header. If the inventory changes between pages, the server returns HTTP 409. Refresh the list to start again.
+
+The inventory includes the bootstrap file, revisions and data objects for the selected project. Sizes reflect the files as stored, including encryption overhead. Rolling backups, maintenance archives and local drafts are separate. Access follows the permissions of the current server connection. Several devices using the same server account may see the same projects.
+
 ## Install on Linux
 
 Use a Linux VPS or a home virtual machine running systemd, such as Debian or Ubuntu Server. Run `uname -m` to check its architecture. Download the matching archive and extract it on the server, then change to the directory containing `install.sh` and `videron-sync`. [Linux x86_64](https://github.com/JordexDef/Videron/releases/download/v0.56.2/Videron-Sync-0.56.2-linux-amd64.tar.gz) · [Linux aarch64](https://github.com/JordexDef/Videron/releases/download/v0.56.2/Videron-Sync-0.56.2-linux-arm64.tar.gz)
