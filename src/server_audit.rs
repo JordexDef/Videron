@@ -36,6 +36,7 @@ pub(crate) enum Action {
     Enter,
     Select(Project),
     Refresh,
+    ToggleDetails,
     Toggle(Group),
     Inspect(Group, usize),
     CopyName,
@@ -48,6 +49,7 @@ pub(crate) struct Details {
     pub project: Project,
     pub result: Option<Result<Arc<Audit>, Error>>,
     pub breakdown: Option<([u8; 32], Breakdown)>,
+    pub expanded: bool,
     pub group: Option<Group>,
     pub selected: Option<usize>,
     pub copied: bool,
@@ -84,8 +86,21 @@ impl Panel {
         selection.result.as_ref()?.as_ref().ok().map(Arc::as_ref)
     }
 
+    fn toggle_details(&mut self) {
+        if let Some(details) = self.details.as_mut()
+            && let Some(Ok(files)) = &details.result
+            && files.count() > 0
+        {
+            details.expanded = !details.expanded;
+            details.group = None;
+            details.selected = None;
+            details.copied = false;
+        }
+    }
+
     fn toggle(&mut self, group: Group) {
         if let Some(details) = self.details.as_mut()
+            && details.expanded
             && let Some(Ok(files)) = &details.result
             && !group.records(files).is_empty()
         {
@@ -184,6 +199,7 @@ impl MapView {
                 self.library.server.audit.as_mut().unwrap().entered = true;
             }
             Action::Enter => {}
+            Action::ToggleDetails => self.library.server.audit.as_mut().unwrap().toggle_details(),
             Action::Toggle(group) => self.library.server.audit.as_mut().unwrap().toggle(group),
             Action::Inspect(group, index) => {
                 if let Some(details) = self.library.server.audit.as_mut().unwrap().details.as_mut()
@@ -313,8 +329,13 @@ impl MapView {
                 cx.notify()
             });
         });
+        let expanded = panel
+            .details
+            .as_ref()
+            .is_some_and(|d| d.project == project && d.expanded);
         panel.details = Some(Details {
             project,
+            expanded,
             cancel,
             request: Some(request),
             result: None,
@@ -356,6 +377,7 @@ mod tests {
         };
         Details {
             project: entry("Workspace"),
+            expanded: false,
             result: Some(Ok(Arc::new(audit))),
             breakdown: None,
             group: None,
@@ -391,6 +413,9 @@ mod tests {
             ..Default::default()
         };
         panel.toggle(Group::Objects);
+        assert!(panel.details.as_ref().unwrap().group.is_none());
+        panel.toggle_details();
+        panel.toggle(Group::Objects);
         let selected = panel.details.as_mut().unwrap();
         selected.selected = Some(1);
         assert_eq!(selected.file().unwrap().bytes, Some(4));
@@ -405,6 +430,14 @@ mod tests {
         let files = panel.current(&target).unwrap();
         assert_eq!(Group::Objects.bytes(files), Some(11));
         assert_eq!(Group::Revisions.bytes(files), Some(8));
+        panel.toggle(Group::Objects);
+        let selected = panel.details.as_mut().unwrap();
+        selected.selected = Some(0);
+        selected.copied = true;
+        panel.toggle_details();
+        let closed = panel.details.as_ref().unwrap();
+        assert!(!closed.expanded && !closed.copied);
+        assert!(closed.group.is_none() && closed.selected.is_none());
     }
 
     #[test]

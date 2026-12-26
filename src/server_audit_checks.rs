@@ -43,7 +43,9 @@ async fn verify_server_audit(h: WindowRef, cx: &mut AsyncApp) {
             files.revisions.len() + files.objects.len() + 1
         );
         assert!(files.bytes.is_some_and(|n| n > 0));
-        let (_, usage) = details.breakdown.expect("matching verified server inventory");
+        let (_, usage) = details
+            .breakdown
+            .expect("matching verified server inventory");
         assert_eq!(usage.notes, 1);
         assert_eq!(usage.previous + 1, files.revisions.len());
         assert_eq!(usage.note_data.files, 1);
@@ -51,6 +53,24 @@ async fn verify_server_audit(h: WindowRef, cx: &mut AsyncApp) {
         true
     };
     wait_for(h, cx, "server audit", loaded).await;
+    let expanded = |cx: &mut AsyncApp| {
+        h.read_with(cx, |v, _| {
+            v.library
+                .server
+                .audit
+                .as_ref()
+                .unwrap()
+                .details
+                .as_ref()
+                .unwrap()
+                .expanded
+        })
+        .unwrap()
+    };
+    assert!(!expanded(cx));
+    capture(h, cx, "server-audit-summary").await;
+    send(cx, Op::ToggleDetails);
+    assert!(expanded(cx));
     send(cx, Op::Toggle(Group::Objects));
     send(cx, Op::Inspect(Group::Objects, 0));
     h.read_with(cx, |v, _| {
@@ -69,8 +89,11 @@ async fn verify_server_audit(h: WindowRef, cx: &mut AsyncApp) {
     capture(h, cx, "server-audit-files").await;
     send(cx, Op::Refresh);
     wait_for(h, cx, "refreshed inventory", loaded).await;
+    assert!(expanded(cx));
     send(cx, Op::Toggle(Group::Revisions));
     capture(h, cx, "server-audit-history").await;
+    send(cx, Op::ToggleDetails);
+    assert!(!expanded(cx));
     send(cx, Op::Backups(entry.clone()));
     wait_for(h, cx, "backup catalog from server audit", |v| {
         let p = v.library.server.backups.as_ref().unwrap();

@@ -30,6 +30,23 @@ fn card(p: Palette) -> Div {
         .border_color(rgb(p.line))
 }
 
+fn version_count(n: usize) -> String {
+    crate::quantity(n, ["версия", "версии", "версий"])
+}
+
+fn summary_row(id: &'static str, key: &'static str, value: String) -> impl IntoElement {
+    let label = crate::tr(key);
+    row()
+        .id(id)
+        .role(accesskit::Role::Label)
+        .aria_label(format!("{label} · {value}"))
+        .min_h(px(24.))
+        .justify_between()
+        .flex_wrap()
+        .child(label)
+        .child(div().font_weight(FontWeight::SEMIBOLD).child(value))
+}
+
 fn usage_table(data: Breakdown, locale: &str, p: Palette) -> Div {
     let count = |n| grouped_count(n, locale);
     let mut table = card(p)
@@ -44,31 +61,16 @@ fn usage_table(data: Breakdown, locale: &str, p: Palette) -> Div {
         )
         .child(divider(p));
     for (label, usage) in [
-        (
-            crate::tr_format("Заметки · {count}", &[("count", &count(data.notes))]),
-            data.note_data,
-        ),
-        (
-            crate::tr_format(
-                "Прошлые версии · {count}",
-                &[("count", &count(data.previous))],
-            ),
-            data.history,
-        ),
-        (
-            crate::tr("Фрагменты вложений и текста").to_string(),
-            data.fragments,
-        ),
-        (crate::tr("Карта и папки").to_string(), data.map),
-        (
-            crate::tr("Прочие и служебные данные").to_string(),
-            data.other,
-        ),
+        ("Заметки", data.note_data),
+        ("История", data.history),
+        ("Фрагменты вложений и текста", data.fragments),
+        ("Карта и папки", data.map),
+        ("Прочие и служебные данные", data.other),
     ] {
         table = table.child(
             row()
                 .min_h(px(21.))
-                .child(div().min_w_0().flex_1().child(label))
+                .child(div().min_w_0().flex_1().child(crate::tr(label)))
                 .child(
                     sub(p)
                         .w(px(66.))
@@ -249,120 +251,51 @@ impl MapView {
     ) -> Div {
         let locale = self.library.language.locale();
         let state = &self.library.server;
-        if let (Some(disk_files), Some(disk_bytes), Some(containers)) =
-            (files.disk_files, files.disk_bytes, files.container_count)
-        {
-            body = body.child(
-                card(p)
-                    .px_3()
-                    .py_2()
-                    .gap_1()
-                    .child(
-                        row()
-                            .justify_between()
-                            .flex_wrap()
-                            .child(heading().child(crate::tr_format(
-                                "Файлов на диске · {count}",
-                                &[("count", &grouped_count(disk_files, locale))],
-                            )))
-                            .child(heading().child(size(disk_bytes, locale))),
-                    )
-                    .child(sub(p).child(crate::tr_format(
-                        "Из них контейнеров · {count}",
-                        &[("count", &grouped_count(containers, locale))],
-                    ))),
-            );
-        }
-        let count = grouped_count(files.count(), locale);
-        body = body.child(
-            row()
-                .justify_between()
-                .flex_wrap()
-                .child(heading().child(crate::tr_format(
-                    "Записи проекта · {count}",
-                    &[("count", &count)],
-                )))
-                .when_some(files.bytes, |d, n| {
-                    d.child(heading().child(size(n, locale)))
-                }),
-        );
         if files.count() == 0 {
             body = body.child(sub(p).child(crate::tr("В проекте пока нет записей")));
         } else {
-            if files.bytes.is_none() {
-                body = body.child(
-                    sub(p).child(crate::tr("Эта версия сервера не сообщает размеры записей.")),
-                );
-            }
-            if files.bytes.is_some() {
-                let active = self
-                    .backup_link()
-                    .is_some_and(|link| link.id() == details.project.id);
-                if let Some((_, usage)) = details.breakdown.filter(|(version, _)| {
+            let active = self
+                .backup_link()
+                .is_some_and(|link| link.id() == details.project.id);
+            let usage = details
+                .breakdown
+                .filter(|(version, _)| {
                     active
                         && self
                             .io
                             .store
                             .as_ref()
                             .is_some_and(|store| store.server_version() == *version)
-                }) {
-                    body = body.child(usage_table(usage, locale, p))
-                        .child(sub(p).child(crate::tr("Общие записи учтены один раз. В прошлые версии входят только данные, которых уже нет в текущей.")));
-                } else {
-                    body = body.child(sub(p).child(crate::tr(if active {
-                        "Не удалось сверить записи с открытой копией. Завершите синхронизацию и обновите список."
-                    } else {
-                        "Чтобы увидеть состав проекта, откройте его на этом устройстве и дождитесь синхронизации."
-                    })));
-                }
+                })
+                .map(|(_, usage)| usage);
+            // The server lists the current revision too. Count revisions even
+            // when the working copy is unavailable for record classification.
+            let mut summary = card(p).px_3().py_2().gap_1();
+            if let Some(data) = usage {
+                summary = summary.child(summary_row(
+                    "audit-notes",
+                    "Заметки",
+                    grouped_count(data.notes, locale),
+                ));
             }
-            let mut tree = card(p).p_1().gap_1();
-            if let Some(main) = &files.main {
-                tree = tree.child(
-                    row()
-                        .h(px(32.))
-                        .px_2()
-                        .child(icon(Symbol::Map, p.muted))
-                        .child(div().min_w_0().flex_1().truncate().child(main.id.clone()))
-                        .child(sub(p).child(amount(main.bytes, locale))),
-                );
+            summary = summary.child(summary_row(
+                "audit-history",
+                "История",
+                version_count(files.revisions.len()),
+            ));
+            if let Some(bytes) = files.disk_bytes {
+                summary = summary.child(summary_row("audit-size", "На диске", size(bytes, locale)));
             }
-            for group in [Group::Revisions, Group::Objects] {
-                let (id, label) = match group {
-                    Group::Revisions => ("audit-revisions", "Версии проекта"),
-                    Group::Objects => ("audit-objects", "Записи данных"),
-                };
-                let rows = group.records(files);
-                if rows.is_empty() {
-                    continue;
-                }
-                let open = details.group == Some(group);
-                let label = crate::tr(label);
-                tree = tree.child(divider(p)).child(
-                    crate::accessible_button(
-                        button_for(id, Command::Audit(Act::Toggle(group)), p, cx),
-                        id,
-                        label.clone(),
-                    )
-                    .aria_expanded(open)
-                    .h(px(34.))
-                    .min_w_0()
-                    .child(sub(p).w(px(16.)).child(if open { "⌄" } else { "›" }))
-                    .child(div().flex_1().min_w_0().truncate().child(label))
-                    .child(sub(p).child(grouped_count(rows.len(), locale)))
-                    .child(
-                        sub(p)
-                            .min_w(px(76.))
-                            .text_right()
-                            .child(amount(group.bytes(files), locale)),
-                    ),
-                );
-                if open {
-                    tree = tree.child(self.audit_group(details, files.clone(), group, p, cx));
-                }
+            body = body.child(summary).child(
+                button("audit-details", Act::ToggleDetails, "Подробности", p, cx)
+                    .aria_expanded(details.expanded)
+                    .justify_start()
+                    .child(div().flex_1())
+                    .child(sub(p).child(if details.expanded { "⌄" } else { "›" })),
+            );
+            if details.expanded {
+                body = body.child(self.audit_records(details, files, usage, active, p, cx));
             }
-            body=body.child(tree)
-                .child(sub(p).child(crate::tr("При автоматической очистке остаётся до 64 версий. Резервные копии хранятся отдельно и в итог не входят.")));
         }
         let project = &details.project;
         if !state.audit_can_manage() {
@@ -401,6 +334,107 @@ impl MapView {
             .child(icon(Symbol::Trash, danger(p)))
             .child(crate::tr("Удалить проект…")),
         )
+    }
+
+    fn audit_records(
+        &self,
+        details: &Details,
+        files: &Arc<Audit>,
+        usage: Option<Breakdown>,
+        active: bool,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let locale = self.library.language.locale();
+        let mut body = div().flex().flex_col().gap_3();
+        if let (Some(disk_files), Some(containers)) = (files.disk_files, files.container_count) {
+            body = body.child(
+                row()
+                    .justify_between()
+                    .flex_wrap()
+                    .child(sub(p).child(crate::tr_format(
+                        "Файлов на диске · {count}",
+                        &[("count", &grouped_count(disk_files, locale))],
+                    )))
+                    .child(sub(p).child(crate::tr_format(
+                        "Из них контейнеров · {count}",
+                        &[("count", &grouped_count(containers, locale))],
+                    ))),
+            );
+        }
+        let count = grouped_count(files.count(), locale);
+        body = body.child(
+            row()
+                .justify_between()
+                .flex_wrap()
+                .child(heading().child(crate::tr_format(
+                    "Записи проекта · {count}",
+                    &[("count", &count)],
+                )))
+                .when_some(files.bytes, |d, n| {
+                    d.child(heading().child(size(n, locale)))
+                }),
+        );
+        if files.bytes.is_none() {
+            body = body
+                .child(sub(p).child(crate::tr("Эта версия сервера не сообщает размеры записей.")));
+        } else if let Some(usage) = usage {
+            body = body.child(usage_table(usage, locale, p))
+                .child(sub(p).child(crate::tr("В сводке учтена и текущая версия. В строке «История» показаны записи, которые нужны только для восстановления прошлых версий.")));
+        } else {
+            body = body.child(sub(p).child(crate::tr(if active {
+                "Не удалось сверить записи с открытой копией. Завершите синхронизацию и обновите список."
+            } else {
+                "Чтобы увидеть состав проекта, откройте его на этом устройстве и дождитесь синхронизации."
+            })));
+        }
+        let mut tree = card(p).p_1().gap_1();
+        if let Some(main) = &files.main {
+            tree = tree.child(
+                row()
+                    .h(px(32.))
+                    .px_2()
+                    .child(icon(Symbol::Map, p.muted))
+                    .child(div().min_w_0().flex_1().truncate().child(main.id.clone()))
+                    .child(sub(p).child(amount(main.bytes, locale))),
+            );
+        }
+        for group in [Group::Revisions, Group::Objects] {
+            let (id, label) = match group {
+                Group::Revisions => ("audit-revisions", "Версии проекта"),
+                Group::Objects => ("audit-objects", "Записи данных"),
+            };
+            let rows = group.records(files);
+            if rows.is_empty() {
+                continue;
+            }
+            let open = details.group == Some(group);
+            let label = crate::tr(label);
+            tree = tree.child(divider(p)).child(
+                crate::accessible_button(
+                    button_for(id, Command::Audit(Act::Toggle(group)), p, cx),
+                    id,
+                    label.clone(),
+                )
+                .aria_expanded(open)
+                .h(px(34.))
+                .min_w_0()
+                .child(sub(p).w(px(16.)).child(if open { "⌄" } else { "›" }))
+                .child(div().flex_1().min_w_0().truncate().child(label))
+                .child(sub(p).child(grouped_count(rows.len(), locale)))
+                .child(
+                    sub(p)
+                        .min_w(px(76.))
+                        .text_right()
+                        .child(amount(group.bytes(files), locale)),
+                ),
+            );
+            if open {
+                tree = tree.child(self.audit_group(details, files.clone(), group, p, cx));
+            }
+        }
+        body.child(tree)
+                .child(sub(p).child(crate::tr("При автоматической очистке остаётся до 64 версий. Резервные копии хранятся отдельно и в итог не входят.")))
     }
 
     fn audit_group(
@@ -521,7 +555,23 @@ impl MapView {
 }
 #[cfg(test)]
 mod tests {
-    use super::{amount, short_name};
+    use super::{amount, short_name, version_count};
+
+    #[test]
+    fn history_uses_version_units_including_the_current_revision() {
+        for (n, expected) in [
+            (0, "0 версий"),
+            (1, "1 версия"),
+            (2, "2 версии"),
+            (11, "11 версий"),
+            (14, "14 версий"),
+            (21, "21 версия"),
+            (64, "64 версии"),
+        ] {
+            assert_eq!(version_count(n), expected);
+        }
+    }
+
     #[test]
     fn unknown_sizes_are_distinct_from_empty_files() {
         assert_eq!(amount(None, "en"), "—");
