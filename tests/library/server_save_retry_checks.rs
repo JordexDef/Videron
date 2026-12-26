@@ -80,6 +80,19 @@ async fn verify_server_save_retry(h: WindowRef, cx: &mut AsyncApp, id: &str, fin
     );
     let initial = fs::read(&path).unwrap();
     let mut peer = Store::open(&path, None).unwrap();
+    // Visiting a note is navigation. It must leave the acknowledged copy
+    // and its entire set of immutable records untouched.
+    let files = peer.store.server_files().unwrap();
+    let records = files.list().unwrap();
+    visit_undo_note(h, cx, id);
+    h.update(cx, |v, w, cx| v.act(Action::Close, w, cx))
+        .unwrap();
+    wait_for(h, cx, "read-only visit to a synced note", |v| {
+        v.preview_id().is_none() && v.server_delivered()
+    })
+    .await;
+    assert_eq!(fs::read(&path).unwrap(), initial);
+    assert_eq!(files.list().unwrap(), records);
     peer.store
         .rename(id, None, "Черновик из другого окна")
         .unwrap();

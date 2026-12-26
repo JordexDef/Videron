@@ -37,7 +37,7 @@ impl Remote {
             #[serde(deserialize_with = "crate::legacy_history::window::unique_edges")]
             retired: BTreeMap<String, Vec<String>>,
         }
-        let (raw, _, _, _) = self.get(
+        let raw = self.get(
             || {
                 let req = self.channel.client.get(format!("{}window", self.prefix));
                 if let Some(old) = prior.as_ref() {

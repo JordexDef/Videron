@@ -341,3 +341,72 @@ fn two_clients() {
         assert_eq!(cancelled.open().unwrap_err(), Error::Cancelled);
     }
 }
+
+#[test]
+#[ignore = "requires a fresh layout-aware tools/server-test.ps1 fixture"]
+fn layout_batch_moves_preserve_bodies() {
+    let url = env::var("VIDERON_SERVER_URL").unwrap();
+    assert!(url.starts_with("https://127.0.0.1:"));
+    let pass = zeroize::Zeroizing::new(env::var("VIDERON_SERVER_PASSWORD").unwrap());
+    let a = tempfile::tempdir().unwrap();
+    let b = tempfile::tempdir().unwrap();
+    let ca = sync_server::login(a.path(), &url, &pass, false, None).unwrap();
+    let cb = sync_server::login(b.path(), &url, &pass, false, None).unwrap();
+    let pa = Project::new(a.path(), &ca.access, "", Cancel::default());
+    let pb = Project::new(b.path(), &cb.access, "", Cancel::default());
+    let mut origin = Store::create_personal(&a.path().join("library.json")).unwrap();
+    for i in 0..8 {
+        origin = origin
+            .store
+            .create_note(
+                &format!("Note {i}"),
+                &"abcdef".repeat(2200),
+                None,
+                i as f32 * 100.,
+                0.,
+            )
+            .unwrap();
+    }
+    let (la, _) = pa
+        .publish(&origin.store, &Layout::capture(&origin.file.maps))
+        .unwrap();
+    let lb = pb.open().unwrap().unwrap();
+    let mut local = Store::open(la.path(), None).unwrap();
+    let mut peer = Store::open(lb.path(), None).unwrap();
+    let mut cache = Cache::default();
+    let mut other = Cache::default();
+    pa.exchange(&la, &local.store, &mut cache).unwrap();
+    pb.exchange(&lb, &peer.store, &mut other).unwrap();
+    let before = fs::metadata(la.path()).unwrap().len();
+    assert!(before > 98000);
+    for node in &mut local.file.maps[0].scene.nodes {
+        node.pos.x += 52.;
+    }
+    local
+        .store
+        .save(&Layout::capture(&local.file.maps))
+        .unwrap();
+    let stats = pa.exchange(&la, &local.store, &mut cache).unwrap();
+    eprintln!("Moved 8 notes in {before} byte workspace. Sent {stats:?}");
+    assert_eq!(stats.uploaded, 9);
+    assert!(stats.sent < 4096);
+    pb.exchange(&lb, &peer.store, &mut other).unwrap();
+    reconcile(&mut peer);
+    // The live editor keeps coordinates in the scene. Reopen the saved
+    // projection to compare both complete on-disk notes, including x and y.
+    let saved = Store::open(la.path(), None).unwrap();
+    for node in &local.file.maps[0].scene.nodes {
+        let other = peer.file.maps[0]
+            .scene
+            .nodes
+            .iter()
+            .find(|n| n.id == node.id)
+            .unwrap();
+        assert_eq!(other.pos, node.pos);
+        assert_eq!(
+            peer.store.editor_note(&node.id),
+            saved.store.editor_note(&node.id)
+        );
+    }
+    assert_eq!(pa.exchange(&la, &local.store, &mut cache).unwrap().sent, 0);
+}

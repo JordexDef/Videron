@@ -32,6 +32,7 @@ pub use automatic::AutoConnect;
 mod backups;
 mod batch;
 mod delta;
+mod layout;
 mod retention;
 mod window;
 pub use backups::{Backup, Backups};
@@ -909,8 +910,13 @@ impl Project {
         let send = state.outgoing(self, &index, files, &paths, head)?;
         let boundary = send.partition_point(|p| p.contains("/objects/"));
         self.cancel.begin_history(send.len(), boundary);
+        let bases = if !link.encrypted && index.layout_delta && boundary > 0 {
+            layout::sources(files, &index, &send[boundary..]).unwrap_or_default()
+        } else {
+            Default::default()
+        };
         for chunk in [&send[..boundary], &send[boundary..]] {
-            let sent = self.send_records(remote, &index, files, chunk, !link.encrypted)?;
+            let sent = self.send_records(remote, &index, files, chunk, !link.encrypted, &bases)?;
             for (path, sum, len) in sent {
                 stats.uploaded += usize::from(len != 0);
                 stats.sent += len;

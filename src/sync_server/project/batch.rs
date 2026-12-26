@@ -43,10 +43,43 @@ impl Project {
         files: &ServerFiles,
         records: &[&'a String],
         plaintext: bool,
+        bases: &layout::Sources,
     ) -> Result<Vec<Sent<'a>>> {
         let groups = self.batches(remote, index, records, |r, group| {
             let mut sent = Vec::with_capacity(group.len());
             let mut send = |packet: &mut Vec<(&'a str, Zeroizing<Vec<u8>>)>| -> Result<()> {
+                if plaintext && !bases.is_empty() {
+                    let mut patches = Vec::new();
+                    let mut indices = Vec::new();
+                    for (i, (path, data)) in packet.iter().enumerate() {
+                        self.cancel.check()?;
+                        if 8 + path.len() + data.len() <= BYTES
+                            && let Some(base) = bases.get(*path)
+                            && let Some(patch) = layout::patch(files, index, base, data)
+                        {
+                            patches.push((*path, patch));
+                            indices.push(i);
+                        }
+                    }
+                    if !patches.is_empty()
+                        && let Some(created) = r.upload_layouts(&patches)?
+                    {
+                        self.cancel
+                            .state
+                            .done
+                            .fetch_add(created.len(), Ordering::Relaxed);
+                        for ((i, (_, patch)), new) in
+                            indices.into_iter().zip(patches).zip(created).rev()
+                        {
+                            let (path, data) = packet.swap_remove(i);
+                            let bytes = if new { patch.len() as u64 } else { 0 };
+                            sent.push((path, Sha256::digest(&data).into(), bytes));
+                        }
+                        if packet.is_empty() {
+                            return Ok(());
+                        }
+                    }
+                }
                 let created = r.upload_group(packet, || self.cancel.check())?;
                 self.cancel
                     .state

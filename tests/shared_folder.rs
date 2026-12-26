@@ -111,6 +111,37 @@ fn check(file: &OpenFile, id: &str, text: &str) {
     assert_eq!(note["body"][0]["runs"][0]["text"], text);
 }
 #[test]
+fn reading_a_shared_note_preserves_legacy_visits_and_does_not_publish_history() {
+    let client = Client::new();
+    let data = json!({
+        "name":"Test","areas":[],"_videronSync":{"lineage":"a".repeat(64)},
+        "notes":[{"id":"a","title":"A","opens":7,"bodyVersion":1,"body":[],"tags":[],"links":[],"x":10,"y":20}]
+    });
+    fs::write(client.main(), data.to_string()).unwrap();
+    persist(&mut client.open());
+    let initial = client.bytes();
+    let count = |kind| fs::read_dir(client.records(kind)).unwrap().count();
+    let (objects, versions) = (count("objects"), count("revisions"));
+    for _ in 0..3 {
+        let mut file = client.open();
+        assert_eq!(file.store.editor_note("a").unwrap()["opens"], 7);
+        assert!(!file.store.changed(&layout(&file)));
+        assert!(file.store.flush(&layout(&file)).unwrap().is_none());
+        assert!(matches!(
+            file.store.sync_folder(&layout(&file), None),
+            Ok(SharedUpdate::Current)
+        ));
+        assert_eq!(client.bytes(), initial);
+        assert_eq!((count("objects"), count("revisions")), (objects, versions));
+    }
+    let mut file = client.open();
+    change(&mut file, "a", "Edited");
+    persist(&mut file);
+    assert_eq!(client.open().store.editor_note("a").unwrap()["opens"], 7);
+    assert_eq!(count("revisions"), versions + 1);
+}
+
+#[test]
 fn burst_checkpoints_recover_only_the_latest_draft_and_publish_one_revision() {
     for encrypted in [false, true] {
         let client = Client::initial(encrypted);

@@ -156,6 +156,37 @@ impl Remote {
         })
     }
 
+    // Preamble makes accidental interpretation as a legacy full upload
+    // impossible. No retry on permission failure or uncertain delivery.
+    pub(in crate::sync_server) fn upload_layouts(
+        &self,
+        files: &[(&str, Bytes)],
+    ) -> Result<Option<Vec<bool>>> {
+        let lineage = lineage(files.iter().map(|(path, _)| *path))?;
+        let mut data = pack(files)?;
+        data.splice(..0, *b"VL1\0");
+        let reply = self
+            .authorize(self.channel.client.put(format!("{}batch", self.prefix)))?
+            .header("If-None-Match", "*")
+            .header("X-Videron-Lineage", lineage)
+            .header("X-Videron-Layout", "1")
+            .content_type("application/octet-stream")
+            .send(data.as_slice())
+            .map_err(|err| self.channel.failure(err))?;
+        if matches!(reply.status().as_u16(), 404 | 405 | 412 | 413 | 501) {
+            return Ok(None);
+        }
+        let mut created = Vec::with_capacity(files.len());
+        self.batch_response(reply, true, |status| {
+            if status.len() != files.len() || status.iter().any(|&b| b > 1) {
+                return Err(Error::Protocol);
+            }
+            created.extend(status.iter().map(|&b| b == 1));
+            Ok(())
+        })?;
+        Ok(Some(created))
+    }
+
     pub(in crate::sync_server) fn upload_group(
         &self,
         files: &[(&str, Bytes)],

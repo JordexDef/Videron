@@ -44,6 +44,7 @@ pub struct Manifest {
     pub files: Files,
     pub(super) batched: bool,
     pub(super) revision_delta: bool,
+    pub(super) layout_delta: bool,
     pub(super) windows: bool,
     pub(super) window: String,
     // Salt cache identity with the credential fingerprint and project ID.
@@ -235,17 +236,8 @@ impl Remote {
         &self,
         build: impl Fn() -> RequestBuilder<WithoutBody>,
         limit: usize,
-    ) -> Result<(Zeroizing<Vec<u8>>, bool, bool, bool), Error> {
-        let reply = self.get_response(build)?;
-        let batched = one(reply.headers(), "X-Videron-Batch") == Some("1");
-        let revision_delta = one(reply.headers(), "X-Videron-Delta") == Some("1");
-        let windows = one(reply.headers(), "X-Videron-Window") == Some("1");
-        Ok((
-            self.response(reply, false, limit)?,
-            batched,
-            revision_delta,
-            windows,
-        ))
+    ) -> Result<Zeroizing<Vec<u8>>, Error> {
+        self.response(self.get_response(build)?, false, limit)
     }
 
     /// Wait for a hint against the *event* cursor of the last applied
@@ -305,20 +297,24 @@ impl Remote {
     }
 
     fn page(&self, since: &str, snapshot: &str, offset: usize) -> Result<Page, Error> {
-        let (bytes, batched, revision_delta, windows) = self.get(
-            || {
-                let req = self.index_request(snapshot, offset);
-                if since.is_empty() {
-                    req
-                } else {
-                    req.query("since", since)
-                }
-            },
-            INDEX_BYTES,
-        )?;
+        let reply = self.get_response(|| {
+            let req = self.index_request(snapshot, offset);
+            if since.is_empty() {
+                req
+            } else {
+                req.query("since", since)
+            }
+        })?;
+        let supports = |name| one(reply.headers(), name) == Some("1");
+        let batched = supports("X-Videron-Batch");
+        let revision_delta = supports("X-Videron-Delta");
+        let layout_delta = batched && supports("X-Videron-Layout");
+        let windows = supports("X-Videron-Window");
+        let bytes = self.response(reply, false, INDEX_BYTES)?;
         let mut page = Page::parse(&bytes, since, self.project.is_empty())?;
         page.batched = batched;
         page.revision_delta = revision_delta;
+        page.layout_delta = layout_delta;
         page.windows = windows;
         if !page.window.is_empty() && (!windows || !valid_id(&page.window)) {
             return Err(Error::Protocol);
@@ -371,7 +367,7 @@ impl Remote {
         if !path.is_empty() {
             record_lineage(path)?;
         }
-        let (raw, _, _, _) = self.get(
+        let raw = self.get(
             || {
                 if path.is_empty() {
                     self.channel.client.get(format!("{}main", self.prefix))
@@ -469,6 +465,8 @@ struct Page {
     batched: bool,
     #[serde(skip)]
     revision_delta: bool,
+    #[serde(skip)]
+    layout_delta: bool,
     #[serde(skip)]
     windows: bool,
     #[serde(default)]
@@ -591,6 +589,7 @@ impl Page {
         }
         self.batched &= part.batched;
         self.revision_delta &= part.revision_delta;
+        self.layout_delta &= part.layout_delta;
         for (path, digest) in part.files {
             if self.files.insert(path, digest).is_some() {
                 return Err(Error::Protocol);
@@ -624,6 +623,7 @@ impl Page {
                 && self.window == old.window
                 && self.removed.is_empty()
                 && self.revision_delta == old.revision_delta
+                && self.layout_delta == old.layout_delta
             {
                 return Ok(None);
             }
@@ -650,6 +650,7 @@ impl Page {
             files: self.files,
             batched: self.batched,
             revision_delta: self.revision_delta,
+            layout_delta: self.layout_delta,
             window: self.window,
             windows: self.windows,
             project_name: self.project_name,

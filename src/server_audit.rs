@@ -6,6 +6,7 @@ use server::{
     project::{Cancel, Project as RemoteProject},
 };
 use std::sync::Arc;
+use videron_map::storage::server_files::audit::Breakdown;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Group {
@@ -46,6 +47,7 @@ pub(crate) enum Action {
 pub(crate) struct Details {
     pub project: Project,
     pub result: Option<Result<Arc<Audit>, Error>>,
+    pub breakdown: Option<([u8; 32], Breakdown)>,
     pub group: Option<Group>,
     pub selected: Option<usize>,
     pub copied: bool,
@@ -236,6 +238,11 @@ impl MapView {
 
     fn inspect_project(&mut self, project: Project, cx: &mut Context<Self>) {
         let Some(dir) = self.server_dir() else { return };
+        let local = self
+            .backup_link()
+            .filter(|link| link.id() == project.id)
+            .cloned()
+            .zip(self.io.store.clone());
         let state = &mut self.library.server;
         if !state.online() || state.busy || !state.projects().contains(&project) {
             return;
@@ -253,13 +260,30 @@ impl MapView {
         let origin = access.origin().to_owned();
         let device = access.device_id().to_owned();
         let task = cx.background_spawn(async move {
-            RemoteProject::new(&dir, &access, &id, token)
+            let result = RemoteProject::new(&dir, &access, &id, token.clone())
                 .audit()
-                .map(Arc::new)
+                .map(Arc::new);
+            // Recheck the approved binding in this account without opening
+            // another local document or changing any connection preferences.
+            let breakdown = local.and_then(|(link, store)| {
+                let audit = result.as_ref().ok()?;
+                if token.stopped()
+                    || audit.bytes.is_none()
+                    || !server::project::Link::approved(&dir, &access)
+                        .ok()?
+                        .contains(&link)
+                    || server::project::Link::local_for(&dir, &store).ok()?? != link
+                {
+                    return None;
+                }
+                let usage = store.audit_breakdown(audit, &|| token.stopped()).ok()?;
+                Some((store.server_version(), usage))
+            });
+            (result, breakdown)
         });
         let owner = cancel.clone();
         let request = cx.spawn(async move |view, cx| {
-            let result = task.await;
+            let (result, breakdown) = task.await;
             let _ = view.update(cx, |v, cx| {
                 if owner.stopped()
                     || !session::valid(ticket, cx)
@@ -285,6 +309,7 @@ impl MapView {
                 };
                 details.request = None;
                 details.result = Some(result);
+                details.breakdown = breakdown;
                 cx.notify()
             });
         });
@@ -293,6 +318,7 @@ impl MapView {
             cancel,
             request: Some(request),
             result: None,
+            breakdown: None,
             group: None,
             selected: None,
             copied: false,
@@ -321,6 +347,9 @@ mod tests {
             }),
             revisions: vec![record("a", 8)],
             objects: vec![record("b", 7), record("c", 4)],
+            disk_files: None,
+            disk_bytes: None,
+            container_count: None,
             revision_bytes: Some(8),
             object_bytes: Some(11),
             bytes: Some(29),
@@ -328,6 +357,7 @@ mod tests {
         Details {
             project: entry("Workspace"),
             result: Some(Ok(Arc::new(audit))),
+            breakdown: None,
             group: None,
             selected: None,
             copied: false,

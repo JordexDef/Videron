@@ -43,6 +43,10 @@ async fn verify_server_audit(h: WindowRef, cx: &mut AsyncApp) {
             files.revisions.len() + files.objects.len() + 1
         );
         assert!(files.bytes.is_some_and(|n| n > 0));
+        let (_, usage) = details.breakdown.expect("matching verified server inventory");
+        assert_eq!(usage.notes, 1);
+        assert_eq!(usage.previous + 1, files.revisions.len());
+        assert_eq!(usage.note_data.files, 1);
         assert!(v.audit_backup_available(&details.project));
         true
     };

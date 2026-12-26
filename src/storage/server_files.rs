@@ -1,5 +1,7 @@
 //! Disk side of Videron Sync. Only an unlocked folder can authorize an upload.
 //! Network names are parsed as protocol identifiers, never as filesystem paths.
+pub mod audit;
+
 use super::{Key, OpenFile, Result, Store, canonical_path};
 use crate::{
     history_write::{ensure_child, publish},

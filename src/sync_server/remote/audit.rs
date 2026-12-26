@@ -10,7 +10,8 @@ pub struct AuditFile {
     pub bytes: Option<u64>,
 }
 
-/// Synchronized files only. Older servers report identifiers without sizes.
+/// Logical records and their uncompressed sizes. Servers with packed
+/// storage additionally report the project's on-disk footprint, excluding backups.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Audit {
     pub lineage: String,
@@ -19,6 +20,9 @@ pub struct Audit {
     pub objects: Vec<AuditFile>,
     pub revision_bytes: Option<u64>,
     pub object_bytes: Option<u64>,
+    pub disk_files: Option<usize>,
+    pub disk_bytes: Option<u64>,
+    pub container_count: Option<usize>,
     pub bytes: Option<u64>,
 }
 
@@ -66,12 +70,27 @@ struct Chunk {
     main_size: Option<u64>,
     revision_count: Option<usize>,
     object_count: Option<usize>,
+    disk_files: Option<usize>,
+    disk_bytes: Option<u64>,
+    container_count: Option<usize>,
 }
 
 impl Chunk {
     fn parse(raw: &[u8], measured: bool, default_project: bool) -> Result<Self, Error> {
         let c: Self = serde_json::from_slice(raw).map_err(|_| Error::Protocol)?;
         let p = &c.page;
+        // Storage statistics describe the entire snapshot, once only.
+        match (c.disk_files, c.disk_bytes, c.container_count) {
+            (None, None, None) => {}
+            (Some(files), Some(bytes), Some(containers))
+                if measured
+                    && p.offset == 0
+                    && !p.main.is_empty()
+                    && files > 0
+                    && bytes > 0
+                    && containers <= files => {}
+            _ => return Err(Error::Protocol),
+        }
         let entries = match (&c.sizes, c.main_size, c.revision_count, c.object_count) {
             (Some(rows), Some(main), Some(revisions), Some(objects))
                 if measured
@@ -162,6 +181,9 @@ impl Audit {
             }),
             revisions: Vec::new(),
             objects: Vec::new(),
+            disk_files: first.disk_files,
+            disk_bytes: first.disk_bytes,
+            container_count: first.container_count,
             revision_bytes: None,
             object_bytes: None,
             bytes: None,
@@ -336,6 +358,41 @@ mod tests {
         assert_eq!(pages, 5);
         assert_eq!(audit.count(), total + 1);
         assert_eq!(audit.bytes, Some(MAX_FILE * total as u64 + 10));
+    }
+
+    #[test]
+    fn disk_footprint_is_optional_and_independent_of_logical_totals() {
+        let total = PAGE + 1;
+        let mut first = chunk(total, 0);
+        let last = chunk(total, PAGE);
+        let collect = |start: &Value, end: &Value| {
+            Audit::collect(|_, offset| read(if offset == 0 { start } else { end }, true))
+        };
+        let legacy = collect(&first, &last).unwrap();
+        assert_eq!(
+            (legacy.disk_files, legacy.disk_bytes, legacy.container_count),
+            (None, None, None)
+        );
+        first["diskFiles"] = json!(14);
+        first["diskBytes"] = json!(1792);
+        assert_eq!(collect(&first, &last), Err(Error::Protocol));
+        for n in [0, 3] {
+            first["containerCount"] = json!(n);
+            let report = collect(&first, &last).unwrap();
+            assert_eq!(report.count(), total + 1);
+            assert_eq!(report.bytes, legacy.bytes);
+            assert_eq!(
+                (report.disk_files, report.disk_bytes, report.container_count),
+                (Some(14), Some(1792), Some(n))
+            );
+        }
+        let mut bad = last.clone();
+        bad["diskFiles"] = json!(14);
+        bad["diskBytes"] = json!(1792);
+        bad["containerCount"] = json!(3);
+        assert_eq!(collect(&first, &bad), Err(Error::Protocol));
+        first["containerCount"] = json!(15);
+        assert_eq!(collect(&first, &last), Err(Error::Protocol));
     }
 
     #[test]
