@@ -59,6 +59,7 @@ async fn extension_checks(
         .unwrap();
         click_filter(h, cx, "ext-confirm");
         settled(h, cx).await;
+        filter_snapshot(h, cx, &format!("extension-details-{theme}"));
         click_filter(h, cx, "ext-toggle");
         settled(h, cx).await;
         h.read_with(cx, |v, _| {

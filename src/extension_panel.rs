@@ -498,18 +498,49 @@ impl MapView {
             Screen::Details(i) => {
                 let view = &panel.views[*i];
                 d = d.child(title(view, p));
-                if let Some(reason) = view.unavailable_reason {
-                    d = d.child(sub(p).child(crate::tr_owned(reason)))
-                } else {
-                    d = d.child(requested(view, None, p));
-                    if view.enabled {
-                        let mut commands = div().flex().flex_col().gap_1().child(
+                // Keep management controls in reach even with a long list of
+                // commands. Register them in the same order used for Tab.
+                let actions = row()
+                    .flex_wrap()
+                    .when(view.unavailable_reason.is_none() && view.enabled, |r| {
+                        r.child(
                             panel
                                 .action_row(("ext-launch", 0), Ext::View(None), p, cx)
                                 .aria_label(crate::tr("Открыть расширение"))
                                 .child(crate::tr("Открыть расширение"))
                                 .child("›"),
-                        );
+                        )
+                    })
+                    .when(view.unavailable_reason.is_none(), |r| {
+                        r.child(
+                            panel
+                                .button(
+                                    "ext-toggle",
+                                    if view.enabled {
+                                        "Отключить"
+                                    } else {
+                                        "Включить"
+                                    },
+                                    Ext::Toggle,
+                                    p,
+                                    cx,
+                                )
+                                .border_1()
+                                .border_color(rgb(p.line)),
+                        )
+                    })
+                    .child(div().flex_1())
+                    .child(
+                        panel
+                            .button("ext-remove", "Удалить…", Ext::Remove, p, cx)
+                            .text_color(rgb(danger(p))),
+                    );
+                d = d.child(actions).child(divider(p));
+                if let Some(reason) = view.unavailable_reason {
+                    d.child(sub(p).child(crate::tr_owned(reason)))
+                } else {
+                    if view.enabled && !view.commands.is_empty() {
+                        let mut commands = div().flex().flex_col().gap_1();
                         let mut unavailable = false;
                         for (j, cmd) in view.commands.iter().enumerate() {
                             let allowed =
@@ -543,34 +574,8 @@ impl MapView {
                             )))
                         }
                     }
+                    d.child(requested(view, None, p))
                 }
-                d.child(divider(p)).child(
-                    row()
-                        .justify_between()
-                        .child(
-                            panel
-                                .button("ext-remove", "Удалить…", Ext::Remove, p, cx)
-                                .text_color(rgb(danger(p))),
-                        )
-                        .when(view.unavailable_reason.is_none(), |r| {
-                            r.child(
-                                panel
-                                    .button(
-                                        "ext-toggle",
-                                        if view.enabled {
-                                            "Отключить"
-                                        } else {
-                                            "Включить"
-                                        },
-                                        Ext::Toggle,
-                                        p,
-                                        cx,
-                                    )
-                                    .border_1()
-                                    .border_color(rgb(p.line)),
-                            )
-                        }),
-                )
             }
             Screen::Remove(i) => d
                 .child(title(&panel.views[*i], p))
