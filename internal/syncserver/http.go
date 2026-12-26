@@ -501,8 +501,7 @@ func (s *store) put(w http.ResponseWriter, r *http.Request, t target) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Each record, whether sent alone or in a batch, goes through the same
-// revocation check, conditional publication, indexing and durability barrier.
+// Single uploads synchronise the directory immediately after a rename.
 func (s *store) publishUpload(r *http.Request, t target, name, hash string, salt []byte) (int, string) {
 	finish, allowed := beginDeviceCommit(r)
 	if !allowed {
@@ -525,15 +524,9 @@ func (s *store) publishUpload(r *http.Request, t target, name, hash string, salt
 	if !t.main && existing != "" {
 		return http.StatusConflict, "immutable version already exists"
 	}
-	if err := s.root.Rename(name, t.name); err != nil {
+	if err := s.installUploadLocked(t, name, hash, salt); err != nil {
 		return http.StatusInternalServerError, "cannot publish upload"
 	}
-	if t.main {
-		s.main, s.lineage, s.protectionSalt = hash, t.lineage, salt
-	} else {
-		s.addIndexFile(t.path, hash)
-	}
-	s.indexJSON = nil
 	if t.main || strings.HasPrefix(t.name, "revisions-") {
 		s.announce()
 	}
@@ -541,4 +534,19 @@ func (s *store) publishUpload(r *http.Request, t target, name, hash string, salt
 		return http.StatusInternalServerError, "cannot confirm stored file"
 	}
 	return http.StatusNoContent, ""
+}
+
+// The caller holds the device grant and s.mu, has rechecked the precondition
+// and must publish the directory barrier before releasing either lock.
+func (s *store) installUploadLocked(t target, name, hash string, salt []byte) error {
+	if err := s.root.Rename(name, t.name); err != nil {
+		return err
+	}
+	if t.main {
+		s.main, s.lineage, s.protectionSalt = hash, t.lineage, salt
+	} else {
+		s.addIndexFile(t.path, hash)
+	}
+	s.indexJSON = nil
+	return nil
 }

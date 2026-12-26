@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // v1/batch transfers immutable history only. Large records continue to use
@@ -207,13 +208,18 @@ func (s *store) downloadBatch(r *http.Request, records []batchRecord) ([]byte, i
 	return body, http.StatusOK
 }
 
+type stagedBatchRecord struct {
+	target
+	source, hash string
+}
+
 func (s *store) uploadBatch(r *http.Request, records []batchRecord) ([]byte, int) {
 	// Validate the full request, including the protection policy, before
 	// publishing any file. Network or disk interruption during publication is
 	// recoverable by repeating the request. Existing entries are never replaced.
-	type upload struct{ name, hash string }
-	staged := make([]upload, len(records))
+	staged := make([]stagedBatchRecord, len(records))
 	for i, rec := range records {
+		staged[i].target = rec.target
 		if r.Context().Err() != nil {
 			return nil, http.StatusRequestTimeout
 		}
@@ -234,24 +240,63 @@ func (s *store) uploadBatch(r *http.Request, records []batchRecord) ([]byte, int
 		if _, ok := s.checkProtection(name, hash, false); !ok {
 			return nil, http.StatusConflict
 		}
-		staged[i] = upload{name, hash}
+		staged[i].source, staged[i].hash = name, hash
 	}
+	finish, allowed := beginDeviceCommit(r)
+	if !allowed {
+		return nil, http.StatusUnauthorized
+	}
+	defer finish()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	result := make([]byte, len(records))
-	for i, file := range staged {
-		if file.name == "" {
-			continue
-		}
-		if r.Context().Err() != nil {
-			return nil, http.StatusRequestTimeout
-		}
-		switch status, _ := s.publishUpload(r, records[i].target, file.name, file.hash, nil); status {
-		case http.StatusNoContent:
-			result[i] = 1
-		case http.StatusPreconditionFailed:
-			// A concurrent writer won after staging. Report an existing file.
-		default:
+	// A mixed request can arrive in either order. Objects must be durable
+	// before a revision becomes visible, but replies remain in request order.
+	for _, revisions := range []bool{false, true} {
+		if status := s.publishBatchGroupLocked(r, staged, revisions, result); status != http.StatusOK {
 			return nil, status
 		}
 	}
 	return result, http.StatusOK
+}
+
+func (s *store) publishBatchGroupLocked(r *http.Request, staged []stagedBatchRecord, revisions bool, result []byte) (status int) {
+	// A failed rename or cancellation may follow a successful prefix. Flush
+	// that prefix before unlocking. A failed barrier stays pending and gates
+	// subsequent reads and writes until the existing retry mechanism succeeds.
+	changed := false
+	defer func() {
+		if !changed {
+			return
+		}
+		if revisions {
+			s.announce()
+		}
+		if err := s.durability.publish(s.root, "."); err != nil {
+			status = http.StatusInternalServerError
+		}
+	}()
+	for i, file := range staged {
+		if strings.HasPrefix(file.name, "revisions-") != revisions {
+			continue
+		}
+		if r.Context().Err() != nil {
+			return http.StatusRequestTimeout
+		}
+		if code := s.checkPut(r, file.target); code != 0 {
+			if code == http.StatusPreconditionFailed {
+				continue // Already present, possibly published during staging.
+			}
+			return code
+		}
+		if file.source == "" {
+			return http.StatusConflict
+		}
+		if err := s.installUploadLocked(file.target, file.source, file.hash, nil); err != nil {
+			return http.StatusInternalServerError
+		}
+		changed = true
+		result[i] = 1
+	}
+	return http.StatusOK
 }

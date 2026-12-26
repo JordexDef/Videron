@@ -2,6 +2,7 @@ package syncserver
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -178,6 +179,11 @@ func TestBatchRejectsMalformedInputBeforePublication(t *testing.T) {
 func TestBatchLimitsAndSplit(t *testing.T) {
 	h := &service{store: openTestStore(t, testRoot(t)), token: "test"}
 	batchCall(t, h, batchRequest("PUT", "main", []byte("main")), 204)
+	barriers := 0
+	h.store.durability.syncDir = func(root *os.Root, dir string) error {
+		barriers++
+		return syncDirectory(root, dir)
+	}
 	var paths []string
 	var body []byte
 	for i := range maxBatchRecords + 1 {
@@ -192,11 +198,19 @@ func TestBatchLimitsAndSplit(t *testing.T) {
 	if len(h.store.paths) != 0 {
 		t.Fatal("oversized request published a prefix")
 	}
-	batchCall(t, h, batchRequest("PUT", "batch", body[:len(body)-len(framed(paths[0], "data"))]), 200)
+	body = body[:len(body)-len(framed(paths[0], "data"))]
+	batchCall(t, h, batchRequest("PUT", "batch", body), 200)
+	batchCall(t, h, batchRequest("PUT", "batch", body), 200)
+	if barriers != 1 {
+		t.Fatal("expected one barrier for a full batch and none on replay", barriers)
+	}
 	batchCall(t, h, batchRequest("POST", "batch", batchPaths(paths[:maxBatchRecords]...)), 200)
 	big := batchPath("objects", 1000)
 	data := bytes.Repeat([]byte{'x'}, maxBatchBytes-4)
 	batchCall(t, h, batchRequest("PUT", "file?path="+big, data), 204)
+	if barriers != 2 {
+		t.Fatal("single upload must still flush immediately", barriers)
+	}
 	w := batchCall(t, h, batchRequest("POST", "batch", batchPaths(paths[0], big)), 413)
 	if bytes.HasPrefix(w.Body.Bytes(), framed("data")) {
 		t.Fatal("partial download before 413")
@@ -204,6 +218,38 @@ func TestBatchLimitsAndSplit(t *testing.T) {
 	w = batchCall(t, h, batchRequest("POST", "batch", batchPaths(big)), 200)
 	if w.Body.Len() != maxBatchBytes || !bytes.Equal(w.Body.Bytes()[4:], data) {
 		t.Fatal("split retry did not deliver exact bytes")
+	}
+}
+
+func TestBatchMixedCommitOrder(t *testing.T) {
+	h := &service{store: openTestStore(t, testRoot(t)), token: "test"}
+	batchCall(t, h, batchRequest("PUT", "main", []byte("main")), 204)
+	a, b := batchPath("objects", 1), batchPath("objects", 2)
+	v1, v2 := batchPath("revisions", 1), batchPath("revisions", 2)
+	batchCall(t, h, batchRequest("PUT", "file?path="+b, []byte("B")), 204)
+	before := h.store.cursor
+	barriers := 0
+	h.store.durability.syncDir = func(root *os.Root, dir string) error {
+		barriers++
+		if h.store.mu.TryRLock() {
+			h.store.mu.RUnlock()
+			t.Fatal("store unlocked before directory sync")
+		}
+		if h.store.files[a] == "" || h.store.files[b] == "" {
+			t.Fatal("missing objects at publication")
+		}
+		if barriers == 1 && (h.store.files[v1] != "" || h.store.files[v2] != "" || h.store.cursor != before) {
+			t.Fatal("published revisions before objects were durable")
+		}
+		if barriers == 2 && (h.store.files[v1] == "" || h.store.files[v2] == "") {
+			t.Fatal("expected one barrier for both revisions")
+		}
+		return syncDirectory(root, dir)
+	}
+	payload := framed(v1, "first", b, "existing", v2, "second", a, "A")
+	w := batchCall(t, h, batchRequest("PUT", "batch", payload), 200)
+	if !bytes.Equal(w.Body.Bytes(), []byte{1, 0, 1, 1}) || barriers != 2 || h.store.cursor == before {
+		t.Fatal("wrong response order, missing notification or unexpected barriers", w.Body.Bytes(), barriers)
 	}
 }
 
@@ -236,12 +282,20 @@ func TestBatchDurableRetryAndConcurrentWriters(t *testing.T) {
 	h := &service{store: openTestStore(t, testRoot(t)), token: "test"}
 	batchCall(t, h, batchRequest("PUT", "main", []byte("main")), 204)
 	a, b := batchPath("objects", 1), batchPath("objects", 2)
-	payload := framed(a, "A", b, "B")
+	revision := batchPath("revisions", 1)
+	payload := framed(revision, "new", a, "A", b, "B")
 	h.store.durability.syncDir = func(*os.Root, string) error { return fs.ErrPermission }
 	batchCall(t, h, batchRequest("PUT", "batch", payload), 500)
+	if len(h.store.paths) != 2 || h.store.files[revision] != "" {
+		t.Fatal("revision published before its objects became durable")
+	}
 	batchCall(t, h, batchRequest("POST", "batch", batchPaths(a)), 500)
-	h.store.durability.syncDir = nil
-	if w := batchCall(t, h, batchRequest("PUT", "batch", payload), 200); !bytes.Equal(w.Body.Bytes(), []byte{0, 1}) {
+	barriers := 0
+	h.store.durability.syncDir = func(root *os.Root, dir string) error {
+		barriers++
+		return syncDirectory(root, dir)
+	}
+	if w := batchCall(t, h, batchRequest("PUT", "batch", payload), 200); !bytes.Equal(w.Body.Bytes(), []byte{1, 0, 0}) || barriers != 2 {
 		t.Fatal("retry replaced or lost a previously published record")
 	}
 	payload = framed(batchPath("objects", 3), "C", batchPath("objects", 4), "D")
@@ -266,8 +320,8 @@ func TestBatchDurableRetryAndConcurrentWriters(t *testing.T) {
 			created[i] += int(v)
 		}
 	}
-	if created != [2]int{1, 1} || len(h.store.paths) != 4 {
-		t.Fatal("duplicate or missing records", created)
+	if created != [2]int{1, 1} || len(h.store.paths) != 5 || barriers != 3 {
+		t.Fatal("duplicate or missing records or barriers", created, barriers)
 	}
 }
 
@@ -298,5 +352,77 @@ func TestBatchRevokedWhileUploading(t *testing.T) {
 	batchCall(t, h, r, 401)
 	if len(h.store.paths) != 0 {
 		t.Fatal("published data after revocation")
+	}
+}
+
+// Cancel at the first check after a rename, without sleeping or racing a
+// background goroutine. The handler itself is the only writer to the store.
+type cancelAfterRename struct {
+	context.Context
+	cancel context.CancelFunc
+	store  *store
+}
+
+func (c cancelAfterRename) Err() error {
+	if len(c.store.paths) > 0 {
+		c.cancel()
+	}
+	return c.Context.Err()
+}
+
+func TestBatchFlushesPartialGroup(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		want int
+	}{
+		{"cancel", http.StatusRequestTimeout},
+		{"rename", http.StatusInternalServerError},
+		{"cancel and failed barrier", http.StatusInternalServerError},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h := &service{store: openTestStore(t, testRoot(t)), token: "test"}
+			batchCall(t, h, batchRequest("PUT", "main", []byte("main")), 204)
+			a, b := batchPath("revisions", 1), batchPath("revisions", 2)
+			payload := framed(a, "A", b, "B")
+			r := batchRequest("PUT", "batch", payload)
+			second, _ := recordTarget(b)
+			if test.name == "rename" {
+				// Renaming the second staged file over a directory must fail.
+				if err := h.store.root.Mkdir(second.name, 0700); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				ctx, cancel := context.WithCancel(r.Context())
+				defer cancel()
+				r = r.WithContext(cancelAfterRename{ctx, cancel, h.store})
+			}
+			barriers := 0
+			failSync := test.name == "cancel and failed barrier"
+			h.store.durability.syncDir = func(root *os.Root, dir string) error {
+				barriers++
+				if failSync {
+					return fs.ErrPermission
+				}
+				return syncDirectory(root, dir)
+			}
+			before := h.store.cursor
+			batchCall(t, h, r, test.want)
+			if barriers != 1 || h.store.files[a] == "" || h.store.files[b] != "" || h.store.cursor == before {
+				t.Fatal("partial publication did not flush and notify", barriers)
+			}
+			if test.name == "rename" {
+				if err := h.store.root.Remove(second.name); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if failSync {
+				batchCall(t, h, batchRequest("GET", "index", nil), 500)
+				failSync = false
+			}
+			w := batchCall(t, h, batchRequest("PUT", "batch", payload), 200)
+			if !bytes.Equal(w.Body.Bytes(), []byte{0, 1}) || len(h.store.paths) != 2 {
+				t.Fatal("retry changed the successful prefix")
+			}
+		})
 	}
 }
