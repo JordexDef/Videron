@@ -62,10 +62,24 @@ func (s *store) serveBatch(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	layout := r.Header.Values("X-Videron-Layout")
+	if len(layout) > 0 {
+		if !upload || len(layout) != 1 || layout[0] != "1" || !bytes.HasPrefix(raw, []byte(layoutPrefix)) {
+			http.Error(w, "invalid layout batch", http.StatusBadRequest)
+			return
+		}
+		raw = raw[len(layoutPrefix):]
+	}
 	records, status := parseBatch(raw, upload, r.Header.Get("X-Videron-Lineage"))
 	if status != http.StatusOK {
 		http.Error(w, http.StatusText(status), status)
 		return
+	}
+	if len(layout) != 0 {
+		if status = s.expandLayouts(r, records); status != http.StatusOK {
+			writeDeltaError(w, status)
+			return
+		}
 	}
 	for _, rec := range records {
 		if err := s.restoreDigest(rec.path); err != nil {
@@ -183,7 +197,7 @@ func (s *store) downloadBatch(r *http.Request, records []batchRecord) ([]byte, i
 		if !found {
 			return nil, http.StatusPreconditionFailed
 		}
-		f, err := regularFile(s.root, rec.name)
+		f, err := openLogical(s.root, s.packed, rec.name)
 		if err != nil {
 			return nil, http.StatusInternalServerError
 		}

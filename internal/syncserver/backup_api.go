@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +37,7 @@ type serverSnapshot struct {
 	path, lineage string
 	format        string
 	files         []string
+	packed        map[string]*packedRecord
 }
 
 type backupScope struct {
@@ -264,10 +266,19 @@ func inspectSnapshot(item rollingItem, s backupScope) (*serverSnapshot, error) {
 		}
 		return snap, nil
 	}
+	return inspectProjectRecords(root, entries, snap, s)
+}
+
+func inspectProjectRecords(root *os.Root, entries []fs.DirEntry, snap *serverSnapshot, s backupScope) (*serverSnapshot, error) {
+	deriveTime := snap.Created == 0
 	var main string
 	for _, entry := range entries {
 		name := entry.Name()
 		switch {
+		case name == packCatalogName || packFileName(name):
+			// Only the logical records belong in the download. Validate
+			// the complete project-scoped shard inventory below.
+			continue
 		case strings.HasPrefix(name, "main-") && hexID.MatchString(name[5:]):
 			if main != "" {
 				return nil, errBackups
@@ -285,7 +296,7 @@ func inspectSnapshot(item rollingItem, s backupScope) (*serverSnapshot, error) {
 			return nil, errBackups
 		}
 		snap.Size += info.Size()
-		if item.Created == 0 {
+		if deriveTime {
 			snap.Created = max(snap.Created, info.ModTime().UnixMilli())
 		}
 		snap.files = append(snap.files, name)
@@ -295,6 +306,46 @@ func inspectSnapshot(item rollingItem, s backupScope) (*serverSnapshot, error) {
 	}
 	if main != "main-"+s.lineage {
 		return nil, nil
+	}
+	if snap.Kind == "maintenance" && slices.Contains(snap.files, windowName) {
+		// A maintenance copy may have caught a transaction mid-flight.
+		// Do not advertise a journal as an independently restorable backup.
+		f, err := regularFile(root, windowName)
+		if err != nil {
+			return nil, err
+		}
+		info, err := f.Stat()
+		if err == nil {
+			_, err = projectbackup.ReadWindow(f, info.Size(), s.lineage)
+		}
+		f.Close()
+		if err != nil {
+			return nil, nil
+		}
+	}
+	view, err := inspectPacks(root, entries, s.lineage)
+	if err != nil {
+		return nil, err
+	}
+	if view != nil {
+		snap.packed = view.records
+		// During an interrupted publication a verified loose duplicate
+		// can coexist with its packed copy. Emit it exactly once.
+		loose := make(map[string]bool, len(view.duplicates))
+		for _, name := range view.duplicates {
+			loose[name] = true
+		}
+		for name, rec := range view.records {
+			if loose[name] {
+				continue
+			}
+			if len(snap.files) >= protectwire.MaxRecords+2 || snap.Size > protectwire.MaxBytes-int64(rec.size) {
+				return nil, errBackups
+			}
+			snap.files = append(snap.files, name)
+			snap.Size += int64(rec.size)
+		}
+		sort.Strings(snap.files)
 	}
 	salt, err := bootstrapSalt(root, main)
 	if err != nil || !bytes.Equal(salt, s.salt) {
@@ -325,7 +376,7 @@ func (snap *serverSnapshot) writeTo(w http.ResponseWriter) error {
 	}
 	tarball := tar.NewWriter(w)
 	for _, name := range snap.files {
-		f, err := regularFile(root, name)
+		f, err := openLogical(root, snap.packed, name)
 		if err != nil {
 			return err
 		}

@@ -2680,7 +2680,7 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap,swit
     if(lockScreen){deadline.destroy();return}
   }
   syncIdle();
-  chooseTool('select');selected=id;graph.select(id);record.opens=(record.opens||0)+1;dirty({notes:[record]},false);
+  chooseTool('select');selected=id;graph.select(id);
   const backLabels={map:tr('К карте','Back to map'),list:tr('К списку','Back to list'),pinned:tr('К закреплённым','Back to pinned'),area:tr('К папке','Back to folder'),tasks:tr('К задачам','Back to tasks')};
   const saveStatus=createEditorSaveStatus();
   const source=fromMap && visit.space===library.active && showingMap() && !lockScreen?graph.noteViewportRect(id):null;
@@ -2743,6 +2743,7 @@ async function openRecord(record,returnToResults,searchTarget,visit,fromMap,swit
     },
     onOpenNote:target=>edit(target,returnToResults,null,{visit})
   });
+  graph.noteOpened(record);
   editor.agentControls=agentControls;
   editor.saveStatus=saveStatus;
   status();

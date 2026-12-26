@@ -246,6 +246,7 @@ func (h *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("X-Videron-Audit", "1")
 		}
 		w.Header().Set("X-Videron-Batch", "1")
+		w.Header().Set("X-Videron-Layout", "1")
 		w.Header().Set("X-Videron-Delta", "1")
 		w.Header().Set("X-Videron-Window", "1")
 		w.Header().Set("Content-Type", "application/json")
@@ -432,7 +433,7 @@ func (s *store) get(w http.ResponseWriter, r *http.Request, t target) {
 		http.NotFound(w, r)
 		return
 	}
-	file, err := regularFile(s.root, t.name)
+	file, err := openLogical(s.root, s.packed, t.name)
 	s.mu.RUnlock()
 	if err != nil {
 		http.Error(w, "cannot read stored file", 500)

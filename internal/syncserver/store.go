@@ -28,6 +28,7 @@ type store struct {
 	window           historyWindow
 	windowDeltas     []windowDelta
 	root             *os.Root
+	packed           map[string]*packedRecord // physical record basename -> immutable shard location
 	durability       directoryBarrier
 	mu               sync.RWMutex
 	retirement       error // outcome for requests that acquired this store before deletion
@@ -307,6 +308,9 @@ func openStoreDirectory(parent *os.Root, dir string) (s *store, err error) {
 	s.indexEpoch = s.cursor
 	// The filename publishes the bound lineage and its bootstrap payload together.
 	for _, entry := range entries {
+		if entry.Name() == packCatalogName {
+			continue
+		}
 		if id, found := strings.CutPrefix(entry.Name(), "main-"); found {
 			if !hexID.MatchString(id) || s.lineage != "" {
 				return nil, errors.New("invalid or ambiguous space bootstrap")
@@ -338,7 +342,12 @@ func openStoreDirectory(parent *os.Root, dir string) (s *store, err error) {
 		s.addIndexFile(path, "")
 		s.unhashed[path] = entry.Name()
 	}
-	if err = s.loadWindow(); err != nil {
+	view, err := inspectPacks(root, entries, s.lineage)
+	if err != nil {
+		return nil, err
+	}
+	s.addPackIndex(view)
+	if err = s.loadWindow(view); err != nil {
 		return nil, err
 	}
 	return s, nil

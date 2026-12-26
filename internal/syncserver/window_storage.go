@@ -116,7 +116,7 @@ func (s *store) checkWindowFiles(w historyWindow, recovering bool) error {
 		}
 		revisions++
 		if m[3] == p.Head {
-			actual, err := fileHash(s.root, "revisions-"+p.Head+".json")
+			actual, err := s.recordHash("revisions-" + p.Head + ".json")
 			if err != nil || (indexed != "" && indexed != actual) || (recovering && actual != p.HeadDigest) {
 				return errInvalidWindow
 			}
@@ -142,7 +142,7 @@ func (s *store) checkWindowFiles(w historyWindow, recovering bool) error {
 			}
 			return errInvalidWindow
 		}
-		actual, err := fileHash(s.root, m[2]+"-"+m[3]+".json")
+		actual, err := s.recordHash(m[2] + "-" + m[3] + ".json")
 		if err != nil {
 			return err
 		}
@@ -183,12 +183,15 @@ func (s *store) persistWindow(w historyWindow) error {
 // pending journal, under the exclusive transfer lock or during startup.
 func (s *store) finishWindow(w historyWindow, retired map[string][]string) error {
 	drop := w.Pending.Drop
-	for path := range drop {
+	if err := s.compactPacks(drop, len(s.packed) == 0); err != nil {
+		return err
+	}
+	for path, digest := range drop {
 		t, ok := recordTarget(path)
 		if !ok || t.lineage != s.lineage {
 			return errInvalidWindow
 		}
-		if err := s.root.Remove(t.name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := removeVerified(s.root, t.name, digest, maxBytes); err != nil {
 			return err
 		}
 	}
@@ -203,9 +206,12 @@ func (s *store) finishWindow(w historyWindow, retired map[string][]string) error
 	return nil
 }
 
-func (s *store) loadWindow() error {
+func (s *store) loadWindow(view *packView) error {
 	f, err := regularFile(s.root, windowName)
 	if errors.Is(err, fs.ErrNotExist) {
+		if view != nil {
+			return errPack
+		}
 		return nil
 	}
 	if err != nil {
@@ -228,6 +234,9 @@ func (s *store) loadWindow() error {
 		if err := s.checkWindowFiles(w, true); err != nil {
 			return err
 		}
+		if err := s.recoverPacks(view); err != nil {
+			return err
+		}
 		return s.finishWindow(w, nil)
 	}
 	if len(raw) > maxWindowBytes {
@@ -247,5 +256,8 @@ func (s *store) loadWindow() error {
 		return errInvalidWindow
 	}
 	s.window = w
-	return nil
+	if err := s.recoverPacks(view); err != nil {
+		return err
+	}
+	return s.compactPacks(nil, len(s.packed) == 0)
 }

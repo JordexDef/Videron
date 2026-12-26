@@ -4,6 +4,28 @@ import { Graph } from '../frontend/graph.js';
 import { intersectsNote, selectionRect } from '../frontend/map-selection.js';
 import { geometryFor } from '../frontend/icons/node-art.js';
 
+test('opening a note changes local map heat without modifying shared note data', () => {
+  const graph = Object.assign(Object.create(Graph.prototype), {
+    nodes:new Map(), selectedIds:new Set(), heating:new Set(), callbacks:{}, repaint(){}
+  });
+  const original = Object.freeze({id:'a',x:10,y:15,opens:7});
+  const before = JSON.stringify(original);
+  const heat = note => {
+    graph.setData([note], []);
+    return graph.nodes.get(note.id).heatTarget;
+  };
+  const initial = heat(original);
+  assert.equal(initial, 1 - Math.exp(-7/10));
+  graph.noteOpened(original);
+  graph.noteOpened(original);
+  assert.equal(heat(original), 1 - Math.exp(-9/10));
+  assert.equal(JSON.stringify(original), before);
+  assert.equal(heat({...original}), initial);
+  const locked = Object.freeze({...original,sealed:'ciphertext'});
+  graph.noteOpened(locked);
+  assert.equal(heat(locked), initial);
+});
+
 test('a selection box meets the visible bubble, in either drag direction', () => {
   const touch = selectionRect({x:13,y:7},{x:7,y:-1});
   const corner = selectionRect({x:13,y:13},{x:8,y:8});

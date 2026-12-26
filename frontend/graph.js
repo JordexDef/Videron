@@ -342,6 +342,15 @@ export class Graph {
     this.repaint();
   }
 
+  // Keep visits in this view only. Record identity scopes them to the
+  // loaded copy even when another workspace reuses the same note ID.
+  noteOpened(note) {
+    // A public map must not disclose recent access to a sealed note.
+    if (Object.hasOwn(note, 'sealed')) return;
+    this.localOpens ??= new WeakMap();
+    this.localOpens.set(note, (this.localOpens.get(note) || 0) + 1);
+  }
+
   setData(notes, areas, placementIds = null) {
     if (this.drag?.noteIds || this.drag?.grid || this.drag?.stage || this.drag?.composition || this.drag?.groupId) this.cancelDrag();
     this.measuredGroups = null;
@@ -385,7 +394,8 @@ export class Graph {
       const protectedNote = Object.hasOwn(note,'sealed');
       const naturalRadius = appearance.radius ?? contentRadius(note), r = seated ? seatedRadius(naturalRadius,group.grid) : naturalRadius;
       const layoutKey = JSON.stringify([tags, links, !!note.pinned, note.areaId, seated, r, appearance.shape,note.mapGroupId]);
-      const heatTarget = 1 - Math.exp(-Math.max(0, Number(note.opens) || 0) / 10);
+      const opens = Math.max(0, Number(note.opens) || 0) + (protectedNote ? 0 : this.localOpens?.get(note) || 0);
+      const heatTarget = 1 - Math.exp(-opens / 10);
       const titleConcealed = protectedNote && (this.callbacks.concealsTitle?.(note) ?? true);
       const title = titleConcealed ? tr('Зашифрованная заметка','Encrypted note') : note.title || tr('Без названия', 'Untitled');
       const appearanceAndLayout = {

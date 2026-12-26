@@ -174,7 +174,7 @@ func (r *rotation) capture(id string, s *store, dir string) error {
 	}
 	var total int64
 	copyFile := func(name, want string) error {
-		src, err := regularFile(s.root, name)
+		src, err := openLogical(s.root, s.packed, name)
 		if err != nil {
 			return err
 		}

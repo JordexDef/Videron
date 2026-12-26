@@ -117,7 +117,7 @@ func (s *store) readDeltaRevision(t target) ([]byte, int) {
 	if digest == "" {
 		return nil, http.StatusPreconditionFailed
 	}
-	f, err := regularFile(s.root, t.name)
+	f, err := openLogical(s.root, s.packed, t.name)
 	if err != nil {
 		return nil, http.StatusInternalServerError
 	}
