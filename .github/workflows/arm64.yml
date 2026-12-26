@@ -1,0 +1,122 @@
+name: Rust desktop · ARM64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUSTUP_TOOLCHAIN: '1.100.1'
+  CARGO_INCREMENTAL: '0'
+  CARGO_NET_RETRY: '5'
+
+jobs:
+  linux:
+    name: Linux ARM64 package and restart test
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/opaque/go.mod
+          cache: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Install build libraries, software Vulkan and virtual display
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config libasound2-dev libfontconfig1-dev \
+            libwayland-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libvulkan1 mesa-vulkan-drivers fonts-dejavu-core \
+            dbus-daemon libxtst6 xauth xvfb
+      - name: Build and smoke-test the client with the bundled Whisper helper
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          export XDG_SESSION_TYPE=x11
+          xvfb-run -a -s '-screen 0 1600x1000x24 -noreset' dbus-run-session -- bash tools/build-unix.sh
+      - name: Test the archive in a clean profile and verify persistence
+        run: |
+          python3 -c "from tools.check_delivery import check_linux; check_linux('output/linux-aarch64/Videron-Map.tar.gz', 'arm64', client=True)"
+          python3 tools/check_linux_launch.py output/linux-aarch64/Videron-Map.tar.gz
+          cd output/linux-aarch64
+          sha256sum Videron-Map.tar.gz > SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Videron-linux-arm64
+          path: |
+            output/linux-aarch64/Videron-Map.tar.gz
+            output/linux-aarch64/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+
+  windows:
+    name: Windows ARM64 cross build and archive checks
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-pc-windows-gnu
+      CARGO_INCREMENTAL: "0"
+      CMAKE_GENERATOR: Ninja
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/opaque/go.mod
+          cache-dependency-path: tools/opaque/go.sum
+
+      - name: Install Rust GNU and the WinLibs UCRT toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --no-self-update
+          if ($LASTEXITCODE) { throw 'Rust installation failed.' }
+          # Includes GCC for cgo, windres for the icon, NASM, CMake and Ninja.
+          $url = 'https://github.com/brechtsanders/winlibs_mingw/releases/download/16.1.0posix-14.0.0-ucrt-r2/winlibs-x86_64-posix-seh-gcc-16.1.0-mingw-w64ucrt-14.0.0-r2.7z'
+          $archive = Join-Path $env:RUNNER_TEMP 'winlibs.7z'
+          curl.exe --fail --location --retry 3 --silent --show-error --output $archive $url
+          if ($LASTEXITCODE -or (Get-FileHash $archive -Algorithm SHA256).Hash -ne '62fb8588d2deee7d662dbcbd386702adbf19643764c971c38aa4839472eee232') {
+            throw 'Cannot verify the WinLibs archive.'
+          }
+          7z x $archive "-o$env:RUNNER_TEMP" -y | Out-Null
+          if ($LASTEXITCODE) { throw 'WinLibs extraction failed.' }
+          Join-Path $env:RUNNER_TEMP 'mingw64\bin' >> $env:GITHUB_PATH
+
+      - name: Install ARM64 tools and build the client
+        shell: pwsh
+        run: |
+          rustup target add aarch64-pc-windows-gnullvm --toolchain $env:RUSTUP_TOOLCHAIN
+          if ($LASTEXITCODE) { throw 'Cannot install ARM64 Rust target.' }
+          $tool = 'llvm-mingw-20261215-ucrt-x86_64'
+          $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/$tool.zip"
+          $archive = Join-Path $env:RUNNER_TEMP "$tool.zip"
+          curl.exe --fail --location --retry 3 --silent --show-error --output $archive $url
+          if ($LASTEXITCODE -or (Get-FileHash $archive -Algorithm SHA256).Hash -ne '3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797') {
+            throw 'Cannot verify the LLVM-MinGW archive.'
+          }
+          7z x $archive "-o$env:RUNNER_TEMP" -y | Out-Null
+          if ($LASTEXITCODE) { throw 'LLVM-MinGW extraction failed.' }
+          ./tools/build-windows-arm64.ps1 -LlvmMingw (Join-Path $env:RUNNER_TEMP $tool)
+
+      - name: Verify the ZIP and write its checksum
+        shell: pwsh
+        run: |
+          $zip = 'output/windows-arm64/Videron-Map.zip'
+          python -c "from tools.check_delivery import check_windows_bundle; check_windows_bundle('$zip', 'arm64')"
+          if ($LASTEXITCODE) { throw 'Windows bundle verification failed.' }
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  Videron-Map.zip" | Set-Content output/windows-arm64/SHA256SUMS.txt -Encoding ascii
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Videron-windows-arm64
+          path: |
+            output/windows-arm64/Videron-Map.zip
+            output/windows-arm64/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
