@@ -2,10 +2,10 @@
   <img src="docs/media/videron.svg" alt="Videron" width="100%">
 </h1>
 
-<p align="center"><strong>Rust · 0.1.0 Preview 2</strong><br>Нативный клиент для работы с картой заметок на Rust и GPUI.</p>
+<p align="center"><strong>Rust · Windows Preview 3 · macOS / Linux Preview 2</strong><br>Нативный клиент для работы с картой заметок на Rust и GPUI.</p>
 
 <p align="center">
-  <a href="https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.2">Скачать Preview 2</a> ·
+  <a href="#скачать">Скачать</a> ·
   <a href="docs/guide.ru.md">Справка</a> ·
   <a href="https://github.com/JordexDef/Videron/releases/latest">Стабильные сборки</a> ·
   <a href="README.md">English</a>
@@ -23,24 +23,26 @@
 
 Связывайте заметки тегами, открывайте папки как отдельные карты и приближайте их для чтения. Храните текст, рисунки и формулы вместе и ищите записи без подключения к сети.
 
-## Скачать Preview 2
+## Скачать
 
 Выберите **приложение** для своего компьютера. Сервер нужен только тем, кто сам размещает службу синхронизации.
 
 | Система | Приложение | Сервер Videron Sync |
 |:--|:--|:--|
 | macOS · Apple silicon + Intel | [DMG](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-macOS.dmg) | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-macOS-universal.tar.gz) |
-| Windows · x64 | [ZIP](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-windows-amd64.zip) | [EXE](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-windows-amd64.exe) |
-| Windows · ARM64 | [ZIP](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-windows-arm64.zip) | [EXE](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-windows-arm64.exe) |
+| Windows · x64 | [**Установщик**](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.3/Videron-Setup-amd64.exe) · [ZIP](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.3/Videron-0.1.0-preview.3-windows-amd64.zip) | [EXE](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-windows-amd64.exe) |
+| Windows · ARM64 | [**Установщик**](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.3/Videron-Setup-arm64.exe) · [ZIP](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.3/Videron-0.1.0-preview.3-windows-arm64.zip) | [EXE](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-windows-arm64.exe) |
 | Linux · x64 | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-linux-amd64.tar.gz) | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-linux-amd64.tar.gz) |
 | Linux · ARM64 | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-linux-arm64.tar.gz) | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-linux-arm64.tar.gz) |
 
-[Описание выпуска](https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.2) · [Контрольные суммы SHA-256](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/SHA256SUMS.txt) · [Стабильная версия](https://github.com/JordexDef/Videron/releases/latest)
+[Windows Preview 3](https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.3) · [SHA-256](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.3/SHA256SUMS.txt) · [Установка и обновления Windows](docs/windows-updates.ru.md)
+
+[macOS, Linux и Sync · Preview 2](https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.2) · [SHA-256](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/SHA256SUMS.txt) · [Стабильная версия](https://github.com/JordexDef/Videron/releases/latest)
 
 **Попробуйте на копии пространства.** Перед синхронизацией остановите сервер, сохраните полную копию его данных и локальных пространств, обновите все клиенты и прочитайте [порядок обновления](https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.2). При синхронизации история может автоматически сократиться до 64 версий. Старые серверы не читают упакованные проекты.
 
 - **macOS** — откройте DMG и перетащите Videron в «Программы». У сборки локальная подпись без нотариального заверения Apple. При первом запуске macOS может заблокировать приложение.
-- **Windows** — распакуйте весь ZIP и запустите `Videron-Map.exe`. Оставьте `WebView2Loader.dll` рядом с приложением. Для ARM64 проверена архитектура файлов. Запуск на устройстве с Windows ARM64 ещё не проверяли. Диктовка на этой платформе недоступна.
+- **Windows** — запустите установщик один раз. В **Настройки → Общие** можно проверить подписанные обновления или отключить автопроверку. Для переносимого профиля распакуйте ZIP и перед запуском создайте пустой `videron-portable.txt` рядом с `Videron-Map.exe`. Windows может предупредить о неизвестном издателе. На ARM64 нет диктовки, запуск на самом устройстве ещё не проверяли.
 - **Linux** — распакуйте архив и запустите `./Videron-Map` из этой папки. Оставьте каталог `videron-voice` рядом с приложением.
 
 <details>
@@ -95,7 +97,7 @@ cd Videron-Rust
 ./tools/build-local.ps1 -Package
 ```
 
-Скрипт запускает тесты, проверяет открытие окна и создаёт архив `output/windows-amd64/Videron-Map.zip`. Запустить основные тесты без интерфейса можно командой `cargo test --locked --no-default-features`.
+Скрипт запускает тесты, проверяет открытие окна и создаёт архив `output/windows-amd64/Videron-Map.zip`. Запустить основные тесты без интерфейса можно командой `cargo test --locked --no-default-features`. Для сборки установщика затем выполните `./tools/windows-delivery.ps1 -Arch amd64 -TestInstall`. Подробнее в [инструкции для Windows](docs/windows-updates.ru.md).
 
 </details>
 
