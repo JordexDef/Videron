@@ -60,6 +60,83 @@ fn windows_catalog_resolves_local_app_data_without_touching_the_go_profile() {
     assert_eq!(fs::read(go).unwrap(), original);
 }
 
+#[cfg(windows)]
+#[test]
+fn portable_profile_is_explicit_stable_and_never_falls_back_to_appdata() {
+    use videron_map::idle::Preferences;
+    const CHILD: &str = "VD_TEST_PORTABLE_ROOT";
+    if let Some(root) = std::env::var_os(CHILD) {
+        let root = PathBuf::from(root);
+        assert_eq!(std::env::var_os("LOCALAPPDATA").unwrap(), root.as_os_str());
+        assert_eq!(
+            std::env::current_exe().unwrap(),
+            root.join("profile-test.exe")
+        );
+        let dir = root.join("Videron-Data");
+        let appdata = root.join("Videron-Rust");
+        if root.join("videron-installed.txt").exists() {
+            assert!(Profile::portable_dir().unwrap().is_none());
+            assert_eq!(
+                Profile::local()
+                    .unwrap()
+                    .personal()
+                    .parent()
+                    .unwrap()
+                    .canonicalize()
+                    .unwrap(),
+                appdata.canonicalize().unwrap()
+            );
+            assert_eq!(Preferences::load().unwrap(), Preferences::default());
+        } else if dir.is_file() {
+            assert!(Profile::local().is_err());
+            assert!(!appdata.exists());
+        } else {
+            let profile = Profile::local().unwrap();
+            assert_eq!(
+                profile.personal().parent().unwrap().canonicalize().unwrap(),
+                dir.canonicalize().unwrap()
+            );
+            let prefs = Preferences {
+                idle_minutes: 15,
+                ..Default::default()
+            };
+            prefs.save().unwrap();
+            fs::remove_file(root.join("videron-portable.txt")).unwrap();
+            assert_eq!(Profile::local().unwrap().personal(), profile.personal());
+            assert_eq!(Preferences::load().unwrap(), prefs);
+            assert!(!appdata.exists());
+        }
+        return;
+    }
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let exe = root.join("profile-test.exe");
+    fs::copy(std::env::current_exe().unwrap(), &exe).unwrap();
+    let run = || {
+        let status = std::process::Command::new(&exe)
+            .env(CHILD, root)
+            .env("LOCALAPPDATA", root)
+            .args([
+                "--exact",
+                "portable_profile_is_explicit_stable_and_never_falls_back_to_appdata",
+            ])
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    fs::write(root.join("videron-portable.txt"), []).unwrap();
+    fs::write(root.join("Videron-Data"), []).unwrap();
+    run();
+    fs::remove_file(root.join("Videron-Data")).unwrap();
+    run();
+    assert!(root.join("Videron-Data/lock-preferences.json").is_file());
+    fs::write(root.join("videron-portable.txt"), []).unwrap();
+    fs::write(root.join("videron-installed.txt"), []).unwrap();
+    run();
+    assert!(root.join("Videron-Rust").is_dir());
+}
+
 #[test]
 fn first_run_opens_personal_then_last_successful_selection_survives_restart() {
     let base = tempfile::tempdir().unwrap();

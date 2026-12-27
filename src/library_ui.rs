@@ -61,6 +61,8 @@ pub(super) enum Command {
     Sync,
     Server,
     Settings(settings::Section),
+    #[cfg(windows)]
+    Update(update_ui::Action),
     Manage,
     Relocate,
     Copy(working_copy::Action),
@@ -194,6 +196,10 @@ pub(super) struct Library {
     pub detach: Option<working_copy::Leaving>,
     pub page: Page,
     pub settings: Option<settings::Section>,
+    // Unlike the short opening animation, this survives a complete download.
+    // Leaving the form cancels the update's one-time permission to restart.
+    #[cfg(windows)]
+    pub form_generation: u64,
     pub idle_picker: std::cell::OnceCell<crate::session_panel::time_picker::TimePicker>,
     pub return_focus: Option<WeakFocusHandle>,
     pub help: Option<library_panel::help::Guide>,
@@ -233,6 +239,10 @@ impl Library {
         self.entries.clear();
     }
     pub fn clear_detail(&mut self) {
+        #[cfg(windows)]
+        {
+            self.form_generation = self.form_generation.wrapping_add(1);
+        }
         self.idle_picker.take();
         self.sealed_preview = None;
         self.drop_folder = None;
@@ -409,6 +419,8 @@ impl MapView {
             }
             Command::ServerRefresh => self.refresh_server(false, cx),
             Command::ServerStrict => self.server_strict(cx),
+            #[cfg(windows)]
+            Command::Update(action) => self.update_action(action, w, cx),
             Command::ServerRemember => self.server_remember(cx),
             Command::ServerDisconnect => self.disconnect_server(w, cx),
             Command::Project(action) => self.project_action(action, w, cx),

@@ -192,6 +192,10 @@ impl MapView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let settings_label = crate::tr("Настройки");
+        #[cfg(windows)]
+        let update = self.updates.badge();
+        #[cfg(not(windows))]
+        let update = false;
         let settings = div()
             .h(px(42.))
             .flex_shrink_0()
@@ -217,7 +221,11 @@ impl MapView {
                     pal.text
                 }))
                 .child(icon(Icon::Sliders, 17., pal.muted))
-                .child(settings_label),
+                .child(settings_label)
+                .when(update, |d| {
+                    d.aria_label(crate::tr("Настройки · Доступно обновление"))
+                        .child(div().size(px(7.)).rounded_full().bg(rgb(pal.outline[1])))
+                }),
             )
             .child(
                 menu_button(

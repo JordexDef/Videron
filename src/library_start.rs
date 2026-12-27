@@ -10,6 +10,8 @@ use zeroize::Zeroizing;
 
 #[derive(Default)]
 pub(super) struct Startup {
+    #[cfg(windows)]
+    pub note: Option<String>,
     // A retry must respect an explicit profile root, including profiles that
     // failed to load their registry and have no Profile object yet.
     root: Option<PathBuf>,
@@ -71,6 +73,8 @@ impl MapView {
                         v.initial_display = Some(options);
                         v.library.language.start(preferred);
                         v.library.profile = Some(profile);
+                        #[cfg(windows)]
+                        v.start_updates(cx);
                         v.library.fallback = missing;
                         v.open_first(path, None, cx);
                     }
@@ -105,6 +109,9 @@ impl MapView {
         }
         let ticket = session::epoch(cx);
         let device = self.io.enrollment_device(cx);
+        // A URI is a navigation request, never consent to use a stored key.
+        #[cfg(windows)]
+        let device = device.filter(|_| self.library.startup.note.is_none() || password.is_some());
         let remember = self.io.remember();
         let manual = password.is_some();
         let original = path.clone();
@@ -139,6 +146,8 @@ impl MapView {
         });
         cx.spawn(async move |view, cx| {
             let (profile, opened, status) = job.await;
+            #[cfg(windows)]
+            let mut launch = None;
             let _ = view.update(cx, |v, cx| {
                 if !session::valid(ticket, cx) {
                     return;
@@ -148,6 +157,10 @@ impl MapView {
                     Ok(file) if manual || status.allowed(cx) => {
                         v.library.profile = Some(profile);
                         v.library.fallback = false;
+                        #[cfg(windows)]
+                        if !fallback {
+                            launch = v.access.window.zip(v.library.startup.note.take());
+                        }
                         v.library.startup = Startup::default();
                         v.io.dismiss();
                         v.install_file(file, None, cx);
@@ -159,6 +172,8 @@ impl MapView {
                         }
                     }
                     Ok(_) | Err(LOCKED) if !manual => {
+                        #[cfg(windows)]
+                        { v.library.startup.note = None; }
                         v.io.device.prompt = status;
                         v.io.pending_path = Some(original);
                     }
@@ -174,6 +189,12 @@ impl MapView {
                 }
                 cx.notify()
             });
+            #[cfg(windows)]
+            if let Some((window, id)) = launch {
+                let _ = window.update(cx, |_, w, cx| {
+                    let _ = view.update(cx, |v, cx| v.open_note_uri(&id, w, cx));
+                });
+            }
         })
         .detach();
         cx.notify();

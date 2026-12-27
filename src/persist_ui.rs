@@ -110,6 +110,20 @@ impl MapView {
 
     pub(super) fn request_close(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
         let approved = self.approve_close(w, cx);
+        #[cfg(windows)]
+        if approved {
+            if !self.install_before_exit(cx) {
+                return false;
+            }
+        } else if self.io.close_wait.is_none()
+            && self.io.saving.is_none()
+            && !matches!(
+                self.io.auto.after,
+                Some(autosave::AfterWrite::Save(true) | autosave::AfterWrite::RequestClose)
+            )
+        {
+            self.updates.cancel_restart();
+        }
         if approved {
             self.remember_window(w, cx);
         }
@@ -140,6 +154,10 @@ impl MapView {
         // A minimized window need not receive another frame. Complete the
         // close from the write callback, only after any pending lock wins.
         if !self.shielded() && !session::pending(cx) {
+            #[cfg(windows)]
+            if !self.install_before_exit(cx) {
+                return;
+            }
             self.io.closing = true;
             self.remember_window(w, cx);
             w.remove_window();
@@ -694,6 +712,10 @@ impl MapView {
             return;
         }
         let Some(d) = &self.io.dialog else { return };
+        #[cfg(windows)]
+        if matches!(action, Action::DialogCancel | Action::Discard) {
+            self.updates.cancel_restart();
+        }
         cx.notify();
         if matches!(action, Action::DialogCancel) {
             let cancelled = matches!(d.mode, Mode::Rename(_)) && self.io.auto.dirty();

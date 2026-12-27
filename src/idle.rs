@@ -131,6 +131,10 @@ const INVALID: &str = "Неверный формат настроек блоки
 const FILENAME: &str = "lock-preferences.json";
 
 pub(crate) fn config_dir() -> Result<PathBuf> {
+    #[cfg(windows)]
+    if let Some(dir) = crate::profile::Profile::portable_dir()? {
+        return Ok(dir.to_owned());
+    }
     let absolute = |name| {
         env::var_os(name)
             .map(PathBuf::from)

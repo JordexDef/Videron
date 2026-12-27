@@ -36,7 +36,7 @@ try {
             'display::tests', 'display::global_search', 'session_panel::motion::tests',
             'editor_host::header::tests', 'autosave::tests', 'activity::tests', 'ink_paint::tests',
             'library_tools::tests', 'protected_title::tests', 'map_transition::tests',
-            'lines::tests'
+            'lines::tests', 'updater::tests', 'update_ui::tests', 'client_launch::'
         )
         cargo test --locked --release --bin videron-map -- @uiTests
     } else {

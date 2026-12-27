@@ -103,20 +103,16 @@ jobs:
           if ($LASTEXITCODE) { throw 'LLVM-MinGW extraction failed.' }
           ./tools/build-windows-arm64.ps1 -LlvmMingw (Join-Path $env:RUNNER_TEMP $tool)
 
-      - name: Verify the ZIP and write its checksum
+      - name: Package Setup and verify Windows downloads
         shell: pwsh
-        run: |
-          $zip = 'output/windows-arm64/Videron-Map.zip'
-          python -c "from tools.check_delivery import check_windows_bundle; check_windows_bundle('$zip', 'arm64')"
-          if ($LASTEXITCODE) { throw 'Windows bundle verification failed.' }
-          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  Videron-Map.zip" | Set-Content output/windows-arm64/SHA256SUMS.txt -Encoding ascii
+        run: ./tools/windows-delivery.ps1 -Arch arm64
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Videron-windows-arm64
           path: |
             output/windows-arm64/Videron-Map.zip
+            output/windows-arm64/Videron-Setup-arm64.exe
             output/windows-arm64/SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0

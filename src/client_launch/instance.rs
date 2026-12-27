@@ -1,5 +1,6 @@
 //! The named auto-reset event is both the single-instance claim and a
 //! payload-free wake-up. A launch racing the first frame leaves it signalled.
+use super::note_pipe;
 use gpui::{AnyWindowHandle, AsyncApp, Window, WindowHandle};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use sha2::{Digest, Sha256};
@@ -22,25 +23,38 @@ pub(crate) struct Instance {
     event: Arc<OwnedHandle>,
     requests: async_channel::Receiver<()>,
     worker: Option<JoinHandle<()>>,
+    inbox: Option<note_pipe::Inbox>,
 }
 
 impl Instance {
-    pub(crate) fn claim() -> io::Result<Option<Self>> {
+    pub(crate) fn claim(note: Option<&str>) -> io::Result<Option<Self>> {
         // Local\ scopes the event to this Windows session. Match the root
-        // used by Profile::local without opening or creating any files.
+        // used by Profile::local. Keep the existing AppData key for upgrades.
         use std::fmt::Write as _;
-        let root = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
-        let root = root.canonicalize().unwrap_or(root);
+        let root = match videron_map::profile::Profile::portable_dir() {
+            Ok(None) => {
+                let base =
+                    std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
+                base.canonicalize().unwrap_or(base)
+            }
+            Ok(Some(dir)) => {
+                // The data directory might not exist at first launch.
+                dir.parent().unwrap().canonicalize()?.join("Videron-Data")
+            }
+            // Still open a window to report an inaccessible portable profile.
+            Err(_) => std::env::current_exe()?,
+        };
         let key = root.to_string_lossy().replace('/', "\\").to_lowercase();
         let id = Sha256::digest(key.trim_end_matches('\\').as_bytes());
         let mut name = String::from(r"Local\Videron-Rust-");
         for byte in id {
             write!(&mut name, "{byte:02x}").unwrap();
         }
-        Self::acquire(&name)
+        Self::acquire(&name, note)
     }
 
-    fn acquire(name: &str) -> io::Result<Option<Self>> {
+    fn acquire(name: &str, note: Option<&str>) -> io::Result<Option<Self>> {
+        let pipe = note_pipe::name(name);
         let name: Vec<_> = name.encode_utf16().chain([0]).collect();
         // SAFETY: name is NUL-terminated. No inheritable handles or pointers
         // are shared with other processes. Read the status before doing any IO.
@@ -55,6 +69,9 @@ impl Instance {
         // SAFETY: CreateEventW returned a fresh, owned handle in either case.
         let event = Arc::new(unsafe { OwnedHandle::from_raw_handle(raw) });
         if status == ERROR_ALREADY_EXISTS {
+            if let (Some(name), Some(id)) = (&pipe, note) {
+                note_pipe::send(name, id);
+            }
             if unsafe { SetEvent(event.as_raw_handle()) } == 0 {
                 return Err(io::Error::last_os_error());
             }
@@ -76,14 +93,18 @@ impl Instance {
                 }
             })?;
         Ok(Some(Self {
+            inbox: pipe.as_deref().and_then(note_pipe::Inbox::bind),
             event,
             requests,
             worker: Some(worker),
         }))
     }
 
-    pub(crate) async fn listen(self, main: WindowHandle<crate::MapView>, cx: &mut AsyncApp) {
+    pub(crate) async fn listen(mut self, main: WindowHandle<crate::MapView>, cx: &mut AsyncApp) {
         while self.requests.recv().await.is_ok() {
+            if let Some(id) = self.inbox.as_mut().and_then(note_pipe::Inbox::receive) {
+                let _ = main.update(cx, |v, w, cx| v.open_note_uri(&id, w, cx));
+            }
             let ready = cx.update(|cx| {
                 // A revision window may outlive the main one.
                 let primary = AnyWindowHandle::from(main);
@@ -193,12 +214,12 @@ mod tests {
             r"Local\Videron-Test-Activation-{}",
             parent.unwrap_or_else(std::process::id)
         );
-        let instance = Instance::acquire(&name).unwrap();
+        let instance = Instance::acquire(&name, parent.map(|_| "test-42")).unwrap();
         if parent.is_some() {
             assert!(instance.is_none());
             return;
         }
-        let owner = instance.unwrap();
+        let mut owner = instance.unwrap();
         // Launch only the test binary in an isolated namespace. This never
         // starts an application, opens a profile or activates a desktop HWND.
         let status = std::process::Command::new(std::env::current_exe().unwrap())
@@ -208,15 +229,19 @@ mod tests {
         assert!(status.success());
         for attempt in 0..2 {
             if attempt != 0 {
-                assert!(Instance::acquire(&name).unwrap().is_none());
+                assert!(Instance::acquire(&name, None).unwrap().is_none());
             }
             let deadline = Instant::now() + Duration::from_secs(3);
             while owner.requests.try_recv().is_err() {
                 assert!(Instant::now() < deadline);
                 thread::sleep(Duration::from_millis(5));
             }
+            assert_eq!(
+                owner.inbox.as_mut().unwrap().receive().as_deref(),
+                (attempt == 0).then_some("test-42")
+            );
         }
         drop(owner);
-        assert!(Instance::acquire(&name).unwrap().is_some());
+        assert!(Instance::acquire(&name, None).unwrap().is_some());
     }
 }

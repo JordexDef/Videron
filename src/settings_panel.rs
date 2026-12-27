@@ -327,10 +327,10 @@ impl MapView {
     }
 
     fn general_settings(&self, p: Palette, cx: &mut Context<Self>) -> Div {
-        div()
+        let general = div()
             .flex()
             .flex_col()
-            .gap_4()
+            .gap_3()
             .child(
                 row()
                     .justify_between()
@@ -372,12 +372,99 @@ impl MapView {
                         .child(self.library.language.name().to_owned()),
                 )
                 .child(icon(Symbol::Chevron, p.muted)),
-            )
+            );
+        #[cfg(windows)]
+        let general = general.when(self.updates.initialized, |d| {
+            d.child(divider(p)).child(self.update_controls(p, cx))
+        });
+        general.child(
+            sub(p)
+                .px_2()
+                .child(crate::tr("Эти настройки сохраняются на этом устройстве.")),
+        )
+    }
+
+    #[cfg(windows)]
+    fn update_controls(&self, p: Palette, cx: &mut Context<Self>) -> Div {
+        use crate::update_ui::{Action, Phase};
+        let state = &self.updates;
+        let auto = super::server_panel::switch(
+            "updates-auto",
+            Command::Update(Action::Toggle),
+            "Проверять при запуске раз в сутки",
+            state.prefs.automatic,
+            p,
+            cx,
+        );
+        #[cfg(feature = "screenshots")]
+        let auto = crate::library_checks::watch_filter(auto.relative(), "updates-auto");
+        let status = match state.phase {
+            Phase::Idle if state.badge() => Some(crate::tr("Доступно обновление")),
+            Phase::Idle => None,
+            Phase::Checking => Some(crate::tr("Проверяю обновления…")),
+            Phase::Current => Some(crate::tr("Установлена последняя версия")),
+            Phase::Available => state.offer.as_ref().map(|offer| {
+                crate::tr_format("Доступна версия {version}", &[("version", &offer.version)]).into()
+            }),
+            Phase::Downloading => Some(crate::tr("Скачиваю и проверяю обновление…")),
+            Phase::Ready => Some(crate::tr("Обновление готово к установке")),
+            Phase::Error(message) => Some(crate::tr(message)),
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
             .child(
-                sub(p)
-                    .px_2()
-                    .child(crate::tr("Эти настройки сохраняются на этом устройстве.")),
+                row()
+                    .pl_2()
+                    .flex_wrap()
+                    .justify_between()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(format!("Videron {}", crate::updater::VERSION)),
+                    )
+                    .when(state.phase.busy(), |r| {
+                        r.child(crate::activity::inline("updates-progress", p))
+                    })
+                    .when_some(state.phase.action(state.installed), |r, (action, label)| {
+                        let id = "updates-action";
+                        r.child(
+                            crate::accessible_button(
+                                setting(id, Command::Update(action), p, cx),
+                                id,
+                                crate::tr(label),
+                            )
+                            .child(crate::tr(label))
+                            .when(matches!(action, Action::Install | Action::Open), |b| {
+                                b.filled(p).text_color(rgb(p.highlight))
+                            }),
+                        )
+                    }),
             )
+            .when_some(status, |d, text| {
+                d.child(
+                    sub(p)
+                        .px_2()
+                        .id("updates-status")
+                        .role(accesskit::Role::Status)
+                        .accessibility_id("updates-status")
+                        .aria_label(text.clone())
+                        .when(matches!(state.phase, Phase::Error(_)), |d| {
+                            d.text_color(rgb(danger(p)))
+                        })
+                        .child(text),
+                )
+            })
+            .child(auto)
+            .when_some(state.warning, |d, warn| {
+                d.child(
+                    sub(p)
+                        .px_2()
+                        .text_color(rgb(danger(p)))
+                        .child(crate::tr(warn)),
+                )
+            })
     }
 
     fn space_settings(&self, store: &Store, p: Palette, cx: &mut Context<Self>) -> Div {

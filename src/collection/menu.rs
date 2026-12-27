@@ -23,6 +23,8 @@ enum Cmd {
     Lock,
     Metric,
     Copy,
+    #[cfg(windows)]
+    CopyUri,
     Paste,
     CopyForAi,
     Extensions,
@@ -140,6 +142,8 @@ impl Menu {
                     _ => icon(
                         match command {
                             Cmd::Copy | Cmd::Paste => Icon::Copy,
+                            #[cfg(windows)]
+                            Cmd::CopyUri => Icon::Link,
                             Cmd::Open => Icon::Run,
                             Cmd::Create | Cmd::Quick => Icon::Plus,
                             Cmd::Grid | Cmd::Extensions => Icon::Grid,
@@ -343,6 +347,15 @@ impl MapView {
                 choices.push((Cmd::Style, "Внешний вид"));
                 if !editing && self.can_connect() {
                     choices.push((Cmd::Link, "Связать"));
+                }
+                #[cfg(windows)]
+                if self.can_connect()
+                    && let Some(store) = &self.io.store
+                    && let Some(node) = map.scene.nodes.get(i)
+                    && crate::client_launch::note_uri::valid(&node.id)
+                    && store.public_note(&node.id).is_some()
+                {
+                    choices.push((Cmd::CopyUri, "Копировать ссылку на заметку"));
                 }
                 if on_map && let Some(store) = &self.io.store {
                     let id = &map.scene.nodes[i].id;
@@ -581,6 +594,11 @@ impl MapView {
                 cx,
             ),
             Cmd::Open => self.open_directory_row(row, tree, w, cx),
+            #[cfg(windows)]
+            Cmd::CopyUri => {
+                let id = self.maps[FOLDERS + page].scene.nodes[note].id.clone();
+                self.copy_note_uri(&id, cx);
+            }
             Cmd::Create => self.folder_creation(page, menu.at, w, cx),
             Cmd::Grid => {
                 if let Some(dest) = menu.destination {

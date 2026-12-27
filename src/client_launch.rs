@@ -6,6 +6,10 @@ use videron_map::mcp::clients::PAIRED_ARG;
 mod instance;
 pub(super) mod legacy_mcp;
 #[cfg(windows)]
+mod note_pipe;
+#[cfg(windows)]
+pub(crate) mod note_uri;
+#[cfg(windows)]
 pub(super) use instance::Instance;
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -13,6 +17,8 @@ pub(super) struct Options {
     pub measure: bool,
     pub desktop: bool,
     pub smoke: bool,
+    #[cfg(windows)]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -26,9 +32,21 @@ pub(super) fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Launch, 
     let mut options = Options::default();
     let mut mcp = None;
     let mut count = 0;
-    for arg in args {
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
         count += 1;
         match arg.to_str() {
+            #[cfg(windows)]
+            Some("--open-note-uri") if count == 1 => {
+                let arg = args.next().ok_or(2)?;
+                options.note = Some(note_uri::parse(arg.to_str().ok_or(2)?).ok_or(2)?);
+                return if args.next().is_none() {
+                    Ok(Launch::Client(options))
+                } else {
+                    Err(2)
+                };
+            }
+            Some(s) if s.starts_with("--open-note-uri") => return Err(2),
             // Never substitute device credentials for a temporary session grant.
             Some("--agent-mcp") => mcp = Some(Launch::TemporaryMcp),
             Some(PAIRED_ARG) => mcp = Some(Launch::Mcp),

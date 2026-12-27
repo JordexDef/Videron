@@ -5,7 +5,13 @@ mod canvas;
 mod display;
 pub use display::DisplayOptions;
 mod editor;
+#[cfg(windows)]
+mod portable;
 mod theme;
+#[cfg(windows)]
+mod updates;
+#[cfg(windows)]
+pub use updates::UpdateOptions;
 mod window;
 use crate::{
     atomic_file, idle,
@@ -84,6 +90,11 @@ pub struct Profile {
 
 impl Profile {
     pub fn local() -> Result<Self> {
+        #[cfg(windows)]
+        if let Some(dir) = Self::portable_dir()? {
+            portable::prepare(dir)?;
+            return Self::load_in(dir);
+        }
         Self::load_in(&idle::config_dir().map_err(|_| ROOT)?)
     }
 

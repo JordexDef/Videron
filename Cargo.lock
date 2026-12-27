@@ -6380,7 +6380,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "videron-map"
-version = "0.1.0"
+version = "0.1.0-preview.3"
 dependencies = [
  "accesskit",
  "aes 0.8.4",
@@ -6388,6 +6388,7 @@ dependencies = [
  "argon2",
  "ashpd 0.13.13",
  "async-channel",
+ "aws-lc-rs",
  "base64",
  "cc",
  "clipboard-win",
@@ -6414,6 +6415,7 @@ dependencies = [
  "regex",
  "rustix",
  "rustls",
+ "semver",
  "serde",
  "serde_json",
  "sha2",

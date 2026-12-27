@@ -82,6 +82,10 @@ mod session;
 mod session_checks;
 mod session_panel;
 mod settings;
+#[cfg(windows)]
+mod update_ui;
+#[cfg(windows)]
+mod updater;
 mod shell;
 mod shortcuts;
 mod sketch;
@@ -222,6 +226,8 @@ struct MapView {
     io: persist_ui::Session,
     access: session::Access,
     library: library_ui::Library,
+    #[cfg(windows)]
+    updates: update_ui::State,
     tools: Option<library_tools::ToolsMenu>,
     quick: quick::QuickCapture,
     search: library_search::Search,
@@ -482,6 +488,8 @@ impl MapView {
             io,
             access: Default::default(),
             library: Default::default(),
+            #[cfg(windows)]
+            updates: Default::default(),
             tools: None,
             quick: Default::default(),
             search: Default::default(),
@@ -582,6 +590,8 @@ fn main() {
         measure,
         desktop,
         smoke,
+        #[cfg(windows)]
+        note,
     } = match client_launch::parse(std::env::args_os().skip(1)) {
         Ok(client_launch::Launch::Client(options)) => options,
         Ok(client_launch::Launch::TemporaryMcp) => {
@@ -617,7 +627,7 @@ fn main() {
     let instance = if smoke {
         None
     } else {
-        match client_launch::Instance::claim() {
+        match client_launch::Instance::claim(note.as_deref()) {
             Ok(Some(owner)) => Some(owner),
             Ok(None) => return,
             Err(_) => std::process::exit(1),
@@ -769,7 +779,11 @@ fn main() {
                 }
                 cx.update(|cx| cx.quit());
             } else {
-                let _ = handle.update(cx, |v, _, cx| v.start_library(None, cx));
+                let _ = handle.update(cx, |v, _, cx| {
+                    #[cfg(windows)]
+                    { v.library.startup.note = note; }
+                    v.start_library(None, cx)
+                });
                 #[cfg(windows)]
                 if let Some(owner) = instance {
                     owner.listen(handle, cx).await;

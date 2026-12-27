@@ -1,13 +1,13 @@
 [package]
 name = "videron-map"
-version = "0.1.0"
+version = "0.1.0-preview.3"
 edition = "2024"
 publish = false
 
 [features]
 screenshots = ["desktop", "gpui_platform/test-support", "windows-sys/Win32_UI_Input_KeyboardAndMouse"]
 default = ["desktop"]
-desktop = ["server", "dep:ashpd", "dep:wayland-client", "dep:wayland-backend", "dep:wayland-protocols", "dep:x11rb", "rustix/event", "dep:futures-channel", "dep:smallvec", "dep:accesskit", "dep:rcgen", "dep:subtle", "dep:httparse", "dep:cpal", "dep:zip", "dep:icu_locale", "dep:icu_normalizer", "dep:url", "dep:percent-encoding", "dep:libloading", "dep:ureq", "dep:jiff", "dep:raw-window-handle", "dep:num-bigint", "dep:async-channel", "dep:unicode-segmentation", "dep:html5gum", "dep:clipboard-win", "dep:image", "dep:tiny-skia", "dep:ttf-parser", "dep:gpui", "dep:gpui_platform", "dep:webview2-com", "dep:windows"]
+desktop = ["server", "dep:aws-lc-rs", "dep:semver", "dep:ashpd", "dep:wayland-client", "dep:wayland-backend", "dep:wayland-protocols", "dep:x11rb", "rustix/event", "dep:futures-channel", "dep:smallvec", "dep:accesskit", "dep:rcgen", "dep:subtle", "dep:httparse", "dep:cpal", "dep:zip", "dep:icu_locale", "dep:icu_normalizer", "dep:url", "dep:percent-encoding", "dep:libloading", "dep:ureq", "dep:jiff", "dep:raw-window-handle", "dep:num-bigint", "dep:async-channel", "dep:unicode-segmentation", "dep:html5gum", "dep:clipboard-win", "dep:image", "dep:tiny-skia", "dep:ttf-parser", "dep:gpui", "dep:gpui_platform", "dep:webview2-com", "dep:windows"]
 
 server = ["dep:ureq", "dep:tungstenite", "dep:webpki-roots", "dep:rustls", "dep:idna"]
 
@@ -63,10 +63,12 @@ gpui = { version = "=0.3.0", optional = true }
 gpui_platform = { version = "=0.3.0", optional = true, features = ["font-kit","wayland","x11"] }
 
 [target.'cfg(windows)'.dependencies]
+aws-lc-rs = { version = "1.20", optional = true, default-features = false, features = ["aws-lc-sys"] }
+semver = { version = "1", optional = true }
 webview2-com = { version = "0.39.1", optional = true }
 windows = { version = "0.62", optional = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
 clipboard-win = { version = "5.5", optional = true }
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_Threading", "Win32_Security", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_System_RemoteDesktop", "Win32_System_Power", "Win32_Graphics_Gdi", "Win32_UI_Input_Pointer", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_Threading", "Win32_Security", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_System_RemoteDesktop", "Win32_System_Power", "Win32_Graphics_Gdi", "Win32_UI_Input_Pointer", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "=0.13.13", default-features = false, features = ["async-io", "file_chooser"], optional = true }

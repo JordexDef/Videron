@@ -54,6 +54,28 @@ async fn settings_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     click_filter(h, cx, if dark { "theme-dark" } else { "theme-light" });
     check_theme(cx, Some(dark));
     filter_snapshot(h, cx, &format!("settings-general-{theme}"));
+    #[cfg(windows)]
+    {
+        wait_for(h, cx, "update preferences", |v| v.updates.initialized).await;
+        // Use the ordinary settings controls in a disposable profile. Neither
+        // startup nor a manual click in the smoke harness may contact GitHub.
+        let automatic = h.read_with(cx, |v, _| v.updates.prefs.automatic).unwrap();
+        for expected in [!automatic, automatic] {
+            click_filter(h, cx, "updates-auto");
+            h.read_with(cx, |v, _| {
+                let profile = v.library.profile.as_ref().unwrap();
+                assert_eq!(profile.load_updates().unwrap().automatic, expected);
+                assert_eq!(v.updates.prefs.automatic, expected);
+            })
+            .unwrap();
+        }
+        click_filter(h, cx, "updates-action");
+        h.read_with(cx, |v, _| {
+            assert_eq!(v.updates.phase, crate::update_ui::Phase::Idle);
+            assert!(!v.updates.badge());
+        })
+        .unwrap();
+    }
 
     for (key, page) in [
         ("ctrl-tab", Space),
