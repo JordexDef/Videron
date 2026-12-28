@@ -2,7 +2,7 @@
   <img src="docs/media/videron.svg" alt="Videron" width="100%">
 </h1>
 
-<p align="center"><strong>Rust · Windows Preview 3 · macOS / Linux Preview 2</strong><br>A native desktop client for your note map, built with Rust and GPUI.</p>
+<p align="center"><strong>Rust · 0.1.0 Preview 4</strong><br>A native desktop client for your note map, built with Rust and GPUI.</p>
 
 <p align="center">
   <a href="#downloads">Downloads</a> ·
@@ -29,19 +29,19 @@ Choose the **desktop app** for your computer. You only need the server to host y
 
 | Platform | Desktop app | Videron Sync server |
 |:--|:--|:--|
-| macOS · Apple silicon + Intel | [DMG](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-macOS.dmg) | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-macOS-universal.tar.gz) |
-| Windows · x64 | [**Setup**](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.3/Videron-Setup-amd64.exe) · [ZIP](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.3/Videron-0.1.0-preview.3-windows-amd64.zip) | [EXE](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-windows-amd64.exe) |
-| Windows · ARM64 | [**Setup**](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.3/Videron-Setup-arm64.exe) · [ZIP](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.3/Videron-0.1.0-preview.3-windows-arm64.zip) | [EXE](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-windows-arm64.exe) |
-| Linux · x64 | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-linux-amd64.tar.gz) | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-linux-amd64.tar.gz) |
-| Linux · ARM64 | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-0.1.0-preview.2-linux-arm64.tar.gz) | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-linux-arm64.tar.gz) |
+| macOS | [Apple silicon ZIP](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.4/Videron-0.1.0-preview.4-macOS-arm64.zip) · [Intel ZIP](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.4/Videron-0.1.0-preview.4-macOS-x86_64.zip) | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-macOS-universal.tar.gz) |
+| Windows · x64 | [**Setup**](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.4/Videron-Setup-amd64.exe) · [ZIP](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.4/Videron-0.1.0-preview.4-windows-amd64.zip) | [EXE](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-windows-amd64.exe) |
+| Windows · ARM64 | [**Setup**](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.4/Videron-Setup-arm64.exe) · [ZIP](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.4/Videron-0.1.0-preview.4-windows-arm64.zip) | [EXE](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-windows-arm64.exe) |
+| Linux · x64 | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.4/Videron-0.1.0-preview.4-linux-amd64.tar.gz) | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-linux-amd64.tar.gz) |
+| Linux · ARM64 | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.4/Videron-0.1.0-preview.4-linux-arm64.tar.gz) | [TAR.GZ](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/Videron-Sync-0.1.0-preview.2-linux-arm64.tar.gz) |
 
-[Windows Preview 3](https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.3) · [SHA-256](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.3/SHA256SUMS.txt) · [Windows setup and updates](docs/windows-updates.md)
+[Desktop · Preview 4](https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.4) · [SHA-256](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.4/SHA256SUMS.txt) · [Windows setup and updates](docs/windows-updates.md)
 
-[macOS, Linux & Sync · Preview 2](https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.2) · [SHA-256](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/SHA256SUMS.txt) · [Stable release](https://github.com/JordexDef/Videron/releases/latest)
+[Videron Sync · Preview 2](https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.2) · [SHA-256](https://github.com/JordexDef/Videron/releases/download/rust-v0.1.0-preview.2/SHA256SUMS.txt) · [Stable release](https://github.com/JordexDef/Videron/releases/latest)
 
 **Try the preview on a copy.** Before syncing, back up the full server data directory and local workspaces, update all clients and read the [upgrade instructions](https://github.com/JordexDef/Videron/releases/tag/rust-v0.1.0-preview.2). Sync can automatically trim history to 64 versions. Earlier servers cannot open packed projects.
 
-- **macOS** — Open the DMG and drag Videron to Applications. This preview is signed ad hoc and has no Apple notarization. Gatekeeper may block the first launch.
+- **macOS** — Choose the ZIP for your Mac, extract it and drag `Videron.app` to Applications. This build is signed ad hoc and lacks Apple notarization. Gatekeeper may block the first launch. If you signed a local build with your own certificate, [check signing compatibility](docs/macos-preflight.md#signing-updates) before replacing it.
 - **Windows** — Run Setup once. Use **Settings → General** to check for signed updates or turn automatic checks off. For a portable profile, extract the ZIP and create an empty `videron-portable.txt` next to `Videron-Map.exe` before launch. Windows may show an unknown publisher warning. ARM64 is cross-compiled, has no dictation and still needs a hardware test.
 - **Linux** — Extract the archive and run `./Videron-Map` from the extracted folder. Keep the `videron-voice` folder next to the executable.
 
