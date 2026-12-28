@@ -54,6 +54,8 @@ Native Rust desktop client in progress using GPUI 0.3.0. Open `Videron-Map.exe` 
 
 **Move an open note.** Under **Folder and links**, select **Move…**. Pick a folder or a free grid cell, then select **Move**. The tab stays open. Ctrl+Z undoes typing and moves in reverse order. A grouped note moves with its frame to another folder. [Guide in Russian](editor-location.ru.md).
 
+**Map gestures.** On the main map or inside a folder, slide two fingers on the trackpad to pan in any direction. Pinch to zoom around the pointer. You can also hold ⌘ on Mac or Ctrl on Windows and Linux while scrolling on the trackpad. A mouse wheel zooms by default. Hold Shift to pan horizontally.
+
 **Quick Look.** Hover over a note or select one on the map and tap Space. Browse with the arrow keys, press Enter to open or Esc to close. Hold Space to pan. When a search has no matches, check the destination and press Enter to create a note. Preview · Create from search
 
 **Keyboard navigation.** Press `F1` for context-sensitive help. Type an action or a shortcut in English or Russian. Use `Ctrl+Shift+E` for the tree, `F6` for tabs and `F10` for the Create menu on the map. Light · Dark · [Keyboard guide in Russian](keyboard.ru.md)

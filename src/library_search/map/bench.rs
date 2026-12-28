@@ -136,6 +136,7 @@ fn zoom(
         let dy = if i % 2 == 0 { 24. } else { -24. };
         let wheel = PlatformInput::Scroll(ScrollEvent {
             position,
+            modifiers: Modifiers::control(),
             delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
             ..Default::default()
         });

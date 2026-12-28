@@ -1,6 +1,12 @@
 //! Pointer capture, map gestures and zoom. Keyboard dispatch lives in keyboard.rs.
 use super::*;
 
+enum MapMotion {
+    Pan(Pos),
+    Wheel(f32),
+    Pinch(f32),
+}
+
 impl MapView {
     pub(crate) fn clear_hover(&mut self, cx: &mut Context<Self>) {
         self.explorer.tree_pointer = None;
@@ -278,35 +284,80 @@ impl MapView {
         self.pair_motion(e, local, in_map, paired_note, w, cx);
     }
     pub(crate) fn scroll(&mut self, e: &ScrollEvent, w: &mut Window, cx: &mut Context<Self>) {
-        self.transition.interrupt(cx);
-        self.clear_hover(cx);
+        let line = if self.free_folder_map() { 16. } else { 24. };
+        let d = pos(e.delta.pixel_delta(px(line)));
+        if e.touch_phase == TouchPhase::Cancelled || !d.x.is_finite() || !d.y.is_finite() {
+            return;
+        }
+        // GPUI already applies the system scroll direction and UI scaling.
+        // Momentum samples are part of the same two-axis pan.
+        let motion = if e.modifiers.shift {
+            MapMotion::Pan(p(if d.x != 0. { d.x } else { d.y }, 0.))
+        } else if e.delta.precise() && !e.modifiers.control && !e.modifiers.platform {
+            MapMotion::Pan(d)
+        } else {
+            MapMotion::Wheel(d.y)
+        };
+        self.move_map(self.relative(e.position, w), motion, cx);
+    }
+
+    pub(crate) fn map_pinch(&mut self, e: &PinchEvent, w: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        if let Some(scale) = pen_input::pinch_scale(e)
+            && scale != 1.
+            && session::user_activity(cx)
+        {
+            self.move_map(self.relative(e.position, w), MapMotion::Pinch(scale), cx);
+        }
+    }
+
+    fn move_map(&mut self, at: Pos, motion: MapMotion, cx: &mut Context<Self>) {
         if self.grid_drag.is_some()
             || self.explorer.pane.drag.is_some()
+            || self.explorer.press.is_some()
+            || self.explorer.resizing.is_some()
             || self.drawing.active()
             || self.drawing.editing()
+            || self.explorer.routes.playing()
         {
             return;
         }
-        if self.explorer.routes.playing() {
+        let folder = self.free_folder_map();
+        // Only the classic wheel path can maintain a grab point during a drag.
+        // A trackpad gesture must never cancel a drag like a second screen touch.
+        if self.draft.is_some()
+            || self.scene().active() && (folder || !matches!(motion, MapMotion::Wheel(_)))
+        {
             return;
         }
-        let at = self.relative(e.position, w);
         let before = self.scene().camera;
         let hover = self.grid_hover;
-        if self.free_folder_map() {
-            if self.scene().active() || self.draft.is_some() {
-                return;
+        let range = if folder { 0.08..=4. } else { 0.04..=5. };
+        match motion {
+            MapMotion::Pan(d) => {
+                if d == Pos::default() {
+                    return;
+                }
+                self.scene_mut().camera.pinch(Pos::default(), d, 1., range);
             }
-            let d = pos(e.delta.pixel_delta(px(16.)));
-            let factor = (d.y.clamp(-300., 300.) * 0.002).exp();
-            self.scene_mut().camera.pinch(at, at, factor, 0.08..=4.);
-        } else {
-            let d = pos(e.delta.pixel_delta(px(24.)));
-            self.scene_mut().wheel(at, d * (-1.), e.modifiers.shift);
+            MapMotion::Wheel(0.) => return,
+            MapMotion::Wheel(dy) if folder => {
+                let factor = (dy.clamp(-300., 300.) * 0.002).exp();
+                self.scene_mut().camera.pinch(at, at, factor, range);
+            }
+            MapMotion::Wheel(dy) => self.scene_mut().wheel(at, p(0., -dy), false),
+            MapMotion::Pinch(scale) => self.scene_mut().camera.pinch(at, at, scale, range),
+        }
+        self.transition.interrupt(cx);
+        self.clear_hover(cx);
+        self.grid_hover = self.grid_hit(at);
+        if matches!(motion, MapMotion::Pan(_)) {
+            self.explorer.reading.reset();
+            cx.notify();
+            return;
         }
         self.record_zoom(before, true);
         self.explorer.reading.zoom(Some(at));
-        self.grid_hover = self.grid_hit(at);
         // A wheel event at the zoom limit may still move a drag or arm a card.
         if self.scene().camera != before
             || self.grid_hover != hover

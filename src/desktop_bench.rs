@@ -190,6 +190,7 @@ pub(super) async fn run(h: WindowHandle<MapView>, cx: &mut AsyncApp) {
             cx,
             PlatformInput::Scroll(ScrollEvent {
                 position,
+                modifiers: Modifiers::control(),
                 delta: ScrollDelta::Pixels(point(px(0.), px(2.4))),
                 ..Default::default()
             }),
@@ -208,6 +209,7 @@ pub(super) async fn run(h: WindowHandle<MapView>, cx: &mut AsyncApp) {
                 cx,
                 PlatformInput::Scroll(ScrollEvent {
                     position,
+                    modifiers: Modifiers::control(),
                     delta: ScrollDelta::Pixels(point(px(0.), px(2.4))),
                     ..Default::default()
                 }),

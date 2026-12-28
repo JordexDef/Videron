@@ -199,7 +199,7 @@ async fn map_transition_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
             w.dispatch_event(
                 PlatformInput::Scroll(ScrollEvent {
                     position: point(px(center.x), px(center.y)),
-                    delta: ScrollDelta::Pixels(point(px(0.), px(24.))),
+                    delta: ScrollDelta::Lines(point(0., 1.)),
                     ..Default::default()
                 }),
                 cx,

@@ -1,7 +1,97 @@
+fn map_camera_input(h: WindowRef, cx: &mut AsyncApp, event: PlatformInput) -> videron_map::Camera {
+    AnyWindowHandle::from(h)
+        .update(cx, |_, w, cx| w.dispatch_event(event, cx))
+        .unwrap();
+    draw(h, cx);
+    h.read_with(cx, |v, _| v.scene().camera).unwrap()
+}
+
+// Exercise the actual map hit target, including the free folder's zoom limits.
+fn check_map_trackpad(h: WindowRef, cx: &mut AsyncApp, limit: f32) {
+    use gpui::TouchPhase::{Ended, Moved, Started};
+    let positions = |v: &MapView| v.scene().nodes.iter().map(|n| n.pos).collect::<Vec<_>>();
+    let anchor = p(-84., -96.);
+    let (saved, notes, at) = h
+        .update(cx, |v, w, cx| {
+            let saved = v.scene().camera;
+            v.scene_mut().camera.zoom = 1.25;
+            cx.notify();
+            (saved, positions(v), v.center(w) + anchor)
+        })
+        .unwrap();
+    draw(h, cx);
+    let position = point(px(at.x), px(at.y));
+    let scroll = |touch_phase, delta, platform| {
+        PlatformInput::Scroll(ScrollEvent {
+            position,
+            touch_phase,
+            delta,
+            modifiers: Modifiers {
+                platform,
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+    };
+    let mut camera = h.read_with(cx, |v, _| v.scene().camera).unwrap();
+    for (touch_phase, d) in [
+        (Started, p(0., 0.)),
+        (Moved, p(12., -7.5)),
+        (Moved, p(-3., 0.)),
+        (Ended, p(0., 0.)),
+        (Started, p(1., 2.)),
+        (Ended, p(0., -3.)),
+    ] {
+        let before = camera;
+        let delta = ScrollDelta::Pixels(point(px(d.x), px(d.y)));
+        camera = map_camera_input(h, cx, scroll(touch_phase, delta, false));
+        assert_eq!(camera.zoom, 1.25);
+        assert!((camera.screen(before.world(anchor)) - anchor - d).norm2() < 0.001);
+    }
+    let fixed = camera.world(anchor);
+    for (platform, delta) in [
+        (true, ScrollDelta::Pixels(point(px(0.), px(24.)))),
+        (false, ScrollDelta::Lines(point(0., 1.))),
+    ] {
+        let before = camera.zoom;
+        camera = map_camera_input(h, cx, scroll(Moved, delta, platform));
+        assert!(camera.zoom > before);
+        assert!((camera.screen(fixed) - anchor).norm2() < 0.001);
+    }
+    let zoom = camera.zoom;
+    for (phase, delta, expected) in [
+        (Started, 0.25, zoom * 1.25),
+        (Moved, -0.2, zoom),
+        (Ended, 0.25, zoom * 1.25),
+        (Started, 0., zoom * 1.25),
+        (Moved, 3., limit),
+        (Ended, 0., limit),
+    ] {
+        let pinch = PlatformInput::Pinch(PinchEvent {
+            position,
+            phase,
+            delta,
+            modifiers: Modifiers::default(),
+        });
+        camera = map_camera_input(h, cx, pinch);
+        assert!((camera.zoom - expected).abs() < 0.0001);
+        assert!((camera.screen(fixed) - anchor).norm2() < 0.001);
+    }
+    h.update(cx, |v, _, cx| {
+        assert_eq!(positions(v), notes);
+        v.scene_mut().camera = saved;
+        v.explorer.reading.reset();
+        cx.notify();
+    })
+    .unwrap();
+    draw(h, cx);
+}
+
 // The native input bridge dispatches into the same active map as the mouse.
 // Inject logical points relative to its actual centre, independent of DPI.
 async fn map_pen(h: WindowRef, cx: &mut AsyncApp) {
     use videron_map::{ink::InkShape, stroke::Profile};
+    check_map_trackpad(h, cx, 5.);
     let (center, camera, original) = h
         .update(cx, |v, w, cx| {
             v.act(Action::Ink(InkAction::Tool(sketch::Tool::Pen)), w, cx);
@@ -54,6 +144,13 @@ async fn map_pen(h: WindowRef, cx: &mut AsyncApp) {
     );
     send(cx, 4, "down", 110., 10., Some(0.125));
     send(cx, 4, "move", 135., -20., Some(0.25));
+    let pan = PlatformInput::Scroll(ScrollEvent {
+        position: point(px(center.x + 135.), px(center.y - 20.)),
+        delta: ScrollDelta::Pixels(point(px(18.), px(-12.))),
+        ..Default::default()
+    });
+    assert_eq!(map_camera_input(h, cx, pan), pinched);
+    assert!(current(cx).2, "scroll must not interrupt a pen stroke");
     send(cx, 5, "down", 160., 90., None);
     send(cx, 4, "move", 168., -40., Some(0.5));
     send(cx, 5, "up", 160., 90., None);

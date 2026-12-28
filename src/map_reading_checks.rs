@@ -191,7 +191,7 @@ async fn map_reading_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
             w.dispatch_event(PlatformInput::MouseMove(MouseMoveEvent {position,..Default::default()}),cx);
             w.dispatch_event(PlatformInput::Scroll(ScrollEvent {
                 position,
-                delta: ScrollDelta::Pixels(point(px(0.),px(24.))),
+                delta: ScrollDelta::Lines(point(0., 1.)),
                 ..Default::default()
             }),cx);
         }).unwrap();
@@ -202,6 +202,17 @@ async fn map_reading_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
             assert_eq!(v.scene().camera,expected);
             assert!(v.explorer.reading.info().is_some());
         }).unwrap();
+        // A two-finger pan over the same card moves the map exactly once
+        // and must not arm a new card at high zoom.
+        let pan = PlatformInput::Scroll(ScrollEvent {
+            position: point(px(at.x), px(at.y)),
+            delta: ScrollDelta::Pixels(point(px(8.), px(-5.))),
+            ..Default::default()
+        });
+        let moved = map_camera_input(h, cx, pan);
+        assert_eq!(moved.zoom, expected.zoom);
+        assert!((moved.screen(expected.world(rel)) - rel - p(8., -5.)).norm2() < 0.001);
+        absent(cx);
         zoom(cx, 1.);
         h.update(cx, |v, _, _| v.scene_mut().camera.center = p(0., 0.))
             .unwrap();

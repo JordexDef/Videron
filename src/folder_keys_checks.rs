@@ -22,6 +22,7 @@ async fn folder_keys_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
         })
         .unwrap();
     draw(h, cx);
+    check_map_trackpad(h, cx, 4.);
     let mid = h
         .update(cx, |v, w, _| {
             assert!(v.free_folder_map());
@@ -59,19 +60,13 @@ async fn folder_keys_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     assert_eq!(camera(cx).center, p(-24., 16.));
     assert_eq!(selection(cx), (0, 0));
     let scroll = |cx: &mut AsyncApp, dy| {
-        AnyWindowHandle::from(h)
-            .update(cx, |_, w, cx| {
-                w.dispatch_event(
-                    PlatformInput::Scroll(ScrollEvent {
-                        position: point(px(mid.x + 55.), px(mid.y + 44.)),
-                        delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
-                        ..Default::default()
-                    }),
-                    cx,
-                )
-            })
-            .unwrap();
-        draw(h, cx);
+        let zoom = PlatformInput::Scroll(ScrollEvent {
+            position: point(px(mid.x + 55.), px(mid.y + 44.)),
+            delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
+            modifiers: Modifiers::super_key(),
+            ..Default::default()
+        });
+        map_camera_input(h, cx, zoom);
     };
     let anchor = p(55., 44.);
     let world = camera(cx).world(anchor);

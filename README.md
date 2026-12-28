@@ -18,7 +18,7 @@
       <img src="docs/media/map-demo.gif" alt="Zooming in, dragging a note, double-clicking to open it and checking off a task" width="100%">
     </picture>
   </a>
-  <br><sub>Scroll to zoom. Drag a note to move it. Double-click to open it. &nbsp;·&nbsp; <a href="docs/media/map-demo.gif">View GIF</a></sub>
+  <br><sub>Pan with two fingers. Pinch or use the mouse wheel to zoom. Drag a note to move it. Double-click to open it. &nbsp;·&nbsp; <a href="docs/media/map-demo.gif">View GIF</a></sub>
 </p>
 
 Connect notes with tags, open folders as smaller maps and zoom in to read a passage. Keep text, drawings and formulas together, then search your workspace offline.

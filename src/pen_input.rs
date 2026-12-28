@@ -1,7 +1,6 @@
 //! GPUI pinch events work independently of the Windows direct contact path.
 //! Only scope the pressure to dispatch, never to the next frame or window.
-use crate::MapView;
-use gpui::{Context, PinchEvent, TouchPhase, Window};
+use gpui::{PinchEvent, TouchPhase};
 use std::cell::Cell;
 
 mod gesture;
@@ -77,20 +76,15 @@ pub(crate) fn claim() {
 }
 
 pub(crate) fn pinch_scale(e: &PinchEvent) -> Option<f32> {
-    match e.phase {
-        TouchPhase::Started => Some(1.),
-        TouchPhase::Moved if e.delta.is_finite() && e.delta > -1. => Some(1. + e.delta),
-        _ => None,
-    }
-}
-impl MapView {
-    pub(super) fn map_pinch(&mut self, e: &PinchEvent, w: &mut Window, cx: &mut Context<Self>) {
-        cx.stop_propagation();
-        if self.drawing.editing() || !crate::session::user_activity(cx) {
-            return;
-        }
-        if let Some(factor) = pinch_scale(e) {
-            self.map_multitouch(e.position, e.position, factor, w, cx);
-        }
+    // Magnification is incremental. A platform can include motion in the
+    // first or last event as well as the intermediate samples.
+    if e.phase != TouchPhase::Cancelled
+        && e.delta.is_finite()
+        && e.delta > -1.
+        && (e.delta != 0. || e.phase == TouchPhase::Started)
+    {
+        Some(1. + e.delta)
+    } else {
+        None
     }
 }

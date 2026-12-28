@@ -2473,6 +2473,7 @@ fn check_zoom_overview(handle: WindowHandle<MapView>, cx: &mut App) {
             ..Default::default()
         };
         event.modifiers.shift = pan;
+        event.modifiers.control = !pan;
         v.scroll(&event, w, cx);
     };
     let draw = |cx: &mut App| {
@@ -2715,6 +2716,7 @@ pub(super) async fn measure(handle: WindowHandle<MapView>, cx: &mut AsyncApp) {
                 };
                 let event = PlatformInput::Scroll(ScrollEvent {
                     position,
+                    modifiers: Modifiers::control(),
                     delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
                     ..Default::default()
                 });
