@@ -846,9 +846,10 @@ impl MapView {
         let camera = map.scene.camera;
         let mut lo = p(f32::INFINITY, f32::INFINITY);
         let mut hi = lo * -1.;
+        let style = self.style_preview();
         for node in map.scene.nodes.iter().filter(|n| n.selected) {
             let at = camera.screen(node.pos);
-            let r = map.scene.radius(node) * camera.zoom;
+            let r = style.project(&map.scene, node).1 * camera.zoom;
             lo = lo.min(at - p(r, r));
             hi = hi.max(at + p(r, r + 23.));
         }

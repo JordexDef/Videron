@@ -300,12 +300,14 @@ impl MapView {
                     .as_ref()
                     .filter(|_| live)
                     .and_then(|d| d.preview.as_ref());
+                let style = v.style_preview();
                 let board = board_paint::BoardPaint::prepare(
                     &v.maps[idx],
                     bounds,
                     if live { v.visible_grid() } else { None },
                     if live { v.slot_preview() } else { None },
                     resizing.map(|p| &p.grid),
+                    style,
                 );
                 board.reserve(&mut hits.borrow_mut().reserved);
                 let overview_zoom = (live
@@ -319,6 +321,7 @@ impl MapView {
                     &v.maps[idx].scene,
                     |id| v.visible_private_caption(id, cx),
                     resizing,
+                    style,
                     board,
                     v.ink_layer(idx),
                     bounds,

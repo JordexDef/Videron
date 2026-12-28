@@ -69,6 +69,7 @@ impl BoardPaint {
         selected_grid: Option<u64>,
         target_slot: Option<(u64, &[usize])>,
         preview: Option<&Grid>,
+        style: crate::note_style::Preview<'_>,
     ) -> Self {
         let mut board = Self::default();
         if map.frames.is_empty() && map.grids.is_empty() {
@@ -87,7 +88,7 @@ impl BoardPaint {
                 .filter(|n| n.selected)
                 .map(|n| n.id.as_str())
                 .collect();
-            for (frame, a, b) in map.frame_bounds() {
+            for (frame, a, b) in map.frame_bounds_with(|n| style.radius(n)) {
                 let (lo, hi) = (screen(a), screen(b));
                 let gap = p(0., GRIP_HALF.y);
                 if !visible(lo - gap, hi + gap) {

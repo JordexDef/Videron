@@ -33,6 +33,7 @@ impl MapView {
         let scene = self.scene();
         let zoom = scene.camera.zoom;
         let half = view * 0.5;
+        let style = self.style_preview();
         let resize = self.grid_drag.as_ref().and_then(|d| d.preview.as_ref());
         self.metrics
             .tasks
@@ -40,7 +41,7 @@ impl MapView {
             .filter_map(|n| {
                 let (pos, radius) = resize
                     .and_then(|grid| grid.project(n))
-                    .unwrap_or_else(|| (n.pos, scene.radius(n)));
+                    .unwrap_or_else(|| style.project(scene, n));
                 let at = scene.camera.screen(pos);
                 let r = radius * zoom;
                 visible(half, at, r, zoom).then_some((half + at, r))

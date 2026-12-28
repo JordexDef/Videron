@@ -337,6 +337,7 @@ impl MapView {
         };
         let large = size == 2 && note.is_some() && !private;
         let ready = cover.is_some();
+        let style = self.style_preview();
         let symbol =
             cover.unwrap_or_else(|| match note {
                 None => div()
@@ -372,8 +373,8 @@ impl MapView {
                         .unwrap_or("text");
                     tab_icon::sized_note(
                         kind,
-                        n.appearance.icon,
-                        note_style::symbol_tint(n, kind, pal),
+                        style.appearance(n).icon,
+                        style.symbol_tint(n, kind, pal),
                         side,
                     )
                 }
@@ -384,7 +385,7 @@ impl MapView {
                 active,
                 hovered: self.explorer.tiles.hover == Some(i),
                 ready,
-                tint: note.unwrap().appearance.color.unwrap_or(tint),
+                tint: style.appearance(note.unwrap()).color.unwrap_or(tint),
                 symbol,
                 pal,
             }

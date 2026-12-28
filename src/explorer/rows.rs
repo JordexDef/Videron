@@ -372,12 +372,9 @@ impl MapView {
                     })
                     .child(match note {
                         Some(n) => {
+                            let style = self.style_preview();
                             if private {
-                                let tint = if hot {
-                                    color
-                                } else {
-                                    note_style::icon_tint(n, pal)
-                                };
+                                let tint = if hot { color } else { style.icon_tint(n, pal) };
                                 library_sidebar::icon(library_sidebar::Icon::Lock, 15., tint)
                                     .into_any_element()
                             } else {
@@ -387,9 +384,9 @@ impl MapView {
                                 let tint = if hot {
                                     color
                                 } else {
-                                    note_style::symbol_tint(n, kind, pal)
+                                    style.symbol_tint(n, kind, pal)
                                 };
-                                tab_icon::sized_note(kind, n.appearance.icon, tint, 15.)
+                                tab_icon::sized_note(kind, style.appearance(n).icon, tint, 15.)
                             }
                         }
                         None => {

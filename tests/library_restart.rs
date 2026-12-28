@@ -47,6 +47,7 @@ fn launch(profile: &Path, stage: &str) -> Value {
         || stage.starts_with("workspace-actions-")
         || stage.starts_with("sheet-formula-")
         || stage.starts_with("folder-keys-")
+        || stage.starts_with("appearance-")
         || stage.starts_with("tree-drag-")
         || stage.starts_with("sheet-mixed-")
         || stage.starts_with("sheet-transfer-")

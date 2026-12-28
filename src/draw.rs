@@ -75,6 +75,7 @@ impl Symbols {
         mid: Pos,
         extent: Pos,
         project: impl Fn(&videron_map::Node) -> (Pos, f32),
+        preview: crate::note_style::Preview<'_>,
         hover: Option<usize>,
         labels: bool,
         matches: impl Fn(usize) -> bool,
@@ -117,20 +118,20 @@ impl Symbols {
                 });
                 self.captions.push((self.markers.len(), title));
             }
+            let style = preview.appearance(n);
             let mut marker = Marker::new(
                 mid + loc,
                 r,
                 Appearance {
-                    shape: n.shape,
-                    color: n.appearance.color.or(n.inherited_tint),
-                    ..n.appearance
+                    color: style.color.or(n.inherited_tint),
+                    ..style
                 },
                 n.locked,
                 n.pinned || (r > 7. && scene.seated(n)),
                 n.color,
             );
             if tasks && !n.locked {
-                marker = marker.with_task(metrics.task_mark(&n.id), n.appearance);
+                marker = marker.with_task(metrics.task_mark(&n.id), style);
             }
             self.markers.push(Symbol {
                 index: i,
@@ -226,6 +227,7 @@ impl Frame {
         scene: &Scene,
         caption: impl Fn(&str) -> Option<&'a str>,
         resizing: Option<&crate::grid_ui::Preview>,
+        style: crate::note_style::Preview<'_>,
         board: crate::board_paint::BoardPaint,
         ink: crate::sketch::InkLayer,
         bounds: Bounds<Pixels>,
@@ -253,7 +255,7 @@ impl Frame {
         let project = |node: &videron_map::Node| {
             resizing
                 .and_then(|r| r.project(node))
-                .unwrap_or_else(|| (node.pos, scene.radius(node)))
+                .unwrap_or_else(|| style.project(scene, node))
         };
         let t = measure_start();
         if links != Connections::None {
@@ -311,6 +313,7 @@ impl Frame {
             mid,
             extent,
             project,
+            style,
             paired.or(hovered),
             labels,
             matches,
@@ -640,6 +643,7 @@ mod tests {
             p(600., 420.),
             p(1200., 840.),
             |node| (node.pos, scene.radius(node)),
+            Default::default(),
             Some(3),
             labels,
             |i| (4..=6).contains(&i),

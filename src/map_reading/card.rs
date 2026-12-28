@@ -362,7 +362,7 @@ impl MapView {
             return None;
         }
         let pos = c.origin + view * 0.5;
-        let tint = note_style::icon_tint(n, pal);
+        let tint = self.style_preview().icon_tint(n, pal);
         let title = if n.title.is_empty() {
             crate::tr_owned("Без названия")
         } else {

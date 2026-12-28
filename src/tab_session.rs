@@ -189,10 +189,11 @@ impl MapView {
         if let Tab::Note(id) = tab {
             let (page, i) = self.explorer.locations[id];
             let node = &self.maps[FOLDERS + page].scene.nodes[i];
+            let style = self.style_preview();
             // The scene already includes pending edits and map undo. The stored
             // record may still carry the previous appearance until checkpoint.
             if node.locked {
-                let tint = note_style::icon_tint(node, pal);
+                let tint = style.icon_tint(node, pal);
                 return library_sidebar::icon(library_sidebar::Icon::Lock, 16., tint)
                     .into_any_element();
             }
@@ -200,12 +201,12 @@ impl MapView {
                 let kind = store.tab_symbol(id).0;
                 return tab_icon::note_with_icon(
                     kind,
-                    node.appearance.icon,
-                    note_style::symbol_tint(node, kind, pal),
+                    style.appearance(node).icon,
+                    style.symbol_tint(node, kind, pal),
                 );
             }
-            let tint = note_style::icon_tint(node, pal);
-            if let Some(icon) = node.appearance.icon {
+            let tint = style.icon_tint(node, pal);
+            if let Some(icon) = style.appearance(node).icon {
                 return tab_icon::icon(icon, tint, 14.);
             }
             return explorer::icon(false, tint).into_any_element();

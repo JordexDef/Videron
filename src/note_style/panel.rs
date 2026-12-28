@@ -301,7 +301,67 @@ fn icon_grid(
         .into_any_element()
 }
 
+// Keep the familiar centred position when the marker is already clear.
+// Use the largest possible radius, independent of slider input, so the
+// panel and pointer targets never chase the changing silhouette.
+fn panel_left(window: f32, width: f32, target: Option<(f32, f32)>) -> f32 {
+    let middle = ((window - width) * 0.5).max(0.);
+    let Some((x, radius)) = target else {
+        return middle;
+    };
+    let gap = radius + 24.;
+    let margin = 12_f32.min(middle);
+    if x >= window * 0.5 {
+        (x - gap - width).clamp(margin, middle)
+    } else {
+        (x + gap).clamp(middle, (window - width - margin).max(middle))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::panel_left;
+
+    #[test]
+    fn leave_the_target_clear_when_possible_and_stay_inside_narrow_windows() {
+        let w = 452.;
+        assert_eq!(panel_left(1400., w, None), 474.);
+        assert_eq!(panel_left(1400., w, Some((120., 80.))), 474.);
+        for x in [640., 700., 760.] {
+            let left = panel_left(1400., w, Some((x, 98.)));
+            assert!(left >= 12. && left + w <= 1388.);
+            assert!(left >= x + 122. || left + w <= x - 122.);
+        }
+        assert_eq!(panel_left(560., w, Some((250., 90.))), 96.);
+        assert_eq!(panel_left(560., w, Some((320., 90.))), 12.);
+    }
+}
+
 impl MapView {
+    pub(crate) fn style_panel_layout(&self, w: &Window) -> (f32, f32) {
+        let window = viewport(w).x;
+        let width = (window - 24.).clamp(366., 452.);
+        let target = self.note_style.as_ref().and_then(|d| {
+            if self.idx != FOLDERS + d.page
+                || self.listing()
+                || self.show_tiles()
+                || self.preview.is_some()
+                || !d.current(self)
+            {
+                return None;
+            }
+            let scene = self.scene();
+            let node = &scene.nodes[d.index];
+            let at = scene.camera.screen(node.pos);
+            let half = self.extent(w) * 0.5;
+            let radius =
+                scene.clamp_radius(node, node.auto_radius.max(MAX as f32)) * scene.camera.zoom;
+            (at.x.abs() <= half.x + radius && at.y.abs() <= half.y + radius)
+                .then(|| (self.center(w).x + at.x, radius))
+        });
+        (panel_left(window, width, target), width)
+    }
+
     pub(crate) fn style_panel(
         &mut self,
         w: &Window,
@@ -313,7 +373,7 @@ impl MapView {
             self.color_edit = None;
             return div().into_any_element();
         }
-        let width = (f32::from(w.viewport_size().width) - 24.).clamp(366., 452.);
+        let (left, width) = self.style_panel_layout(w);
         let height = f32::from(w.viewport_size().height);
         let grid_h = (height - 478.).clamp(74., 146.);
         let d = self.note_style.as_mut().unwrap();
@@ -339,14 +399,9 @@ impl MapView {
                 node.title.clone()
             }
         });
-        let radius = d.style.radius.map_or(node.auto_radius, f32::from);
-        let mut sample = d.style;
-        sample.color = self
-            .color_edit
-            .as_ref()
-            .and_then(|c| c.note_color())
-            .or(sample.color)
-            .or(node.inherited_tint);
+        let radius = node.styled_radius(d.style);
+        let mut sample = d.sample(self.color_edit.as_ref());
+        sample.color = sample.color.or(node.inherited_tint);
         let preview = row()
             .h(px(84.))
             .border_1()
@@ -615,13 +670,25 @@ impl MapView {
             .inset_0()
             .occlude()
             .bg(rgba(if pal.bg == LIGHT.bg {
-                0x0c172d36
+                0x0c172d1a
             } else {
-                0x00000077
+                0x00000033
             }))
             .flex()
             .items_center()
-            .justify_center()
+            .pl(px(left))
+            // The modal occludes the root's mouse-move handler. Keep
+            // sampling even if the pointer leaves the track while held.
+            .on_mouse_move(cx.listener(|v, e: &MouseMoveEvent, _, cx| {
+                if let Some(dialog) = &mut v.note_style {
+                    dialog.pointer(
+                        pos(e.position),
+                        e.pressed_button == Some(MouseButton::Left),
+                        cx,
+                    );
+                }
+                cx.stop_propagation();
+            }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|v, _, w, cx| v.close_style(false, w, cx)),

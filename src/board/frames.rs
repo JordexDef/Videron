@@ -20,23 +20,30 @@ impl FrameGroup {
     }
     /// Only automatic frames have a synthetic border and hit area.
     pub fn bounds(&self, nodes: &[Node]) -> Option<(Pos, Pos)> {
+        self.bounds_with(nodes, |n| n.r)
+    }
+    fn bounds_with(&self, nodes: &[Node], radius: impl Fn(&Node) -> f32) -> Option<(Pos, Pos)> {
         if !self.ink.is_empty() {
             return None;
         }
         // Most frames only enclose a couple of notes. Skip a heap allocation
         // for these small sets during hit testing.
         if self.members.len() <= 4 {
-            return Self::enclose(nodes.iter().filter(|n| self.contains(&n.id)));
+            return Self::enclose(nodes.iter().filter(|n| self.contains(&n.id)), radius);
         }
         let ids: HashSet<_> = self.members.iter().collect();
-        Self::enclose(nodes.iter().filter(|n| ids.contains(&n.id)))
+        Self::enclose(nodes.iter().filter(|n| ids.contains(&n.id)), radius)
     }
-    fn enclose<'a>(members: impl Iterator<Item = &'a Node>) -> Option<(Pos, Pos)> {
+    fn enclose<'a>(
+        members: impl Iterator<Item = &'a Node>,
+        radius: impl Fn(&Node) -> f32,
+    ) -> Option<(Pos, Pos)> {
         let mut min = p(f32::INFINITY, f32::INFINITY);
         let mut max = min * (-1.);
         for n in members {
-            min = min.min(n.pos - p(n.r + 34., n.r + 22.));
-            max = max.max(n.pos + p(n.r + 34., n.r + 40.));
+            let r = radius(n);
+            min = min.min(n.pos - p(r + 34., r + 22.));
+            max = max.max(n.pos + p(r + 34., r + 40.));
         }
         min.x.is_finite().then_some((min, max))
     }
@@ -72,6 +79,15 @@ impl FolderMap {
     /// Share a single membership lookup across all automatic frames. Keep
     /// the inexpensive single-frame path for sparse maps with many notes.
     pub fn frame_bounds(&self) -> impl DoubleEndedIterator<Item = (&FrameGroup, Pos, Pos)> {
+        self.frame_bounds_with(|n| n.r)
+    }
+
+    /// During a style preview the painted border follows the draft. Layout
+    /// and pointer hit testing continue to use the committed frame bounds.
+    pub fn frame_bounds_with<'a>(
+        &'a self,
+        radius: impl Fn(&Node) -> f32 + 'a,
+    ) -> impl DoubleEndedIterator<Item = (&'a FrameGroup, Pos, Pos)> {
         let nodes = &self.scene.nodes;
         let frames = self.frames.iter().filter(|f| f.ink.is_empty());
         let index = frames
@@ -80,9 +96,12 @@ impl FolderMap {
             .map(|_| nodes.iter().map(|n| (&n.id, n)).collect::<HashMap<_, _>>());
         frames.filter_map(move |frame| {
             let (lo, hi) = if let Some(by_id) = &index {
-                FrameGroup::enclose(frame.members.iter().filter_map(|id| by_id.get(id).copied()))
+                FrameGroup::enclose(
+                    frame.members.iter().filter_map(|id| by_id.get(id).copied()),
+                    &radius,
+                )
             } else {
-                frame.bounds(nodes)
+                frame.bounds_with(nodes, &radius)
             }?;
             Some((frame, lo, hi))
         })

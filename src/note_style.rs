@@ -15,38 +15,13 @@ pub(super) fn refresh_content(node: &mut Node, record: &serde_json::Value) {
         .as_u64()
         .map(|w| videron_map::content_radius(w as usize))
         .unwrap_or_else(|| videron_map::legacy_note::auto_radius(record, false));
-    node.r = node.appearance.radius.map_or(node.auto_radius, f32::from);
+    node.r = node.styled_radius(node.appearance);
     node.plain = record["plain"]
         .as_str()
         .unwrap_or_default()
         .chars()
         .take(24576)
         .collect();
-}
-
-/// Use type colours only for default document symbols. Never replace an
-/// explicit appearance, inherited colour or the mask of a protected note.
-pub(super) fn symbol_tint(node: &Node, kind: &str, pal: Palette) -> u32 {
-    if node.locked
-        || node.appearance.icon.is_some()
-        || node.appearance.color.is_some()
-        || node
-            .inherited_tint
-            .is_some_and(|c| c != videron_map::legacy_note::NEUTRAL)
-    {
-        icon_tint(node, pal)
-    } else {
-        pal.note_color(kind)
-    }
-}
-
-pub(super) fn icon_tint(node: &Node, pal: Palette) -> u32 {
-    node.appearance
-        .color
-        .or(node.inherited_tint)
-        .map_or(pal.outline[node.color % pal.outline.len()], |c| {
-            tab_icon::blend(c, pal.text, pal.bg == LIGHT.bg)
-        })
 }
 
 const COLS: usize = 9;
@@ -115,6 +90,61 @@ fn filter(query: &str, pack: &str) -> Vec<&'static Icon> {
         .collect()
 }
 
+// Scoped to a render pass. Match the exact node in this map so another
+// folder, selection or pane cannot inherit its draft. No scene or text copies.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Preview<'a>(Option<(&'a Node, Appearance)>);
+
+impl Preview<'_> {
+    fn draft(self, node: &Node) -> Option<Appearance> {
+        self.0
+            .filter(|(target, _)| std::ptr::eq(*target, node))
+            .map(|(_, style)| style)
+    }
+
+    pub(super) fn appearance(self, node: &Node) -> Appearance {
+        self.draft(node).unwrap_or(Appearance {
+            shape: node.shape,
+            ..node.appearance
+        })
+    }
+
+    pub(super) fn radius(self, node: &Node) -> f32 {
+        self.draft(node)
+            .map_or(node.r, |style| node.styled_radius(style))
+    }
+
+    /// Use type colours only for default document symbols. Never replace an
+    /// explicit appearance, inherited colour or the mask of a protected note.
+    pub(super) fn symbol_tint(self, node: &Node, kind: &str, pal: Palette) -> u32 {
+        let style = self.appearance(node);
+        if node.locked
+            || style.icon.is_some()
+            || style.color.is_some()
+            || node
+                .inherited_tint
+                .is_some_and(|c| c != videron_map::legacy_note::NEUTRAL)
+        {
+            self.icon_tint(node, pal)
+        } else {
+            pal.note_color(kind)
+        }
+    }
+
+    pub(super) fn icon_tint(self, node: &Node, pal: Palette) -> u32 {
+        self.appearance(node)
+            .color
+            .or(node.inherited_tint)
+            .map_or(pal.outline[node.color % pal.outline.len()], |c| {
+                tab_icon::blend(c, pal.text, pal.bg == LIGHT.bg)
+            })
+    }
+
+    pub(super) fn project(self, scene: &Scene, node: &Node) -> (Pos, f32) {
+        (node.pos, scene.clamp_radius(node, self.radius(node)))
+    }
+}
+
 pub(super) struct Dialog {
     page: usize,
     index: usize,
@@ -139,6 +169,13 @@ impl Dialog {
     pub(super) fn track_bounds(&self) -> Bounds<Pixels> {
         self.track.get()
     }
+    fn sample(&self, picker: Option<&color_picker::ColorEdit>) -> Appearance {
+        Appearance {
+            color: picker.and_then(|c| c.note_color()).or(self.style.color),
+            ..self.style
+        }
+    }
+
     fn current(&self, view: &MapView) -> bool {
         view.maps.get(FOLDERS + self.page).is_some_and(|map| {
             map.id == self.folder
@@ -204,6 +241,18 @@ fn radius_at(x: f32, width: f32) -> u8 {
 }
 
 impl MapView {
+    pub(super) fn style_preview(&self) -> Preview<'_> {
+        Preview(
+            self.note_style
+                .as_ref()
+                .filter(|d| d.current(self))
+                .map(|d| {
+                    let node = &self.maps[FOLDERS + d.page].scene.nodes[d.index];
+                    (node, d.sample(self.color_edit.as_ref()))
+                }),
+        )
+    }
+
     pub(super) fn open_style(
         &mut self,
         page: usize,
@@ -272,6 +321,8 @@ impl MapView {
             return;
         };
         self.focus.focus(w, cx);
+        // Discard hit boxes laid out around a transient marker, even on Esc.
+        self.label_hits.borrow_mut().clear();
         if apply {
             if !edit.current(self) {
                 self.notice = Some("Заметка изменилась. Откройте настройки заново");
@@ -336,7 +387,52 @@ impl MapView {
 
 #[cfg(test)]
 mod tests {
-    use super::{Appearance, filter, icons, radius_at};
+    use super::{Appearance, Preview, filter, icons, radius_at};
+
+    #[test]
+    fn only_the_drawn_node_and_its_automatic_frames_follow_the_draft() {
+        use videron_map::{Scene, Shape, board::FrameGroup, folders::FolderMap};
+        let mut map = FolderMap {
+            scene: Scene::stress(2),
+            ..Default::default()
+        };
+        let node = &map.scene.nodes[0];
+        let other_map = node.clone();
+        let style = Appearance {
+            shape: Shape::Diamond,
+            radius: Some(76),
+            ..Default::default()
+        };
+        let draft = Preview(Some((node, style)));
+        assert_eq!(draft.appearance(node), style);
+        assert_eq!(draft.project(&map.scene, node), (node.pos, 76.));
+        assert_eq!(draft.radius(&other_map), other_map.r);
+        assert_eq!(draft.appearance(&other_map).shape, other_map.shape);
+        assert_eq!(
+            Preview(Some((node, Appearance::default()))).radius(node),
+            node.auto_radius
+        );
+
+        // A single frame uses a scan. Multiple frames share a membership index.
+        for (i, member) in map.scene.nodes.iter().enumerate() {
+            map.frames.push(FrameGroup {
+                id: i as u64,
+                members: vec![member.id.clone()],
+                ink: vec![],
+            });
+            let before = map.frame_bounds().collect::<Vec<_>>();
+            let projected = map
+                .frame_bounds_with(|n| draft.radius(n))
+                .collect::<Vec<_>>();
+            let mut committed = node.clone();
+            committed.set_appearance(style);
+            let expected = map.frames[0].bounds(&[committed]).unwrap();
+            assert_eq!((projected[0].1, projected[0].2), expected);
+            assert_eq!(projected[1..], before[1..]);
+            assert_eq!(map.frame_bounds().collect::<Vec<_>>(), before);
+        }
+    }
+
     #[test]
     fn search_covers_the_whole_whitelist_in_both_languages() {
         let mut ids = icons().iter().map(|i| i.id).collect::<Vec<_>>();

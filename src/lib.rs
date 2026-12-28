@@ -96,13 +96,16 @@ pub struct Node {
     pub locked: bool,
 }
 impl Node {
+    pub fn styled_radius(&self, style: Appearance) -> f32 {
+        style.radius.map_or(self.auto_radius, f32::from)
+    }
     pub fn set_appearance(&mut self, style: Appearance) {
         if let Some(tint) = self.inherited_tint {
             self.color = legacy_note::palette(style.color.unwrap_or(tint));
         }
         self.appearance = style;
         self.shape = style.shape;
-        self.r = style.radius.map_or(self.auto_radius, f32::from);
+        self.r = self.styled_radius(style);
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -346,7 +349,11 @@ impl Scene {
         self.camera.fit(lo, hi, viewport)
     }
     pub fn radius(&self, n: &Node) -> f32 {
-        n.r.min(self.locked.get(&n.id).copied().unwrap_or(f32::INFINITY))
+        self.clamp_radius(n, n.r)
+    }
+    /// Grid seats impose the same limit on previews and committed radii.
+    pub fn clamp_radius(&self, n: &Node, radius: f32) -> f32 {
+        radius.min(self.locked.get(&n.id).copied().unwrap_or(f32::INFINITY))
     }
     pub fn seated(&self, n: &Node) -> bool {
         self.locked.get(&n.id).is_some_and(|r| r.is_finite())

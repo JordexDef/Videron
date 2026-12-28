@@ -168,8 +168,9 @@ impl MapView {
     pub(super) fn color_origin(&self, w: &Window) -> Pos {
         if self.note_style.is_some() {
             let size = viewport(w);
+            let (left, width) = self.style_panel_layout(w);
             return p(
-                (size.x - WIDTH) * 0.5,
+                left + (width - WIDTH) * 0.5,
                 (size.y * 0.5 - 8.).min(size.y - HEIGHT - 8.).max(8.),
             );
         }

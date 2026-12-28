@@ -63,10 +63,11 @@ impl MapView {
                     .into_any_element()
             } else {
                 let kind = store.tab_symbol(&node.id).0;
+                let style = self.style_preview();
                 tab_icon::sized_note(
                     kind,
-                    node.appearance.icon,
-                    note_style::symbol_tint(node, kind, pal),
+                    style.appearance(node).icon,
+                    style.symbol_tint(node, kind, pal),
                     17.,
                 )
             })

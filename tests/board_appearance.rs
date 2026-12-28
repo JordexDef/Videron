@@ -176,6 +176,11 @@ fn transfers_and_both_delete_paths_keep_the_style_and_grid_radius_limit() {
         let ids = ["desk".to_owned()];
         let initial = Layout::capture(maps);
         let limit = maps[1].grids[0].radius_limit();
+        let scene = &maps[1].scene;
+        let desk = &scene.nodes[0];
+        assert_eq!(scene.clamp_radius(desk, desk.styled_radius(style())), limit);
+        assert_eq!(scene.clamp_radius(desk, 16.), 16_f32.min(limit));
+        assert!(Layout::capture(maps) == initial);
         board.change_appearance(maps, 1, "desk", style()).unwrap();
         assert_eq!(maps[1].scene.radius(&maps[1].scene.nodes[0]), limit);
         board.move_batch(maps, 1, &ids, &[], 0).unwrap();
