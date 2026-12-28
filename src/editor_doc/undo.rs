@@ -100,6 +100,46 @@ impl Doc {
         &mut self.body[row]
     }
 
+    fn imported_tail(&self, row: usize) -> bool {
+        matches!(self.body.get(row..), Some([block])
+            if block["type"] == "drawing" && block["sourceFormat"] == "excalidraw")
+    }
+
+    // Only the child owns undo while it is open. None means it has undone
+    // every gesture, so autosave must see the exact original text again.
+    pub(crate) fn preview_imported_scene(&mut self, row: usize, scene: Option<&Value>) -> bool {
+        match scene {
+            Some(board) if row == self.body.len() => {
+                let mut block = json!({
+                    "type": "drawing", "presentation": "drawing", "sourceFormat": "excalidraw"
+                });
+                block["board"] = board.clone();
+                self.body.push(block);
+            }
+            Some(board) if self.imported_tail(row) => self.body[row]["board"] = board.clone(),
+            None if self.imported_tail(row) => {
+                self.body.pop();
+            }
+            _ => return false,
+        }
+        self.typing = None;
+        self.revision += 1;
+        true
+    }
+
+    pub(crate) fn finish_imported_scene(&mut self, row: usize) {
+        if self.imported_tail(row) {
+            // The live block is already present. Record only its inverse,
+            // keeping the source selection and any earlier steps intact.
+            self.record_step(vec![Change::Replace {
+                at: row,
+                len: 1,
+                blocks: Vec::new(),
+            }]);
+            self.future.clear();
+        }
+    }
+
     pub fn finish_drawings(&mut self, before: impl IntoIterator<Item = (usize, Value)>) {
         let mut changes: Vec<_> = before
             .into_iter()

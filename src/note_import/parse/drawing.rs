@@ -278,6 +278,9 @@ pub(super) fn read<'a>(
     let message = if let Some((board, omitted)) = decode(scope, &section) {
         let mut block = json!({"type":"drawing","presentation":"drawing"});
         block["board"] = board;
+        if omitted == 0 {
+            block["sourceFormat"] = "excalidraw".into();
+        }
         blocks.push(block);
         scope.budget.skipped += omitted;
         (omitted != 0)

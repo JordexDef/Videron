@@ -11,6 +11,7 @@ pub(super) use workbook::arrange_sheets;
 
 pub(super) struct Expanded {
     row: usize,
+    imported: bool,
     editor: Entity<Editor>,
     workbook: Option<Workbook>,
     before: BTreeMap<usize, Value>,
@@ -45,6 +46,19 @@ impl Editor {
             return;
         };
         self.open_inline(row, scene, None, w, cx);
+    }
+
+    // The host supplies a fully validated, editable Excalidraw scene. Reserve
+    // the end of the document without inserting anything on open.
+    pub(crate) fn open_imported_scene(
+        &mut self,
+        scene: Value,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.supports_drawings() && self.inline.is_none() && !self.quick && self.data.is_none() {
+            self.open_inline(self.doc.body.len(), scene, None, w, cx);
+        }
     }
 
     pub(crate) fn expand_table(
@@ -107,6 +121,7 @@ impl Editor {
         editor.read(cx).focus.clone().focus(w, cx);
         self.inline = Some(Expanded {
             row,
+            imported: row == self.doc.body.len(),
             editor,
             workbook,
             before: BTreeMap::new(),
@@ -123,7 +138,12 @@ impl Editor {
         };
         let row = active.row;
         let child = editor.read(cx);
-        if child.doc.at_initial_state() {
+        if active.imported {
+            let scene = (!child.doc.at_initial_state()).then(|| &child.doc.body[0]["board"]);
+            if !self.doc.preview_imported_scene(row, scene) {
+                return;
+            }
+        } else if child.doc.at_initial_state() {
             // In particular, undo the format upgrade of a legacy pen stroke.
             // An empty stack after reaching the history cap is not the origin.
             for (at, original) in std::mem::take(&mut active.before) {
@@ -145,6 +165,24 @@ impl Editor {
         self.changed(cx);
     }
 
+    // Only the active row can change during an expanded drawing session.
+    // Finish against the accepted row so the parent undo never records a
+    // rejected gesture, including the first append to a legacy text note.
+    pub(crate) fn restore_inline(&mut self, saved: &[Value], cx: &mut Context<Self>) {
+        let Some(active) = self.inline.as_ref() else {
+            return;
+        };
+        let row = active.row;
+        if active.imported {
+            self.doc
+                .preview_imported_scene(row, saved.get(row).map(|b| &b["board"]));
+        } else if let Some(block) = saved.get(row) {
+            self.doc.preview_drawing(row, block.clone());
+        }
+        self.revision = self.doc.revision();
+        self.finish_inline(cx);
+    }
+
     pub(crate) fn finish_inline(&mut self, cx: &mut Context<Self>) {
         let Some(active) = self.inline.take() else {
             return;
@@ -153,7 +191,11 @@ impl Editor {
             child.dismiss_canvas_find(true);
             child.widgets.deactivate(cx);
         });
-        self.doc.finish_drawings(active.before);
+        if active.imported {
+            self.doc.finish_imported_scene(active.row);
+        } else {
+            self.doc.finish_drawings(active.before);
+        }
         // Keep the text selection and scroll offset from before expansion.
         self.reveal = false;
         cx.emit(DrawingMode);

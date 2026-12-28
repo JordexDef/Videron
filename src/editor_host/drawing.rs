@@ -1,33 +1,51 @@
-//! Read-only view for legacy Obsidian imports. Project only the drawing,
-//! leaving the original editor, history, and stored Markdown blocks untouched.
+//! Open old Obsidian scenes in the ordinary inline canvas. The text note owns
+//! the drawing and its history. Lossy imports remain read-only previews.
 use super::*;
 use crate::tile_preview::Cover;
+use serde_json::Value;
 use std::cell::Cell;
 use std::rc::Rc;
 
-pub(super) struct View {
+pub(super) enum Load {
+    Existing(usize),
+    New(Value),
+    Preview(Value),
+}
+
+pub(super) enum View {
+    Opening {
+        revision: u64,
+        epoch: u64,
+        ready: Rc<Cell<Option<Load>>>,
+    },
+    Canvas,
+    Source,
+    Preview(Preview),
+}
+
+impl View {
+    pub(super) fn overlay(&self) -> bool {
+        matches!(self, Self::Opening { .. } | Self::Preview(_))
+    }
+}
+
+pub(super) struct Preview {
     picture: Entity<Option<Cover>>,
     busy: Rc<Cell<bool>>,
     revision: u64,
-    pub(super) source: bool,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     zoom: f32,
     pan: Pos,
     drag: Option<Pos>,
 }
 
-impl View {
-    pub(super) fn new(
-        record: serde_json::Value,
-        ed: &Entity<Editor>,
-        cx: &mut Context<MapView>,
-    ) -> Self {
+impl Preview {
+    fn new(record: serde_json::Value, ed: &Entity<Editor>, cx: &mut Context<MapView>) -> Self {
         let busy = Rc::new(Cell::new(false));
         Self {
             picture: tile_preview::load_large(record, &busy, cx),
             busy,
             revision: ed.read(cx).doc.revision(),
-            source: false,
             bounds: Default::default(),
             zoom: 1.,
             pan: Pos::default(),
@@ -56,33 +74,154 @@ impl View {
 }
 
 impl MapView {
-    #[cfg(feature = "screenshots")]
-    pub(crate) fn legacy_drawing_visible(&self, cx: &App) -> bool {
-        self.editors.drawing.as_ref().is_some_and(|view| {
-            let size = view.bounds.get().size;
-            !view.source
-                && size.width > px(0.)
-                && size.height > px(0.)
-                && matches!(view.picture.read(cx), Some(Cover::Scene(..)))
-        })
-    }
-
     pub(crate) fn toggle_drawing_source(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let (Some(view), Some(ed)) = (&mut self.editors.drawing, &self.editors.current) else {
+        let Some(ed) = self.editors.current.clone() else {
             return;
         };
-        view.source = !view.source;
-        view.drag = None;
-        if view.source {
-            ed.update(cx, |editor, cx| editor.resume(w, cx));
+        if matches!(self.editors.drawing, Some(View::Source)) {
+            self.begin_drawing(cx);
+            if self.editors.drawing.is_some() {
+                self.focus.focus(w, cx);
+            }
         } else {
-            self.focus.focus(w, cx);
+            // Complete the current editing session before exposing its parent.
+            // Reopening will use the saved board, never the older code block.
+            ed.update(cx, |e, cx| e.back_to_note(w, cx));
+            self.editors.drawing = Some(View::Source);
         }
         cx.notify();
     }
 
+    fn drawing_note(&self, editor: &Editor) -> Option<&Value> {
+        if editor.private {
+            self.io
+                .private
+                .as_ref()
+                .filter(|n| n.id() == editor.id)
+                .and_then(|n| n.editor_note())
+        } else {
+            self.io
+                .store
+                .as_ref()
+                .and_then(|s| s.editor_note(&editor.id))
+        }
+    }
+
+    // A rejected gesture was never added to the Store. Restore just that
+    // drawing from the last accepted version before the user can navigate,
+    // preserving the source blocks and any earlier successful edits.
+    pub(super) fn reject_drawing(&mut self, ed: &Entity<Editor>, cx: &mut Context<Self>) {
+        if self.editors.current.as_ref() != Some(ed)
+            || !matches!(self.editors.drawing, Some(View::Canvas))
+            || self.preview_id() != Some(ed.read(cx).id.as_str())
+            || self.shielded()
+        {
+            return;
+        }
+        let Some(saved) = self
+            .drawing_note(ed.read(cx))
+            .and_then(|n| n["body"].as_array())
+        else {
+            return;
+        };
+        ed.update(cx, |e, cx| e.restore_inline(saved, cx));
+        self.begin_drawing(cx);
+    }
+
+    pub(super) fn begin_drawing(&mut self, cx: &mut Context<Self>) {
+        self.editors.drawing = None;
+        let Some(ed) = self.editors.current.as_ref() else {
+            return;
+        };
+        let editor = ed.read(cx);
+        if !editor.supports_drawings() || editor.is_quick() || editor.data.is_some() {
+            return;
+        }
+        let note = self.drawing_note(editor);
+        let Some(note) = note else { return };
+        let revision = editor.doc.revision();
+        let ready = Rc::new(Cell::new(None));
+        if let Some(row) = tile_preview::saved_scene(note) {
+            ready.set(Some(Load::Existing(row)));
+        } else if let Some(record) = tile_preview::legacy_scene(note) {
+            let weak = Rc::downgrade(&ready);
+            let work = cx.background_spawn(async move {
+                match tile_preview::editable_scene(&record) {
+                    Some(board) => Load::New(board),
+                    None => Load::Preview(record),
+                }
+            });
+            cx.spawn(async move |owner, cx| {
+                let result = work.await;
+                if let Some(target) = weak.upgrade() {
+                    target.set(Some(result));
+                    let _ = owner.update(cx, |_, cx| cx.notify());
+                }
+            })
+            .detach();
+        } else {
+            return;
+        }
+        self.editors.drawing = Some(View::Opening {
+            revision,
+            epoch: session::epoch(cx),
+            ready,
+        });
+    }
+
+    // Consume a decode exactly once and only while the same editor is live.
+    // Leaving the note drops its weak completion even if the tab is cached.
+    pub(super) fn sync_drawing(&mut self, blocked: bool, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(ed) = self.editors.current.clone() else {
+            return;
+        };
+        match &self.editors.drawing {
+            Some(View::Opening {
+                revision,
+                epoch,
+                ready,
+            }) => {
+                if !session::valid(*epoch, cx)
+                    || ed.read(cx).doc.revision() != *revision
+                    || self.preview_id() != Some(ed.read(cx).id.as_str())
+                    || self.shielded()
+                    || ed.read(cx).expanded_board().is_some()
+                {
+                    self.editors.drawing = None;
+                    return;
+                }
+                if blocked || session::pending(cx) {
+                    return;
+                }
+                let Some(result) = ready.take() else { return };
+                // Background decoding can finish while the title has focus.
+                let title = ed.read(cx).title.read(cx).focus_handle(cx);
+                let editing_title = title.is_focused(w);
+                match result {
+                    Load::New(board) => ed.update(cx, |e, cx| e.open_imported_scene(board, w, cx)),
+                    Load::Existing(row) => ed.update(cx, |e, cx| e.expand_drawing(row, w, cx)),
+                    Load::Preview(record) => {
+                        self.editors.drawing = Some(View::Preview(Preview::new(record, &ed, cx)));
+                        return;
+                    }
+                }
+                if editing_title {
+                    title.focus(w, cx);
+                }
+                self.editors.drawing = ed.read(cx).expanded_board().map(|_| View::Canvas);
+            }
+            Some(View::Preview(preview)) if !preview.current(&ed, cx) => {
+                self.editors.drawing = None
+            }
+            Some(View::Canvas) if ed.read(cx).expanded_board().is_none() => {
+                self.editors.drawing = Some(View::Source)
+            }
+            _ => {}
+        }
+    }
+
     pub(super) fn drawing_key(&mut self, key: &str, cmd: bool, cx: &mut Context<Self>) -> bool {
-        let Some(view) = self.editors.drawing.as_mut().filter(|v| !v.source) else {
+        let Some(View::Preview(view)) = &mut self.editors.drawing else {
             return false;
         };
         match key {
@@ -104,8 +243,16 @@ impl MapView {
         pal: Palette,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let view = self.editors.drawing.as_ref().filter(|v| !v.source)?;
-        let Some(picture) = view.picture.read(cx) else {
+        let content = match self.editors.drawing.as_ref()? {
+            View::Opening { .. } => None,
+            View::Preview(view) => view
+                .picture
+                .read(cx)
+                .as_ref()
+                .map(|picture| (view, picture)),
+            _ => return None,
+        };
+        let Some((view, picture)) = content else {
             return Some(
                 div()
                     .flex()
@@ -162,7 +309,7 @@ impl MapView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|v, e: &MouseDownEvent, w, cx| {
-                    if let Some(view) = &mut v.editors.drawing {
+                    if let Some(View::Preview(view)) = &mut v.editors.drawing {
                         v.focus.focus(w, cx);
                         if e.click_count == 2 {
                             view.scale(
@@ -178,7 +325,7 @@ impl MapView {
                 }),
             )
             .on_mouse_move(cx.listener(|v, e: &MouseMoveEvent, _, cx| {
-                if let Some(view) = &mut v.editors.drawing
+                if let Some(View::Preview(view)) = &mut v.editors.drawing
                     && let Some(start) = view.drag
                 {
                     if e.pressed_button == Some(MouseButton::Left) {
@@ -200,7 +347,7 @@ impl MapView {
                 cx.listener(|v, _, _, cx| v.end_drawing_drag(cx)),
             )
             .on_scroll(cx.listener(|v, e: &ScrollEvent, _, cx| {
-                if let Some(view) = &mut v.editors.drawing {
+                if let Some(View::Preview(view)) = &mut v.editors.drawing {
                     let delta = pos(e.delta.pixel_delta(px(24.)));
                     if e.delta.precise() && !e.modifiers.control && !e.modifiers.platform {
                         view.move_by(delta);
@@ -215,7 +362,7 @@ impl MapView {
                 cx.stop_propagation();
             }))
             .on_pinch(cx.listener(|v, e: &PinchEvent, _, cx| {
-                if let Some(view) = &mut v.editors.drawing
+                if let Some(View::Preview(view)) = &mut v.editors.drawing
                     && let Some(scale) = crate::pen_input::pinch_scale(e)
                 {
                     view.scale(scale, pos(e.position - view.bounds.get().center()));
@@ -238,7 +385,7 @@ impl MapView {
     }
 
     fn end_drawing_drag(&mut self, cx: &mut Context<Self>) {
-        if let Some(view) = &mut self.editors.drawing
+        if let Some(View::Preview(view)) = &mut self.editors.drawing
             && view.drag.take().is_some()
         {
             cx.notify();

@@ -773,3 +773,72 @@ fn trailing_widgets_leave_an_editable_paragraph_after_reload() {
         assert_eq!(d.body, [paragraph("intro")]);
     }
 }
+
+#[test]
+fn imported_drawing_is_one_reversible_append_after_multiple_gestures() {
+    let source = vec![
+        paragraph("before"),
+        json!({"type":"code","language":"auto","text":"original","extra":{"id":17}}),
+    ];
+    let mut doc = Doc::new(source.clone());
+    doc.replace("new ");
+    let previous = doc.body.clone();
+    let row = previous.len();
+    let selection = (p(0, 5), p(0, 1));
+    doc.select(selection.0, selection.1);
+    let mut scene = json!({"version":1,"elements":[{"type":"rect","x":1}]});
+    assert!(doc.preview_imported_scene(row, Some(&scene)));
+    assert_eq!(doc.body.len(), row + 1);
+    assert_eq!(doc.body[row]["board"], scene);
+    assert_eq!(doc.past.len(), 1);
+    assert!(doc.preview_imported_scene(row, None));
+    assert_eq!(doc.body, previous);
+    // Child redo, then one more edit to the very same block.
+    assert!(doc.preview_imported_scene(row, Some(&scene)));
+    scene["elements"][0]["x"] = 42.into();
+    assert!(doc.preview_imported_scene(row, Some(&scene)));
+    doc.finish_imported_scene(row);
+    let mut expected = previous.clone();
+    expected.push(json!({
+        "type":"drawing","presentation":"drawing","sourceFormat":"excalidraw","board":scene
+    }));
+    assert_eq!(doc.body, expected);
+    assert_eq!((doc.anchor, doc.caret), selection);
+    assert_eq!(doc.past.len(), 2);
+
+    let mut reopened = Doc::new(doc.body.clone());
+    assert!(reopened.resume_history(doc, |_| None));
+    reopened.undo(false);
+    assert_eq!(reopened.body, previous);
+    assert_eq!((reopened.anchor, reopened.caret), selection);
+    reopened.undo(false);
+    assert_eq!(reopened.body, source);
+    reopened.undo(true);
+    reopened.undo(true);
+    assert_eq!(reopened.body, expected);
+    assert_eq!((reopened.anchor, reopened.caret), selection);
+}
+
+#[test]
+fn untouched_or_fully_undone_import_preserves_parent_redo() {
+    let original = vec![paragraph("source")];
+    let mut doc = Doc::new(original.clone());
+    doc.replace("edit ");
+    let redone = doc.body.clone();
+    doc.undo(false);
+    let row = doc.body.len();
+    let revision = doc.revision();
+    assert!(!doc.preview_imported_scene(row, None));
+    doc.finish_imported_scene(row);
+    assert_eq!(doc.revision(), revision);
+    assert!(doc.can_undo(true));
+
+    let scene = json!({"version":1,"elements":[]});
+    assert!(doc.preview_imported_scene(row, Some(&scene)));
+    assert!(doc.preview_imported_scene(row, None));
+    doc.finish_imported_scene(row);
+    assert_eq!(doc.body, original);
+    assert!(doc.at_initial_state());
+    doc.undo(true);
+    assert_eq!(doc.body, redone);
+}

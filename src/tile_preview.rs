@@ -76,6 +76,9 @@ fn input(note: &Value) -> Option<Input<'_>> {
     }
     // Never use cached plain text when there is a structured body. The
     // document parser screens every nested board and every text run again.
+    if let Some(row) = saved_scene(note) {
+        return Some(Input::Media(&body[row]));
+    }
     if let Some((_, block)) = legacy_block(note) {
         return Some(Input::Media(block));
     }
@@ -206,11 +209,71 @@ fn media_record(block: &Value) -> Value {
 }
 
 pub(super) fn legacy_scene_at(note: &Value) -> Option<(usize, Value)> {
+    if let Some(row) = saved_scene(note) {
+        return Some((row, media_record(&note["body"][row])));
+    }
     legacy_block(note).map(|(index, block)| (index, media_record(block)))
 }
 
 pub(super) fn legacy_scene(note: &Value) -> Option<Value> {
-    legacy_scene_at(note).map(|(_, record)| record)
+    legacy_block(note).map(|(_, block)| media_record(block))
+}
+
+// Only genuine scene notes open as a canvas. In particular a sketch pasted
+// into an ordinary document must not hide that document on its next visit.
+pub(super) fn saved_scene(note: &Value) -> Option<usize> {
+    if note.get("type").is_some_and(|kind| kind != "text")
+        || note.get("bodyVersion").is_some_and(|v| v != 1)
+        || legacy_note::private(note)
+        || note["locked"] == true
+    {
+        return None;
+    }
+    let body = note["body"].as_array()?;
+    let mut drawings = body
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| b["type"] == "drawing");
+    let (row, block) = drawings.next()?;
+    if drawings.next().is_some()
+        || !(block["sourceFormat"] == "excalidraw"
+            || drawing_path(&note["title"]) && !body.iter().any(scene_attachment))
+        || block["presentation"] == "table"
+        || protected(&note["board"])
+        || protected(&note["body"])
+    {
+        return None;
+    }
+    Some(row)
+}
+
+fn scene_bytes(b: &Value) -> Option<Vec<u8>> {
+    if b["locked"] == true || protected(b) {
+        return None;
+    }
+    Some(match b["type"].as_str()? {
+        "attachment" => BASE64_STANDARD
+            .decode(b["data"].as_str().filter(|s| s.len() <= MAX_ATTACHMENT)?)
+            .ok()?,
+        _ if b["text"].as_str()?.len() > MAX_CODE => return None,
+        _ if b["language"] == "compressed-json" => format!(
+            "## Drawing\n~~~compressed-json\n{}\n~~~",
+            b["text"].as_str()?
+        )
+        .into_bytes(),
+        _ => b["text"].as_str()?.as_bytes().to_vec(),
+    })
+}
+
+// The preview decoder may omit unsupported objects. Only the strict
+// importer can seed an editable board, and it must also pass the same
+// checks that will apply to the saved drawing on the next launch.
+pub(super) fn editable_scene(record: &Value) -> Option<Value> {
+    let raw = scene_bytes(&record["body"][0])?;
+    let board = videron_map::canvas_exchange::import(&raw).ok()?;
+    let mut block = json!({"type":"drawing","presentation":"drawing"});
+    block["board"] = board;
+    videron_map::canvas_model::inline_board(&block)
 }
 
 type Images = Arc<Vec<Option<Arc<RenderImage>>>>;
@@ -247,18 +310,7 @@ impl Cover {
             if legacy_note::private(&note) || note["locked"] == true || protected(b) {
                 return None;
             }
-            let raw = match b["type"].as_str()? {
-                "attachment" => BASE64_STANDARD
-                    .decode(b["data"].as_str().filter(|s| s.len() <= MAX_ATTACHMENT)?)
-                    .ok()?,
-                _ if b["text"].as_str()?.len() > MAX_CODE => return None,
-                _ if b["language"] == "compressed-json" => format!(
-                    "## Drawing\n~~~compressed-json\n{}\n~~~",
-                    b["text"].as_str()?
-                )
-                .into_bytes(),
-                _ => b["text"].as_str()?.as_bytes().to_vec(),
-            };
+            let raw = scene_bytes(b)?;
             let (board, omitted) = videron_map::canvas_exchange::preview(&raw).ok()?;
             partial = omitted;
             note = json!({"type":"canvas"});
@@ -565,8 +617,8 @@ fn load_at(
 #[cfg(test)]
 mod tests {
     use super::{
-        Cover, Input, drawing_record, fit, input, legacy_scene, legacy_scene_at, media_record, p,
-        thumbnail,
+        Cover, Input, drawing_record, editable_scene, fit, input, legacy_scene, legacy_scene_at,
+        media_record, p, saved_scene, thumbnail,
     };
     use serde_json::{Value, json};
     use std::io::Cursor;
@@ -666,6 +718,7 @@ mod tests {
             let note = json!({"title":"Flow.excalidraw","body":[b]});
             assert!(matches!(input(&note), Some(Input::Media(_))));
             let record = legacy_scene(&note).unwrap();
+            assert!(editable_scene(&record).is_some());
             assert!(matches!(
                 Cover::prepare(record, 448),
                 Some(Cover::Scene(..))
@@ -707,6 +760,31 @@ mod tests {
             Some(Cover::Scene(..))
         ));
         assert_eq!(note, original);
+    }
+
+    #[test]
+    fn saved_scene_takes_priority_over_original_even_after_rename() {
+        let file = include_str!("../fixtures/obsidian/Flow.excalidraw");
+        let mut note = json!({"title":"Flow.excalidraw","body":[
+            {"type":"code","language":"json","text":file}
+        ]});
+        let mut board = editable_scene(&legacy_scene(&note).unwrap()).unwrap();
+        board["elements"][0]["x"] = 2345.into();
+        let block = json!({"type":"drawing","sourceFormat":"excalidraw","presentation":"drawing","board":board});
+        note["body"].as_array_mut().unwrap().push(block.clone());
+        note["title"] = "Renamed".into();
+        assert_eq!(saved_scene(&note), Some(1));
+        assert!(legacy_scene(&note).is_none());
+        assert_eq!(legacy_scene_at(&note), Some((1, media_record(&block))));
+        assert!(matches!(input(&note), Some(Input::Media(b)) if *b == block));
+        note["body"][1]
+            .as_object_mut()
+            .unwrap()
+            .remove("sourceFormat");
+        assert_eq!(saved_scene(&note), None);
+        note["body"][1] = block.clone();
+        note["body"].as_array_mut().unwrap().push(block);
+        assert_eq!(saved_scene(&note), None);
     }
 
     #[test]
@@ -763,6 +841,7 @@ mod tests {
                 std::fs::write(&file, &bytes).unwrap();
                 let opened = Store::open(&file, None).unwrap();
                 let stored = opened.store.public_note("n").unwrap();
+                assert!(editable_scene(stored).is_none());
                 let cover = Cover::prepare(stored.clone(), 448);
                 if supported {
                     assert!(matches!(cover, Some(Cover::Scene(_, _, true))));

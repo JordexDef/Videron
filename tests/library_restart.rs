@@ -82,6 +82,7 @@ fn launch(profile: &Path, stage: &str) -> Value {
             stage,
             "editor-return"
                 | "legacy-excalidraw"
+                | "legacy-excalidraw-reopen"
                 | "tabs-light"
                 | "tabs-dark"
                 | "block-transfer-light"
@@ -1126,15 +1127,29 @@ fn legacy_excalidraw_opens_as_a_drawing_and_keeps_its_text_source() {
         "name":"Личное","areas":[],"notes":[note]
     }}});
     fs::write(dir.path().join("library.json"), fixture.to_string()).unwrap();
-    let saved = launch(dir.path(), "legacy-excalidraw");
-    let notes = saved["spaces"]["personal"]["notes"].as_array().unwrap();
-    assert_eq!(notes.len(), 1);
-    assert!(notes[0]["id"] == "old-scene");
-    assert!(notes[0].get("type").is_none() && notes[0].get("board").is_none());
-    assert!(
-        notes[0]["body"] == note["body"],
-        "text source changed on disk"
-    );
+    let original = note["body"].as_array().unwrap();
+    let initial = videron_map::canvas_exchange::import(include_bytes!(
+        "../fixtures/obsidian/Flow.excalidraw"
+    ))
+    .unwrap();
+    let mut previous = initial["elements"].as_array().unwrap().clone();
+    for stage in ["legacy-excalidraw", "legacy-excalidraw-reopen"] {
+        let saved = launch(dir.path(), stage);
+        let notes = saved["spaces"]["personal"]["notes"].as_array().unwrap();
+        assert!(notes.len() == 1 && notes[0]["id"] == note["id"]);
+        assert!(notes[0]["title"] == note["title"] && notes[0].get("board").is_none());
+        assert!(notes[0].get("type").is_none_or(|t| t == "text"));
+        let body = notes[0]["body"].as_array().unwrap();
+        assert!(body.len() == original.len() + 1 && body.starts_with(original));
+        let drawing = body.last().unwrap();
+        assert!(drawing["type"] == "drawing" && drawing["presentation"] == "drawing");
+        assert!(drawing["sourceFormat"] == "excalidraw");
+        let elements = drawing["board"]["elements"].as_array().unwrap();
+        assert!(elements.len() == previous.len() + 2 && elements.starts_with(&previous));
+        assert!(elements[previous.len()]["type"] == "diamond");
+        assert!(elements[previous.len() + 1]["type"] == "ellipse");
+        previous.clone_from(elements);
+    }
 }
 
 #[test]

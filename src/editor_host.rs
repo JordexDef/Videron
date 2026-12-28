@@ -209,6 +209,7 @@ impl MapView {
 
     fn record_edit(&mut self, editor: Entity<Editor>, _: &editor::Changed, cx: &mut Context<Self>) {
         if let Err(message) = self.persist_editor(&editor, None, cx) {
+            self.reject_drawing(&editor, cx);
             self.notice = Some(message);
             cx.notify();
         }
@@ -333,7 +334,7 @@ impl MapView {
                     .refresh_names(&self.maps[FOLDERS..], self.io.store.as_ref());
             }
         }
-        if ed.is_quick() || ed.data.is_some() {
+        if ed.is_quick() || ed.data.is_some() || self.editors.drawing.is_some() {
             self.explorer.tiles.invalidate();
             if !ed.private
                 && self.reader.sources.contains_key(&ed.id)
@@ -484,11 +485,6 @@ impl MapView {
                     .demo_content(id, self.library.language.locale())
                     .unwrap_or(note)
             };
-            let scene = if private {
-                None
-            } else {
-                tile_preview::legacy_scene(note)
-            };
             let id = id.to_owned();
             let cached = self.editors.recent.iter().position(|e| e.read(cx).id == id);
             let cached = cached.map(|i| self.editors.recent.remove(i));
@@ -537,8 +533,8 @@ impl MapView {
                 e
             });
             ed.update(cx, |v, _| v.attach_profile(self.library.profile.clone()));
-            self.editors.drawing = scene.map(|scene| drawing::View::new(scene, &ed, cx));
             self.editors.current = Some(ed);
+            self.begin_drawing(cx);
             if !self.focus_mode.active {
                 let profile = self.library.profile.as_ref();
                 self.links_panel = *self
@@ -551,21 +547,6 @@ impl MapView {
                 (!complete).then_some("Заметка изменилась. Часть действий уже нельзя отменить");
         }
         let chrome = self.focus_chrome(w, cx);
-        let ed = self.editors.current.as_ref().unwrap();
-        // Never show a stale projection after editing the original source.
-        if self
-            .editors
-            .drawing
-            .as_ref()
-            .is_some_and(|view| !view.current(ed, cx))
-        {
-            self.editors.drawing = None;
-        }
-        let viewing_drawing = self
-            .editors
-            .drawing
-            .as_ref()
-            .is_some_and(|view| !view.source);
         let blocked = self.quick.showing()
             || self.note_style.is_some()
             || self.access.menu
@@ -576,6 +557,13 @@ impl MapView {
             || self.explorer.picker.is_some()
             || self.explorer.tree_cursor.is_some()
             || self.tab_focus.is_focused(w);
+        self.sync_drawing(blocked, w, cx);
+        let ed = self.editors.current.as_ref().unwrap();
+        let viewing_drawing = self
+            .editors
+            .drawing
+            .as_ref()
+            .is_some_and(drawing::View::overlay);
         let placement_heads = [false, true].map(|redo| {
             self.board
                 .history_placement(redo)
@@ -638,7 +626,7 @@ impl MapView {
             .editors
             .drawing
             .as_ref()
-            .is_some_and(|view| !view.source)
+            .is_some_and(drawing::View::overlay)
         {
             if crate::shortcuts::find_mode(k).is_some() {
                 self.toggle_drawing_source(w, cx);
@@ -655,7 +643,12 @@ impl MapView {
                 cx.notify();
             }
             "escape" if self.focus_mode.active => self.toggle_focus_mode(w, cx),
-            "escape" if ed.read(cx).expanded_board().is_some() => self.back_to_note(w, cx),
+            "escape"
+                if ed.read(cx).expanded_board().is_some()
+                    && !matches!(self.editors.drawing, Some(drawing::View::Canvas)) =>
+            {
+                self.back_to_note(w, cx)
+            }
             "escape" => self.act(Action::Close, w, cx),
             "s" if cmd => self.act(Action::SaveFile, w, cx),
             _ if crate::shortcuts::find_mode(k).is_some()

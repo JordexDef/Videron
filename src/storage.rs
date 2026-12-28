@@ -976,11 +976,14 @@ impl Store {
         body: Option<&[Value]>,
     ) -> Result<()> {
         self.stage_note(id, private, title, |previous| {
-            let added_entry = previous["type"] == "quick"
-                && body.is_some_and(|b| b.len() > previous["body"].as_array().map_or(0, Vec::len));
+            let check_size = body.is_some_and(|b| match previous["type"].as_str() {
+                Some("quick") => b.len() > previous["body"].as_array().map_or(0, Vec::len),
+                None | Some("text") => b.iter().rev().any(editor::imported_drawing),
+                _ => false,
+            });
             Ok((
                 editor::updated(previous, title, body.map(Into::into))?,
-                added_entry,
+                check_size,
             ))
         })
     }

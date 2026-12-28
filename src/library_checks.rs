@@ -423,7 +423,9 @@ pub(super) async fn run(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
             board_rotation(h, cx, stage).await
         }
         "obsidian" | "obsidian-reopen" => obsidian_drawing(h, cx, &dir, stage).await,
-        "legacy-excalidraw" => legacy_excalidraw(h, cx).await,
+        "legacy-excalidraw" | "legacy-excalidraw-reopen" => {
+            legacy_excalidraw(h, cx, stage.ends_with("-reopen")).await
+        }
         s if s.starts_with("map-nav-") => map_navigation_checks(h, cx, s).await,
         s if s.starts_with("project-view-") => project_view_checks(h, cx, s).await,
         "prose-sheets-light" | "prose-sheets-dark" | "prose-sheets-reopen" => {

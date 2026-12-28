@@ -194,7 +194,8 @@ impl MapView {
             self.io.auto.feedback() == crate::autosave::Feedback::Failed,
         );
         let data_editor = e.data.is_some();
-        let expanded = e.expanded_board().is_some();
+        let expanded = e.expanded_board().is_some()
+            && !matches!(self.editors.drawing, Some(drawing::View::Canvas));
         let words = (self.editors.drawing.is_none()
             && fit.wide
             && !data_editor
@@ -276,7 +277,7 @@ impl MapView {
                 )
             })
             .when_some(self.editors.drawing.as_ref(), |d, view| {
-                let label = if view.source {
+                let label = if matches!(view, drawing::View::Source) {
                     "Рисунок"
                 } else {
                     "Исходный текст"
@@ -285,7 +286,11 @@ impl MapView {
                     button("drawing-source", label, p, false)
                         .when(fit.labels, |b| b.child(crate::tr(label)))
                         .when(!fit.labels, |b| {
-                            compact(b).child(if view.source { "▧" } else { "</>" })
+                            compact(b).child(if matches!(view, drawing::View::Source) {
+                                "▧"
+                            } else {
+                                "</>"
+                            })
                         })
                         .on_click(cx.listener(|v, _, w, cx| v.toggle_drawing_source(w, cx))),
                 )

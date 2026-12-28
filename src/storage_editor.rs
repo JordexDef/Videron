@@ -176,7 +176,13 @@ impl Store {
             if record["type"] == "quick" && !quick::compatible(body) {
                 return Err(BAD_NOTE);
             }
-            patch_body(record, title, body);
+            let (start, tail) = common_edges(previous, body);
+            // The converted drawing and the original source coexist. Stage
+            // its insertion, edits and redo before mutating a unique overlay.
+            if body[start..body.len() - tail].iter().any(imported_drawing) {
+                return self.update_note(id, None, title, Some(body));
+            }
+            patch_body(record, title, body, start, tail);
             self.metrics.invalidate();
             record["modified"] = timestamp_ms().into();
             self.pending = true;
@@ -351,9 +357,23 @@ impl QuickPatch {
     }
 }
 
+pub(super) fn imported_drawing(block: &Value) -> bool {
+    block["type"] == "drawing"
+        && block["presentation"] == "drawing"
+        && block["sourceFormat"] == "excalidraw"
+}
+
 // A Go extension or import can assign tags that never appeared in the text.
-// Preserve those on a tail append and its inverse. Hashtags from removed
-// paragraphs must still disappear on undo.
+// Retain them for a tail append, its inverse and edits to a converted scene.
+// Recovery may see an unchanged body after an append followed by undo.
+fn preserve_tags(old: &[Value], new: &[Value], start: usize, tail: usize) -> bool {
+    start == old.len().min(new.len())
+        || matches!(
+            (&old[start..old.len() - tail], &new[start..new.len() - tail]),
+            ([before], [after]) if imported_drawing(before) && imported_drawing(after)
+        )
+}
+
 fn external_tags(previous: &Value, title: &str) -> Vec<String> {
     if text(&previous["title"]) != title || items(&previous["tags"]).is_empty() {
         return Vec::new();
@@ -388,13 +408,11 @@ fn keep_external_tags(next: &mut Value, extra: Vec<String>) {
             .map(Value::String),
     );
 }
-fn patch_body(record: &mut Value, title: &str, body: &[Value]) {
+fn patch_body(record: &mut Value, title: &str, body: &[Value], start: usize, tail: usize) {
     let quick_created = (record["type"] == "quick").then(|| record["created"].clone());
     let old = record["body"].as_array_mut().expect("checked editor body");
-    let (start, tail) = common_edges(old, body);
     let end = old.len() - tail;
-    let tail_edit =
-        quick_created.is_none() && start == old.len().min(body.len()) && old.len() != body.len();
+    let keep_tags = quick_created.is_none() && preserve_tags(old, body, start, tail);
     old.splice(start..end, body[start..body.len() - tail].iter().cloned());
     if let Some(created) = quick_created {
         quick::repair_entries(old, &created);
@@ -402,7 +420,7 @@ fn patch_body(record: &mut Value, title: &str, body: &[Value]) {
             record["links"] = json!([]);
         }
     }
-    let extra = if tail_edit {
+    let extra = if keep_tags {
         external_tags(record, title)
     } else {
         Vec::new()
@@ -454,18 +472,15 @@ pub(super) fn updated(
         return Err(BAD_NOTE);
     }
     let before = items(&previous["body"]);
-    let tail_edit = before.len() != body.len()
-        && before
-            .iter()
-            .zip(body.iter())
-            .all(|(a, b)| same_value(a, b));
+    let (start, tail) = common_edges(before, &body);
+    let keep_tags = preserve_tags(before, &body, start, tail);
     let mut next = retained_fields(previous, "body")?;
     let summary = Summary::from_body(&body);
     next["title"] = title.into();
     next["bodyVersion"] = 1.into();
     next["body"] = Value::Array(body.into_owned());
     summary.write(&mut next, title);
-    if tail_edit && !legacy_note::private(previous) {
+    if keep_tags {
         keep_external_tags(&mut next, external_tags(previous, title));
     }
     Ok(next)
@@ -729,6 +744,134 @@ impl Summary {
             }
         }
         self.media += (points + 2) / 5;
+    }
+}
+
+#[cfg(test)]
+mod excalidraw_tests {
+    use super::*;
+
+    const TITLE: &str = "Flow.excalidraw";
+
+    fn open() -> (tempfile::TempDir, OpenFile) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("notes.json");
+        let fence = include_str!("../fixtures/obsidian/Flow.excalidraw.md")
+            .split_once("```compressed-json")
+            .unwrap()
+            .1
+            .split_once("```")
+            .unwrap()
+            .0;
+        let body = json!([
+            {"type":"heading","runs":[{"text":"Drawing"}]},
+            {"type":"code","language":"auto","text":fence,"extension":{"untouched":true}}
+        ]);
+        let doc = json!({"areas":[],"notes":[
+            {"id":"n","title":TITLE,"body":body,"links":["peer"],"tags":["external"],
+             "created":17,"pinned":true,"extension":{"revision":3}},
+            {"id":"peer","links":["n"]}
+        ]});
+        std::fs::write(&path, doc.to_string()).unwrap();
+        (dir, Store::open(&path, None).unwrap())
+    }
+
+    fn drawing(label: &str) -> Value {
+        json!({"type":"drawing","presentation":"drawing","sourceFormat":"excalidraw",
+        "board":{"version":2,"elements":[
+           {"type":"text","id":"label","text":label,"x":1,"y":2,"w":72,"h":28}
+        ]}})
+    }
+
+    #[test]
+    fn drawing_edits_recover_against_an_inflight_save_and_undo_to_the_exact_source() {
+        let (_dir, mut file) = open();
+        let layout = Layout::capture(&file.file.maps);
+        let store = &mut file.store;
+        let path = store.path().to_owned();
+        let original = store.editor_note("n").unwrap().clone();
+        let source = items(&original["body"]);
+        let mut body = source.to_vec();
+        body.push(drawing("#First"));
+        store.edit_note("n", TITLE, &body).unwrap();
+        let mut writer = store.clone();
+        *body.last_mut().unwrap() = drawing("#Second");
+        store.edit_note("n", TITLE, &body).unwrap();
+        assert_eq!(
+            writer.public_note("n").unwrap()["tags"],
+            json!(["first", "external"])
+        );
+        writer.save(&layout).unwrap();
+        store.acknowledge(writer).unwrap();
+        assert_eq!(store.checkpoint(&layout).unwrap(), Checkpoint::Staged);
+        drop(file);
+
+        let mut restored = Store::open(&path, None).unwrap();
+        let store = &mut restored.store;
+        assert!(store.recovered(), "{:?}", store.recovery_warning());
+        let note = store.editor_note("n").unwrap();
+        assert_eq!(items(&note["body"]), body);
+        assert_eq!(note["tags"], json!(["second", "external"]));
+        assert_eq!(note["plain"], editor_plain(&body));
+        for key in [
+            "id",
+            "title",
+            "links",
+            "created",
+            "pinned",
+            "extension",
+            "type",
+        ] {
+            assert_eq!(note.get(key), original.get(key), "{key}");
+        }
+        assert_eq!(store.public_links("peer").collect::<Vec<_>>(), ["n"]);
+        store.flush(&layout).unwrap();
+
+        // The editor publishes its original body on undo and the same
+        // appended block on redo. Neither edit may duplicate the source.
+        store.edit_note("n", TITLE, source).unwrap();
+        assert_eq!(store.public_note("n").unwrap()["tags"], json!(["external"]));
+        assert_eq!(items(&store.editor_note("n").unwrap()["body"]), source);
+        store.edit_note("n", TITLE, &body).unwrap();
+        *body.last_mut().unwrap() = drawing("#Third");
+        store.edit_note("n", TITLE, &body).unwrap();
+        store.flush(&layout).unwrap();
+        let reopened = Store::open(&path, None).unwrap();
+        let note = reopened.store.editor_note("n").unwrap();
+        assert_eq!(items(&note["body"]), body);
+        assert_eq!(note["tags"], json!(["third", "external"]));
+        assert_eq!(note["links"], original["links"]);
+    }
+
+    #[test]
+    fn oversized_scene_leaves_the_previous_overlay_and_recovery_intact() {
+        let (_dir, mut file) = open();
+        let layout = Layout::capture(&file.file.maps);
+        let store = &mut file.store;
+        let path = store.path().to_owned();
+        Arc::get_mut(&mut store.original).unwrap().document["extra"] =
+            Value::String("x".repeat(legacy_history::SIZE - 16 * 1024));
+        store.save(&layout).unwrap();
+        let mut body = items(&store.editor_note("n").unwrap()["body"]).to_vec();
+        body.push(json!({"type":"paragraph","runs":[{"text":"Before"}]}));
+        store.edit_note("n", TITLE, &body).unwrap();
+        let before = store.editor_note("n").unwrap().clone();
+        let large = drawing(&"x".repeat(9 * 1024));
+        body.push(large.clone());
+        assert_eq!(store.edit_note("n", TITLE, &body), Err(LARGE));
+        assert_eq!(store.editor_note("n"), Some(&before));
+
+        *body.last_mut().unwrap() = drawing("#Small");
+        store.edit_note("n", TITLE, &body).unwrap();
+        let saved = store.editor_note("n").unwrap().clone();
+        assert_eq!(store.checkpoint(&layout).unwrap(), Checkpoint::Staged);
+        *body.last_mut().unwrap() = large;
+        assert_eq!(store.edit_note("n", TITLE, &body), Err(LARGE));
+        assert_eq!(store.editor_note("n"), Some(&saved));
+        drop(file);
+        let restored = Store::open(&path, None).unwrap();
+        assert!(restored.store.recovered());
+        assert_eq!(restored.store.editor_note("n"), Some(&saved));
     }
 }
 
