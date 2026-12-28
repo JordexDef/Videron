@@ -217,8 +217,17 @@ impl Render for MapView {
         }
         let classic = self.library.profile.is_some();
         let stale_undo = self.update_notice(classic, cx);
+        let selection = if (self.editors.current.is_none() || effect.opening)
+            && !self.listing()
+            && !self.show_tiles()
+        {
+            MapSelection::from_map(&self.maps[self.idx])
+        } else {
+            MapSelection::default()
+        };
+        self.note_dock = self.note_actions(selection, view.x);
         self.sync_reading(w, cx);
-        let body = self.workspace_body(w, view, effect, pal, cx);
+        let body = self.workspace_body(w, view, selection, effect, pal, cx);
         div()
             .id("map")
             .relative()

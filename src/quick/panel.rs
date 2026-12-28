@@ -107,12 +107,15 @@ impl MapView {
             scene.radius(node) * scene.camera.zoom,
         ))
     }
+    fn quick_bounds(&self, view: Pos) -> Pos {
+        view - p(0., self.note_dock.map_or(0., |dock| dock.clearance))
+    }
     // Preserve hover in the small gap between a node and its floating action.
     pub(in crate::quick) fn bridge(&self, i: usize, at: Pos, view: Pos) -> bool {
         let Some((node, r)) = self.quick_at(i) else {
             return false;
         };
-        let top = add_position(node + view * 0.5, r, view) - view * 0.5;
+        let top = add_position(node + view * 0.5, r, self.quick_bounds(view)) - view * 0.5;
         let y = if top.y > node.y {
             (node.y + r * 0.45, top.y + HEIGHT)
         } else {
@@ -165,7 +168,7 @@ impl MapView {
         if at.x.abs() > view.x * 0.5 + r || at.y.abs() > view.y * 0.5 + r {
             return None;
         }
-        let top = add_position(at + view * 0.5, r, view);
+        let top = add_position(at + view * 0.5, r, self.quick_bounds(view));
         let id = self.scene().nodes[i].id.clone();
         let pending = self.quick.drafts.iter().any(|d| d.id == id);
         let record = id.clone();
@@ -631,7 +634,7 @@ impl MapView {
             + p(
                 (view.x / 2. - 67.).clamp(4., (view.x - 138.).max(4.)),
                 if self.listing() || self.show_tiles() || view.x < 580. {
-                    view.y - 60.
+                    self.quick_bounds(view).y - 60.
                 } else {
                     18.
                 },

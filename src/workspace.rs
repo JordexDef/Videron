@@ -4,6 +4,40 @@ use grid_ui::Handle;
 use videron_map::board::{self, Command, DropAt, Outcome};
 mod direction;
 
+/// Keep note actions centered in the map (including a floating folder).
+/// Reserve both corner docks even when undo or redo is temporarily absent.
+#[derive(Clone, Copy)]
+pub(super) struct NoteDock {
+    inset: f32,
+    bottom: f32,
+    pub clearance: f32,
+}
+
+impl NoteDock {
+    fn layout(width: f32, classic: bool, drawing: bool, locked: bool, nested: bool) -> Self {
+        let span = if locked { 312. } else { 744. } + if nested { 156. } else { 0. };
+        let inline = classic && !drawing && width >= span + 2. * 248.;
+        let inset = if inline { 248. } else { 12. };
+        let bottom = if drawing {
+            // The pen palette splits into two rows in compact mode.
+            if width < 880. { 98. } else { 70. }
+        } else if inline {
+            20.
+        } else if classic {
+            72.
+        } else {
+            16.
+        };
+        let available = (width - 2. * inset).max(1.);
+        let rows = (span / available).ceil().clamp(1., 5.);
+        Self {
+            inset,
+            bottom,
+            clearance: bottom + 52. + (rows - 1.) * 34.,
+        }
+    }
+}
+
 /// Reserve the same space with or without a toast so the actions do not
 /// jump under the pointer when the message expires. A narrow bar can wrap.
 fn selection_bar_y(size: Pos, top: f32, bottom: f32, library: bool) -> (f32, bool) {
@@ -870,6 +904,31 @@ impl MapView {
         (p(x, y), above)
     }
 
+    pub(super) fn note_actions(
+        &self,
+        selection: shell::MapSelection,
+        width: f32,
+    ) -> Option<NoteDock> {
+        let note = selection.only_note?;
+        if self.idx < FOLDERS
+            || self.explorer.routes.open()
+            || self.grid_drag.is_some()
+            || !self.explorer.selection.is_empty()
+            || self.visible_grid().is_some()
+            || self.drawing.box_targets.is_some()
+            || self.draft.as_ref().is_some_and(|d| d.moved)
+        {
+            return None;
+        }
+        Some(NoteDock::layout(
+            width,
+            self.library.profile.is_some(),
+            self.drawing.open,
+            self.scene().nodes[note].locked,
+            self.idx > FOLDERS,
+        ))
+    }
+
     pub(super) fn board_tools(
         &self,
         w: &Window,
@@ -885,7 +944,14 @@ impl MapView {
             && self.drawing.box_targets.is_none()
             && !self.draft.as_ref().is_some_and(|d| d.moved);
         let bar = crate::surfaces::toolbar(pal)
-            .when(!floating, |bar| {
+            .when(self.note_dock.is_some(), |bar| {
+                bar.occlude()
+                    .cursor_default()
+                    .justify_center()
+                    .on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation())
+                    .on_scroll(|_, _, cx| cx.stop_propagation())
+            })
+            .when(!floating && self.note_dock.is_none(), |bar| {
                 bar.absolute()
                     .top(px(if classic { 66. } else { 16. }))
                     .right_4()
@@ -1117,10 +1183,13 @@ impl MapView {
                     },
                 )
                 .child(
-                    session_panel::control("note-appearance", pal, false)
-                        .child(tab_icon::icon("lucide/palette", pal.text, 15.))
-                        .child(crate::tr("Внешний вид"))
-                        .on_click(cx.listener(move |v, _, w, cx| v.open_style(page, note, w, cx))),
+                    library_tools::tracked(
+                        session_panel::control("note-appearance", pal, false),
+                        "note-appearance",
+                    )
+                    .child(tab_icon::icon("lucide/palette", pal.text, 15.))
+                    .child(crate::tr("Внешний вид"))
+                    .on_click(cx.listener(move |v, _, w, cx| v.open_style(page, note, w, cx))),
                 )
             })
             .when(delete, |b| {
@@ -1186,6 +1255,20 @@ impl MapView {
                 .child(tool("add-folder", "+ Папка", Edit::NewFolder, cx))
                 .child(tool("add-grid", "+ Сетка", Edit::NewGrid, cx))
             });
+        if let Some(dock) = self.note_dock {
+            #[cfg(feature = "screenshots")]
+            let bar = crate::library_checks::watch_filter(bar.relative(), "note-action-strip");
+            // Only the visible toolbar intercepts input, never its empty margins.
+            return div()
+                .absolute()
+                .left(px(dock.inset))
+                .right(px(dock.inset))
+                .bottom(px(dock.bottom))
+                .flex()
+                .justify_center()
+                .child(bar)
+                .into_any_element();
+        }
         if !floating {
             return bar.into_any_element();
         }
@@ -1232,7 +1315,32 @@ impl MapView {
 
 #[cfg(test)]
 mod tests {
-    use super::{Draft, FolderMap, Kind, Scene, p, selection_bar_y};
+    use super::{Draft, FolderMap, Kind, NoteDock, Scene, p, selection_bar_y};
+
+    #[test]
+    fn note_actions_clear_corners_drawing_and_wrapped_rows() {
+        for locked in [true, false] {
+            for nested in [true, false] {
+                for width in [340., 480., 700., 840., 990., 1200., 1540.] {
+                    let dock = NoteDock::layout(width, true, false, locked, nested);
+                    assert!(dock.bottom >= 72. || (dock.bottom == 20. && dock.inset >= 248.));
+                    assert!(dock.clearance >= dock.bottom + 52.);
+                    assert!(dock.inset * 2. < width);
+                    let pen = NoteDock::layout(width, true, true, locked, nested);
+                    assert!(pen.bottom >= if width < 880. { 98. } else { 70. });
+                }
+            }
+        }
+        assert_eq!(NoteDock::layout(996., true, false, true, false).bottom, 20.);
+        assert_eq!(
+            NoteDock::layout(996., true, false, false, false).bottom,
+            72.
+        );
+        assert_eq!(
+            NoteDock::layout(996., false, false, false, false).bottom,
+            16.
+        );
+    }
 
     #[test]
     fn copied_groups_keep_actions_above_zoom_and_feedback() {

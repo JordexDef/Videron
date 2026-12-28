@@ -6,6 +6,7 @@ impl MapView {
         &self,
         w: &Window,
         view: Pos,
+        selection: MapSelection,
         effect: map_transition::Effect,
         pal: Palette,
         cx: &mut Context<Self>,
@@ -18,7 +19,6 @@ impl MapView {
         } else if self.show_tiles() {
             self.tile_surface(w, pal, cx)
         } else {
-            let selection = MapSelection::from_map(&self.maps[self.idx]);
             let surface = self.scene_surface(self.idx, selection.only_note, pal, cx);
             div()
                 .when(self.explorer.pane.open, |d| d.rounded_b_xl())

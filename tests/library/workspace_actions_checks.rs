@@ -233,6 +233,50 @@ async fn check_note_commands(h: WindowRef, cx: &mut AsyncApp) {
                 ("ext-note", allowed),
             ],
         );
+        let strip = FILTER_TARGETS.with(|buttons| {
+            let buttons = buttons.borrow();
+            let strip = buttons["note-action-strip"];
+            let zoom = buttons["folder-camera-minus"];
+            let view = buttons["map-view-menu"];
+            assert!(strip.top() > view.bottom());
+            assert!(strip.contains(&buttons["note-appearance"].center()));
+            assert!(strip.bottom() <= zoom.top() || strip.right() < zoom.left());
+            if allowed {
+                for action in ["bind-metric", "map-ai", "map-mcp", "ext-note"] {
+                    assert!(strip.contains(&buttons[action].center()), "{action}");
+                }
+            }
+            strip
+        });
+        h.update(cx, |v, w, cx| {
+            let center = v.center(w);
+            let edge = center.y + v.extent(w).y * 0.5;
+            assert!((f32::from(strip.center().x) - center.x).abs() <= 2.);
+            assert!(f32::from(strip.bottom()) > edge - 85.);
+            assert!(f32::from(strip.top()) >= edge - v.note_dock.unwrap().clearance);
+            v.notice = Some("Файл сохранён");
+            cx.notify();
+        })
+        .unwrap();
+        workspace_buttons(h, cx, &[("note-action-strip", true)]);
+        FILTER_TARGETS.with(|buttons| assert_eq!(buttons.borrow()["note-action-strip"], strip));
+        h.update(cx, |v, _, cx| {
+            v.notice = None;
+            cx.notify();
+        })
+        .unwrap();
+        if !unlocked {
+            let theme = h
+                .read_with(cx, |v, _| {
+                    if v.dark == Some(true) {
+                        "dark"
+                    } else {
+                        "light"
+                    }
+                })
+                .unwrap();
+            filter_snapshot(h, cx, &format!("note-actions-{id}-{theme}"));
+        }
         creation_pointer(h, cx, at, MouseButton::Right, 1);
         workspace_buttons(
             h,
@@ -253,6 +297,50 @@ async fn check_note_commands(h: WindowRef, cx: &mut AsyncApp) {
     camera_action(h, cx, Action::Close);
     select(cx, "log", true);
     select(cx, "scheme", true);
+    let restore = h
+        .update(cx, |_, w, _| {
+            let size_before = w.viewport_size();
+            w.resize(size(px(crate::display::MIN_WIDTH), px(540.)));
+            size_before
+        })
+        .unwrap();
+    for _ in 0..50 {
+        cx.background_executor()
+            .timer(Duration::from_millis(20))
+            .await;
+        draw(h, cx);
+        if h.update(cx, |_, w, _| {
+            w.viewport_size().width <= px(crate::display::MIN_WIDTH + 1.)
+        })
+        .unwrap()
+        {
+            break;
+        }
+    }
+    workspace_buttons(h, cx, &[("note-action-strip", true), ("map-ai", true)]);
+    let strip = FILTER_TARGETS.with(|buttons| buttons.borrow()["note-action-strip"]);
+    let dark = h
+        .update(cx, |v, w, _| {
+            let half = v.extent(w) * 0.5;
+            let center = v.center(w);
+            assert!(f32::from(strip.left()) >= center.x - half.x);
+            assert!(f32::from(strip.right()) <= center.x + half.x);
+            assert!(f32::from(strip.bottom()) <= center.y + half.y - 65.);
+            assert!(f32::from(strip.top()) >= center.y + half.y - v.note_dock.unwrap().clearance);
+            v.dark == Some(true)
+        })
+        .unwrap();
+    filter_snapshot(
+        h,
+        cx,
+        if dark {
+            "note-actions-narrow-dark"
+        } else {
+            "note-actions-narrow-light"
+        },
+    );
+    h.update(cx, |_, w, _| w.resize(restore)).unwrap();
+    draw(h, cx);
 }
 
 async fn check_workspace_destination(h: WindowRef, cx: &mut AsyncApp) {

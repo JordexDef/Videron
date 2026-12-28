@@ -69,7 +69,9 @@ impl MapView {
             .left(px(self.sidebar(w)))
             .right_0()
             .bottom(px(6. * (enter - 1.)
-                + if !self.explorer.selection.is_empty() && self.map_size(w).x < 820. {
+                + if let Some(dock) = self.note_dock {
+                    dock.clearance.max(72.)
+                } else if !self.explorer.selection.is_empty() && self.map_size(w).x < 820. {
                     122.
                 } else {
                     72.

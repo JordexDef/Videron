@@ -279,9 +279,9 @@ async fn style_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
         "cancel lost the original note"
     );
 
-    // Re-open with the visible selection action in the top right.
+    // Re-open using the actual selection action, including when it wraps.
     click(h, cx, pt.0, pt.1);
-    click(h, cx, 1016., 178.);
+    click_filter(h, cx, "note-appearance");
     assert_eq!(draft(cx), before);
     choose(cx, 249., -40.);
     let t = track(cx);

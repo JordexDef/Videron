@@ -200,7 +200,7 @@ The editor reads and writes Go body version 1. Text and canvas notes keep up to 
 
 [Arrange a folder on the map](folder-layout.ru.md) by clicking its background and choosing **Упорядочить**. This changes positions on the map. Subfolders appear first, followed by notes in natural name order. Pinned items, frames, drawings and grids stay put. Old folders with stacked notes are repaired once when you open their map. Ctrl+Z restores all previous positions together.
 
-[Customize a note](note-appearance.ru.md) by selecting it on the map or right-clicking it in the sidebar. The map previews the shape, size, color, center icon and side badges as you adjust them. Choose Done to apply them together or Cancel to restore the previous appearance. Ctrl+Z reverses the entire change. Styling stays visible when an individual note is locked.
+To [customize a note](note-appearance.ru.md), select it and choose **Appearance** at the bottom of the map, or right-click it in the sidebar. The map previews the shape, size, color, center icon and side badges as you adjust them. Choose Done to apply them together or Cancel to restore the previous appearance. Ctrl+Z reverses the entire change. Styling stays visible when an individual note is locked.
 
 [Select notes and folders across branches](tree-selection.ru.md) with Ctrl or Cmd. Shift selects a visible range, and Ctrl+Shift adds a range to the selection. Drag the selection to a folder or choose a destination in the bottom bar. Deleting a folder moves its contents up to the nearest surviving parent. Only explicitly selected notes are deleted. Ctrl+Z restores the whole operation and selection.
 

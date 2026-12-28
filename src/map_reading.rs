@@ -203,7 +203,7 @@ impl Card {
         self.content = content;
         self.measure(width, w);
     }
-    fn position(&mut self, size: Pos) {
+    fn position(&mut self, size: Pos, bottom_inset: f32) {
         let half = size * 0.5;
         let right = self.anchor.at.x + self.anchor.r + 10.;
         let left = self.anchor.at.x - self.anchor.r - 10. - self.size.x;
@@ -217,7 +217,7 @@ impl Card {
         // Keep the footer under the pointer while paging through differently
         // sized fragments. Reserve the toolbar and bottom controls.
         let top = (half.y * 0.24).min(63.) - half.y;
-        let bottom = (half.y - 66.).max(top + self.size.y);
+        let bottom = (half.y - bottom_inset).max(top + self.size.y);
         let y = (self.anchor.at.y + 48.).min(bottom).max(top + self.size.y) - self.size.y;
         self.origin = p(
             x.min(half.x - self.size.x - 12.).max(12. - half.x).round(),
@@ -451,7 +451,7 @@ impl MapView {
         if c.size.x != width {
             c.measure(width, w);
         }
-        c.position(view);
+        c.position(view, 66.);
         c.opacity = c.entry_opacity(now, reduced);
         if c.opacity < 1. {
             w.request_animation_frame()
@@ -574,7 +574,10 @@ impl MapView {
         if card.size.x != width {
             card.measure(width, w);
         }
-        card.position(view);
+        card.position(
+            view,
+            self.note_dock.map_or(66., |dock| dock.clearance.max(66.)),
+        );
         let entrance = card.entry_opacity(now, reduced);
         card.opacity = entrance * zoom_opacity(zoom);
         if entrance < 1. {

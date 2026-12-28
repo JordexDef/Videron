@@ -104,6 +104,7 @@ fn folder_watch_stops_on_switch_and_lock_and_wakes_on_focus_and_reconnect_in_bot
 fn map_commands_respect_note_protection_and_workspace_capabilities_in_both_themes() {
     use serde_json::json;
     use videron_map::{profile::Profile, storage::Store};
+    fs::create_dir_all("output").unwrap();
     for theme in ["light", "dark"] {
         let root = tempfile::Builder::new()
             .prefix("vd-library-test-")
