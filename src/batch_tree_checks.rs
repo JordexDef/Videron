@@ -229,6 +229,12 @@ async fn tree_batch(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     press(h, cx, "ctrl-z");
     batch_layout(h, cx, Original);
     batch_selected(h, cx, &["one", "three"], &[]);
+    press(h, cx, "ctrl-y");
+    assert!(h.read_with(cx, |v, _| v.io.dialog.is_some()).unwrap());
+    batch_layout(h, cx, Original);
+    press(h, cx, "escape");
+    batch_selected(h, cx, &["one", "three"], &[]);
+    batch_layout(h, cx, Original);
     assert!(
         h.update(cx, |v, _, _| v.listing() && v.idx == FOLDERS)
             .unwrap()
@@ -356,6 +362,13 @@ async fn tree_batch(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     assert!(h.update(cx, |v, _, _| v.explorer.tree).unwrap());
     batch_layout(h, cx, Original);
     batch_selected(h, cx, &[], &["atlas"]);
+    // Folder-only redo promotes the contents without deleting any notes.
+    press(h, cx, "ctrl-y");
+    assert!(h.read_with(cx, |v, _| v.io.dialog.is_none()).unwrap());
+    batch_layout(h, cx, Unpacked);
+    press(h, cx, "ctrl-z");
+    batch_layout(h, cx, Original);
+    batch_selected(h, cx, &[], &["atlas"]);
 
     // Only the two explicitly selected notes should disappear.
     toggle(cx, "a1");
@@ -377,6 +390,10 @@ async fn tree_batch(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     batch_layout(h, cx, Original);
     batch_selected(h, cx, &["a1", "b1"], &["atlas"]);
     press(h, cx, "ctrl-y");
+    assert!(h.read_with(cx, |v, _| v.io.dialog.is_some()).unwrap());
+    batch_layout(h, cx, Original);
+    batch_selected(h, cx, &["a1", "b1"], &["atlas"]);
+    press(h, cx, "enter");
     batch_layout(h, cx, Deleted);
     press(h, cx, "ctrl-z");
     batch_layout(h, cx, Original);

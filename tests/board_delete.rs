@@ -1,6 +1,6 @@
 //! Cross-folder deletion is a single store-backed map transaction.
 use serde_json::{Value, json};
-use std::fs;
+use std::{collections::HashSet, fs};
 use tempfile::{TempDir, tempdir};
 use videron_map::{
     board::{Command, DropAt},
@@ -45,6 +45,127 @@ fn fixture() -> Value {
 }
 
 #[test]
+fn confirmed_map_delete_restores_strokes_seats_links_and_selection_in_one_step() {
+    let mut space = fixture();
+    for (id, x) in [("first", 10), ("keep", 80), ("last", 160)] {
+        space["mapInk"].as_array_mut().unwrap().push(json!({
+            "id":id, "areaId":"nested", "type":"rect", "x":x, "y":51, "w":40, "h":30
+        }));
+    }
+    let (_dir, mut f) = open(space);
+    let (store, board, maps) = (&mut f.store, &mut f.file.board, &mut f.file.maps);
+    let initial = Layout::capture(maps);
+    let art = maps[2].ink.clone();
+    let ink = [art[2].id, art[0].id];
+    let ids = ["x".to_owned()];
+    maps[2].selected_ink.extend(ink);
+    maps[2]
+        .scene
+        .nodes
+        .iter_mut()
+        .find(|n| n.id == "x")
+        .unwrap()
+        .selected = true;
+    let frames = maps[0].frames.clone();
+    let outcome = board.delete_map_items(maps, 2, &ids, &ink, store).unwrap();
+    assert_eq!(outcome.page, 2);
+    assert_eq!(board.revision(), 1);
+    assert_eq!(board.history_batch(false), None);
+    assert_eq!(board.history_deleted_ids(false), Some(ids.as_slice()));
+    assert_eq!(board.history_deleted_ink_ids(false), ink);
+    assert!(board.history_deleted_ink_ids(true).is_empty());
+    assert_eq!(maps[2].ink, art[1..2]);
+    assert_eq!(maps[2].grids[0].slots[3], None);
+    assert_eq!(maps[2].grids[0].slots[1].as_deref(), Some("y"));
+    assert_eq!(maps[0].frames, frames);
+    assert!(maps[2].selected_ink.is_empty() && maps[2].scene.count() == 0);
+    assert!(store.public_note("x").is_none());
+    assert_eq!(store.public_links("a").collect::<Vec<_>>(), ["d"]);
+    store.flush(&Layout::capture(maps)).unwrap();
+    let reopened = Store::open(store.path(), None).unwrap();
+    assert!(reopened.store.public_note("x").is_none());
+    assert_eq!(reopened.file.maps[2].ink.len(), 1);
+
+    // Neither a missing store nor a reused stroke ID allows a partial undo.
+    assert!(board.history(maps, false).is_err());
+    maps[0].ink.push(art[0].clone());
+    assert!(board.history_with_store(maps, false, store).is_err());
+    assert_eq!(board.revision(), 1);
+    assert!(store.public_note("x").is_none());
+    assert_eq!(maps[2].ink, art[1..2]);
+    maps[0].ink.pop();
+    assert_eq!(
+        board.history_with_store(maps, false, store).unwrap().page,
+        2
+    );
+    assert!(Layout::capture(maps) == initial);
+    assert_eq!(board.history_batch(true), None);
+    assert_eq!(board.history_deleted_ink_ids(true), ink);
+    assert!(!board.can_undo());
+    assert_eq!(maps[2].scene.count(), 1);
+    assert!(
+        maps[2]
+            .scene
+            .nodes
+            .iter()
+            .any(|n| n.id == "x" && n.selected)
+    );
+    assert_eq!(maps[2].selected_ink, HashSet::from(ink));
+    assert_eq!(store.public_links("a").collect::<Vec<_>>(), ["d", "x"]);
+
+    // Redo must match the complete deleted payload, but preserve edits to
+    // surviving strokes and never use the current selection as its target.
+    maps[2].ink[0].style.glow = !art[0].style.glow;
+    maps[2].ink[1].style.glow = !art[1].style.glow;
+    maps[2].selected_ink.clear();
+    maps[2].scene.select_all(false);
+    assert!(board.history_with_store(maps, true, store).is_err());
+    assert!(store.public_note("x").is_some());
+    assert_eq!(maps[2].ink.len(), 3);
+    assert_eq!(board.revision(), 2);
+    maps[2].ink[0].style = art[0].style;
+    board.history_with_store(maps, true, store).unwrap();
+    assert_eq!(board.revision(), 3);
+    assert!(store.public_note("x").is_none());
+    assert_eq!(maps[2].ink.len(), 1);
+    assert_eq!(maps[2].ink[0].style.glow, !art[1].style.glow);
+}
+
+#[test]
+fn mixed_delete_rejects_stale_partial_duplicate_and_cross_page_confirmations() {
+    let (_dir, mut f) = open(fixture());
+    let (store, board, maps) = (&mut f.store, &mut f.file.board, &mut f.file.maps);
+    let initial = Layout::capture(maps);
+    let art = maps[0].ink[0].id;
+    maps[0].selected_ink.insert(art);
+    maps[0]
+        .scene
+        .nodes
+        .iter_mut()
+        .find(|n| n.id == "k")
+        .unwrap()
+        .selected = true;
+    for (notes, ink) in [
+        (vec![], vec![art]),
+        (vec!["k"], vec![]),
+        (vec!["k"], vec![art, art]),
+        (vec!["k", "k"], vec![art]),
+        (vec!["k", "z"], vec![art]),
+        (vec!["x"], vec![art]),
+        (vec!["k", "x"], vec![art]),
+        (vec!["k"], vec![art + 1]),
+    ] {
+        let ids = notes.into_iter().map(String::from).collect::<Vec<_>>();
+        assert!(board.delete_map_items(maps, 0, &ids, &ink, store).is_err());
+    }
+    assert_eq!(board.revision(), 0);
+    assert!(!board.can_undo() && !store.changed(&initial));
+    assert!(Layout::capture(maps) == initial);
+    assert_eq!(maps[0].scene.count(), 1);
+    assert_eq!(maps[0].selected_ink, HashSet::from([art]));
+}
+
+#[test]
 fn one_step_across_folders_restores_positions_links_groups_slots_and_attachments_after_save() {
     let (_dir, mut f) = open(fixture());
     let (store, board, maps) = (&mut f.store, &mut f.file.board, &mut f.file.maps);
@@ -65,6 +186,7 @@ fn one_step_across_folders_restores_positions_links_groups_slots_and_attachments
     assert_eq!(deleted.page, 2);
     assert_eq!(board.revision(), 1);
     assert_eq!(board.history_deleted_ids(false), Some(ids.as_slice()));
+    assert!(board.history_deleted_ink_ids(false).is_empty());
     assert_eq!(maps[0].frames.len(), 1);
     assert_eq!(maps[0].frames[0].members, ["b", "c"]);
     assert_eq!(maps[0].ink.len(), 1);

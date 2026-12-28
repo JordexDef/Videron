@@ -195,7 +195,12 @@ impl MapView {
         );
         let data_editor = e.data.is_some();
         let expanded = e.expanded_board().is_some();
-        let words = (fit.wide && !data_editor && !e.is_canvas() && !e.is_quick() && !expanded)
+        let words = (self.editors.drawing.is_none()
+            && fit.wide
+            && !data_editor
+            && !e.is_canvas()
+            && !e.is_quick()
+            && !expanded)
             .then(|| e.word_label(self.library.language.locale()));
         let back = if expanded {
             "←   К заметке"
@@ -268,6 +273,21 @@ impl MapView {
                         )
                         .child(format!("{done} / {total}"))
                         .when(cancelled > 0, |d| d.child(format!("× {cancelled}"))),
+                )
+            })
+            .when_some(self.editors.drawing.as_ref(), |d, view| {
+                let label = if view.source {
+                    "Рисунок"
+                } else {
+                    "Исходный текст"
+                };
+                d.child(
+                    button("drawing-source", label, p, false)
+                        .when(fit.labels, |b| b.child(crate::tr(label)))
+                        .when(!fit.labels, |b| {
+                            compact(b).child(if view.source { "▧" } else { "</>" })
+                        })
+                        .on_click(cx.listener(|v, _, w, cx| v.toggle_drawing_source(w, cx))),
                 )
             })
             .child(self.header_save(fit, words, p, cx))

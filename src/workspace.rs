@@ -525,7 +525,7 @@ impl MapView {
                 }
                 map.scene.nodes.iter().position(|node| node.id == *occupant)
             });
-            let (ids, ink_ids) = if let Some(frame) = frame {
+            let (ids, ink_ids) = if let Some(frame) = frame.filter(|_| !double || hit.is_none()) {
                 (frame.members.clone(), frame.ink.clone())
             } else if let Some(i) = hit {
                 let id = &map.scene.nodes[i].id;
@@ -805,9 +805,37 @@ impl MapView {
         state
     }
 
-    pub(super) fn auto_frame_selected(&self) -> bool {
-        self.maps[self.idx].selected_ink.is_empty()
-            && self.frame_selection(self.scene().count()) == FrameSelection::Whole
+    pub(super) fn whole_frame_selected(&self) -> bool {
+        let notes = self.scene().count();
+        notes > 0
+            && self.explorer.selection.is_empty()
+            && self.frame_selection(notes + self.maps[self.idx].selected_ink.len())
+                == FrameSelection::Whole
+    }
+
+    pub(super) fn remove_frame(&mut self, w: &Window) {
+        use videron_map::ink::InkShape;
+        if !self.whole_frame_selected() {
+            return;
+        }
+        let map = &self.maps[self.idx];
+        // A single rectangle or ellipse can be the frame itself. Keep
+        // captions, freehand strokes and multi-drawing groups intact.
+        if map.selected_ink.len() == 1
+            && map.ink.iter().any(|item| {
+                map.selected_ink.contains(&item.id)
+                    && matches!(item.shape, InkShape::Rect(_) | InkShape::Ellipse(_))
+            })
+        {
+            self.execute(self.idx - FOLDERS, Command::DeleteInk, w);
+        } else {
+            self.edit(Edit::Separate, w);
+        }
+        if self.notice.is_none() {
+            self.scene_mut().select_all(false);
+            self.maps[self.idx].selected_ink.clear();
+            self.notice = Some("Рамка убрана. Содержимое осталось на карте");
+        }
     }
 
     // Map-local attachment point, recomputed on camera, pane and layout
@@ -985,7 +1013,7 @@ impl MapView {
                 ))
                 .into_any_element();
         }
-        let delete = count > 0 && map.selected_ink.is_empty() && self.can_delete_notes();
+        let delete = count > 0 && self.can_delete_notes();
         if classic && self.idx == FOLDERS && count == 0 {
             return div().into_any_element();
         }
@@ -1034,7 +1062,18 @@ impl MapView {
                 ))
             })
             .when(grouped, |b| {
-                b.child(tool("separate", "Разгруппировать", Edit::Separate, cx))
+                if frame == FrameSelection::Whole && count > map.selected_ink.len() {
+                    b.child(button(
+                        "separate",
+                        "Убрать рамку",
+                        Action::RemoveFrame,
+                        false,
+                        pal,
+                        cx,
+                    ))
+                } else {
+                    b.child(tool("separate", "Разгруппировать", Edit::Separate, cx))
+                }
             })
             .when_some(selection.only_note, |b, note| {
                 let page = self.idx - FOLDERS;
@@ -1087,7 +1126,9 @@ impl MapView {
                 b.child(
                     button(
                         "delete-notes",
-                        if count == 1 {
+                        if !map.selected_ink.is_empty() {
+                            "Удалить выбранное…"
+                        } else if count == 1 {
                             "Удалить заметку…"
                         } else {
                             "Удалить заметки…"

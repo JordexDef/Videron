@@ -50,6 +50,33 @@ impl Rename {
 }
 
 impl Page {
+    // Both an ink-only edit and a confirmed mixed deletion use the same
+    // pruning rule. Only removed strokes need a payload for undo and redo.
+    pub(super) fn delete_selected_ink(&mut self, next: &mut Page, map: &FolderMap) -> Result<()> {
+        let mut pending = self.selected_ink.clone();
+        for (art, live) in self.ink.iter_mut().zip(&map.ink) {
+            if self.selected_ink.contains(&art.id) {
+                if !pending.remove(&art.id) {
+                    return Err(STALE);
+                }
+                *art = Art::edit(live.clone());
+            }
+        }
+        if !pending.is_empty() {
+            return Err(STALE);
+        }
+        next.ink.retain(|art| !self.selected_ink.contains(&art.id));
+        next.frames.retain_mut(|f| {
+            if f.ink.is_empty() {
+                return true;
+            }
+            f.ink.retain(|id| !self.selected_ink.contains(id));
+            !f.ink.is_empty() && f.ink.len() + f.members.len() >= 2
+        });
+        next.selected_ink.clear();
+        Ok(())
+    }
+
     fn nudge(&mut self, items: Vec<MapItem>, delta: Pos) -> Result<()> {
         if items.is_empty()
             || !self.grids.is_empty()
@@ -222,25 +249,7 @@ impl Board {
                 if page.selected_ink.is_empty() {
                     return Ok(after);
                 }
-                let mut count = 0;
-                for (art, live) in from[0].ink.iter_mut().zip(&maps[src].ink) {
-                    if page.selected_ink.contains(&art.id) {
-                        *art = Art::edit(live.clone());
-                        count += 1;
-                    }
-                }
-                if count != page.selected_ink.len() {
-                    return Err(STALE);
-                }
-                page.ink.retain(|art| !page.selected_ink.contains(&art.id));
-                page.frames.retain_mut(|f| {
-                    if f.ink.is_empty() {
-                        return true;
-                    }
-                    f.ink.retain(|id| !page.selected_ink.contains(id));
-                    !f.ink.is_empty() && f.ink.len() + f.members.len() >= 2
-                });
-                page.selected_ink.clear();
+                from[0].delete_selected_ink(page, &maps[src])?;
             }
 
             Command::Group | Command::Ungroup => {

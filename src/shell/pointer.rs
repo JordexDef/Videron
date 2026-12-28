@@ -58,6 +58,7 @@ impl MapView {
                 || self.board_down(at, extend, label, e.click_count == 2 && !extend))
         {
             if let Some(i) = self.preview {
+                self.request_note_open(cx);
                 self.start_map_visit(i);
             }
             cx.notify();

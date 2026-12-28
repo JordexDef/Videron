@@ -508,7 +508,9 @@ impl MapView {
                     a.focus(w, cx)
                 }
             }
-            ("delete", Mode::Menu(i)) if panel.original.as_ref().unwrap().cols > 1 => {
+            ("delete" | "backspace", Mode::Menu(i))
+                if panel.original.as_ref().unwrap().cols > 1 =>
+            {
                 self.stage_option(Mode::Remove(i), w, cx)
             }
             ("f2", Mode::Menu(i)) => self.stage_option(Mode::Rename(i), w, cx),

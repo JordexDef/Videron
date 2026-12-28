@@ -153,7 +153,9 @@ impl Render for MapView {
         self.sync_picker(cx);
         self.sync_access(w, cx);
         self.sync_quick(w, cx);
-        self.sync_note_tabs();
+        if !self.io.opening_locked_note() {
+            self.sync_note_tabs();
+        }
         self.sync_map_search(w, cx);
         if !self.can_return_search() {
             self.search_return = Default::default();
@@ -367,7 +369,10 @@ impl Render for MapView {
                             .child(self.library_header(w, pal, cx))
                             .child(self.folder_surface(body, pal, w, cx))
                     });
-                    (ed.clone().into_any_element(), backdrop)
+                    let surface = self
+                        .drawing_surface(pal, cx)
+                        .unwrap_or_else(|| ed.clone().into_any_element());
+                    (surface, backdrop)
                 } else {
                     (
                         self.folder_surface(body, pal, w, cx).into_any_element(),
@@ -456,7 +461,8 @@ impl Render for MapView {
                 |root| root.child(self.batch_bar(w, pal, cx)),
             )
             .when_some(
-                self.preview.filter(|_| self.editors.current.is_none()),
+                self.preview
+                    .filter(|_| self.editors.current.is_none() && !self.io.opening_locked_note()),
                 |root, i| root.child(self.read_only_preview(i, w, pal, cx)),
             )
             .when(

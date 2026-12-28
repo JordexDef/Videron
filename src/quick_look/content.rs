@@ -171,13 +171,23 @@ fn parts(note: Option<&Value>) -> Vec<Part> {
     }
     let quick = note["type"] == "quick";
     let mut media = 0;
+    // Obsidian's generated Text Elements can exceed the preview budget
+    // before we reach Drawing. Queue its scene first, keeping other blocks.
+    let scene = tile_preview::legacy_scene_at(note).map(|(index, record)| {
+        result.push(Part::Media(RefCell::new(Media::Queued(record))));
+        media += 1;
+        index
+    });
     let mut i = 0;
     while i < body.len() && result.len() < PART_LIMIT && budget > 0 {
         let block = &body[i];
         let kind = block["type"].as_str().unwrap_or_default();
         let start = i;
         i += 1;
-        if matches!(kind, "drawing" | "image") || tile_preview::imported_drawing(note, block) {
+        if Some(start) == scene {
+            continue;
+        }
+        if matches!(kind, "drawing" | "image") || tile_preview::scene_attachment(block) {
             if media == MEDIA_LIMIT {
                 result.push(Part::More);
                 return result;

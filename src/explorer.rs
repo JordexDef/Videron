@@ -752,7 +752,7 @@ impl MapView {
             ("escape", false) if self.show_tiles() && self.explorer.pane.open => Browse::Dismiss,
             ("escape", false) if self.show_tiles() => Browse::Close(here),
             ("escape", false) if self.listing() && self.preview.is_none() => Browse::List(false),
-            ("delete", false) if self.listing() && self.can_delete_notes() => {
+            ("delete" | "backspace", false) if self.listing() && self.can_delete_notes() => {
                 self.act(Action::DeleteNotes, w, cx);
                 return true;
             }

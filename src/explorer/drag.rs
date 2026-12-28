@@ -230,6 +230,9 @@ impl MapView {
             .note
             .map_or(Browse::Jump(page), |i| Browse::Note(page, i));
         self.act(Action::Browse(action), w, cx);
+        if row.note.is_some() && self.idx == FOLDERS + page && self.preview == row.note {
+            self.request_note_open(cx);
+        }
         self.explorer
             .selection
             .open_anchor(row, tree, &self.maps[FOLDERS..]);

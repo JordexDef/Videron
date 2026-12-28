@@ -5,7 +5,9 @@ pack keys. Use matching {named} placeholders in both languages. Running this
 script without arguments retains all existing pack keys, including those from
 the Go app. To refresh the upstream baseline, pass --frontend PATH pointing
 to that app's frontend directory. --check validates without writing and flags
-unmapped Russian literals, including labels outside translation helpers.
+unmapped Russian literals and incorrect arguments in literal UI calls.
+When editing an English key, keep its previous spelling in language-aliases.json
+so installed packs can still translate the corresponding Russian label.
 
     python -X utf8 tools/rebuild_language_catalog.py
     python -X utf8 tools/rebuild_language_catalog.py --check
@@ -19,10 +21,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
 CATALOG = ASSETS / "language-map.json"
+ALIASES = ASSETS / "language-aliases.json"
 TEMPLATE = ASSETS / "language-template.json"
 TOKEN = re.compile(r"\{([a-zA-Z_][a-zA-Z_0-9]*)\}")
 POSITIONAL = re.compile(r"\{[0-9]*(?::[^{}]*)?\}")
 UI_CALL = re.compile(r'\btr(?:_owned|_format)?\(\s*("(?:[^"\\]|\\.)*")')
+# Check literal keys and tuple arrays only. Allow indexing inside an argument.
+FORMAT_CALL = re.compile(
+    r'\btr_format\(\s*("(?:[^"\\]|\\.)*")\s*,\s*&\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\s*,?\s*\)'
+)
+FORMAT_PARAM = re.compile(r'\(\s*"([a-zA-Z_][a-zA-Z_0-9]*)"\s*,')
+PLAIN_CALL = re.compile(r'\btr(?:_owned)?\(\s*("(?:[^"\\]|\\.)*")')
 
 
 CYRILLIC = re.compile("[А-Яа-яЁё]")
@@ -91,10 +100,35 @@ def build_template(catalog, baseline):
     return {**baseline, "messages": {k: k for k in sorted(keys)}}
 
 
+def check_aliases(catalog, aliases, template):
+    for russian, previous in aliases.items():
+        check_text(previous)
+        if russian not in catalog or previous == catalog[russian]:
+            raise ValueError(f"Unknown or redundant language alias: {russian!r}")
+        if previous not in template["messages"]:
+            raise ValueError(f"Missing legacy English key: {previous!r}")
+        if sorted(TOKEN.findall(russian)) != sorted(TOKEN.findall(previous)):
+            raise ValueError(f"Placeholder mismatch: {russian!r} / {previous!r}")
+
+
+def format_errors(source):
+    for match in FORMAT_CALL.finditer(source):
+        required = sorted(set(TOKEN.findall(match[1])))
+        supplied = sorted(FORMAT_PARAM.findall(match[2]))
+        if required != supplied:
+            yield match.start(), f"{match[1]} expects {required}, got {supplied}"
+    for match in PLAIN_CALL.finditer(source):
+        if TOKEN.search(match[1]):
+            yield match.start(), f"Use tr_format to interpolate {match[1]}"
+
+
 def check_ui_calls(catalog):
     missing = set()
     for path in sorted((ROOT / "src").rglob("*.rs")):
         source = path.read_text(encoding="utf-8")
+        for offset, issue in format_errors(source):
+            line = source.count("\n", 0, offset) + 1
+            missing.add(f"{path.relative_to(ROOT)}:{line}: {issue}")
         for match in UI_CALL.finditer(source):
             literal = match.group(1)
             if not CYRILLIC.search(literal):
@@ -139,10 +173,12 @@ def main():
         # A refresh must also preserve older Rust keys used in installed packs.
         baseline["messages"].update(read(TEMPLATE)["messages"])
     template = build_template(catalog, baseline)
+    aliases = dict(sorted(read(ALIASES).items()))
+    check_aliases(catalog, aliases, template)
     catalog = dict(sorted(catalog.items()))
     if args.check:
         check_ui_calls(catalog)
-    for path, data in [(CATALOG, catalog), (TEMPLATE, template)]:
+    for path, data in [(CATALOG, catalog), (ALIASES, aliases), (TEMPLATE, template)]:
         contents = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
         if args.check:
             if contents != path.read_text(encoding="utf-8"):

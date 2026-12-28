@@ -374,7 +374,7 @@ impl MapView {
                 }
                 self.pin_selected_rows(w, cx);
             }
-            "delete" if !cmd => self.tree_batch(row, true, e.is_held, w, cx),
+            "delete" | "backspace" if !cmd => self.tree_batch(row, true, e.is_held, w, cx),
             "m" if cmd && !m.shift => self.tree_batch(row, false, e.is_held, w, cx),
             // Never let ordinary map commands (e.g. Backspace) act behind the tree.
             _ => return !cmd && key != "f1" && key != "f6",

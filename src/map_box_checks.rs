@@ -109,31 +109,40 @@ async fn map_box_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     })
     .unwrap();
     filter_snapshot(h, cx, &format!("map-box-grids-{theme}"));
-    press(h, cx, "delete");
-    verify(cx, &[], 2);
-    // One fully enclosed grid, then release its occupant with Delete.
-    drag(h, cx, at(-233., -70.), at(-53., 115.));
-    verify(cx, &[], 2);
-    h.read_with(cx, |v, _| assert!(v.selected_grid.is_some()))
+    for key in ["delete", "backspace"] {
+        press(h, cx, key);
+        verify(cx, &[], 2);
+    }
+    // Both keys remove only the selected grid and release its occupant.
+    for key in ["backspace", "delete"] {
+        drag(h, cx, at(-233., -70.), at(-53., 115.));
+        verify(cx, &[], 2);
+        h.read_with(cx, |v, _| assert!(v.selected_grid.is_some()))
+            .unwrap();
+        press(h, cx, key);
+        verify(cx, &[], 1);
+        h.read_with(cx, |v, _| {
+            assert_eq!(v.scene().nodes.len(), 2);
+            assert!(v.selected_grid.is_none());
+            assert_eq!(
+                v.io.store
+                    .as_ref()
+                    .unwrap()
+                    .public_links("a")
+                    .collect::<Vec<_>>(),
+                ["b"]
+            );
+            let grid = &v.maps[FOLDERS].grids[0];
+            assert!(grid.slots.iter().flatten().any(|id| id == "b"));
+            assert!(!grid.slots.iter().flatten().any(|id| id == "a"));
+            assert!(v.scene().links.iter().any(|edge| edge.manual));
+        })
         .unwrap();
-    press(h, cx, "delete");
-    verify(cx, &[], 1);
-    h.read_with(cx, |v, _| {
-        assert_eq!(v.scene().nodes.len(), 2);
-        assert_eq!(
-            v.io.store
-                .as_ref()
-                .unwrap()
-                .public_links("a")
-                .collect::<Vec<_>>(),
-            ["b"]
-        );
-        assert!(v.scene().links.iter().any(|edge| edge.manual));
-    })
-    .unwrap();
-    press(h, cx, "ctrl-z");
-    press(h, cx, "escape");
-    reset(cx);
+        press(h, cx, "ctrl-z");
+        press(h, cx, "escape");
+        reset(cx);
+        verify(cx, &[], 2);
+    }
     // An empty part of the second grid can start a note selection.
     drag(h, cx, at(23., -2.), at(170., 40.));
     verify(cx, &["b"], 2);

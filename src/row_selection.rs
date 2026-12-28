@@ -464,7 +464,7 @@ impl MapView {
             ("p", false) if active && k.modifiers == Modifiers::default() => {
                 self.pin_selected_rows(w, cx);
             }
-            ("delete", false) if active => {
+            ("delete" | "backspace", false) if active => {
                 self.act(Action::DeleteNotes, w, cx);
             }
             ("a", true) if sel.from_map && !self.listing() && !self.show_tiles() => {
@@ -515,10 +515,7 @@ impl MapView {
                         .iter()
                         .find(|r| sel.contains(**r, &self.maps[FOLDERS..]))
                 {
-                    let b = r
-                        .note
-                        .map_or(Browse::Jump(r.page), |i| Browse::Note(r.page, i));
-                    self.act(Action::Browse(b), w, cx);
+                    self.open_directory_row(*r, tree, w, cx);
                 } else {
                     self.toggle_batch_picker(w, cx);
                 }

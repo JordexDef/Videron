@@ -655,12 +655,6 @@ impl MapView {
                 cx.notify();
                 return true;
             }
-            ("delete", false) if chosen && self.scene().count() > 0 && self.io.store.is_some() => {
-                self.notice = Some("Выделите отдельно заметки или рисунки");
-                cx.notify();
-                return true;
-            }
-            ("delete", false) if chosen => InkAction::Delete,
             ("enter", false) if idle => {
                 if let Some(item) = self
                     .single_ink()

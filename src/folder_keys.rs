@@ -274,6 +274,9 @@ impl MapView {
             Some(Cursor::Object(MapItem::Note(id))) => {
                 if let Some(i) = self.scene().nodes.iter().position(|n| n.id == id) {
                     self.act(Action::Browse(Browse::Note(self.idx - FOLDERS, i)), w, cx);
+                    if self.preview_id() == Some(id.as_str()) {
+                        self.request_note_open(cx);
+                    }
                 }
             }
             Some(Cursor::Object(MapItem::Folder(page))) => {
@@ -354,30 +357,6 @@ impl MapView {
                 self.clear_selection();
                 self.scene_mut().select_all(false);
                 self.maps[self.idx].selected_ink.clear();
-            }
-            "backspace" | "delete" if !cmd => {
-                if e.is_held || shift {
-                    return true;
-                }
-                let ink = !self.maps[self.idx].selected_ink.is_empty();
-                let notes = self.scene().count() > 0 || !self.explorer.selection.is_empty();
-                if ink && notes {
-                    self.notice = Some("Выделите отдельно заметки или рисунки");
-                } else if ink {
-                    self.act(Action::Ink(InkAction::Delete), w, cx);
-                } else if self.can_delete_notes() {
-                    self.act(
-                        if self.explorer.selection.is_empty() && self.auto_frame_selected() {
-                            Action::RemoveFrame
-                        } else {
-                            Action::DeleteNotes
-                        },
-                        w,
-                        cx,
-                    );
-                } else {
-                    return false;
-                }
             }
             "g" if cmd && (e.is_held || !self.explorer.selection.folders.is_empty()) => {}
             _ => return false,

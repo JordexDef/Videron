@@ -2,6 +2,7 @@
 use super::*;
 use crate::{editor::Editor, language_ui::grouped_count};
 
+mod drawing;
 mod header;
 
 // Match Go frontend/editor.js indicators(): one group of non-whitespace
@@ -62,6 +63,8 @@ impl Editor {
 #[derive(Default)]
 pub(super) struct Editors {
     pub current: Option<Entity<Editor>>,
+    // The projected drawing belongs to this visit, never to the saved document.
+    drawing: Option<drawing::View>,
     // Track identity only, never retain a closed or locked document.
     pub(super) click_origin: Option<EntityId>,
     pub(super) refresh_demo: bool,
@@ -415,6 +418,9 @@ impl MapView {
         {
             return;
         }
+        if self.editors.current.is_none() {
+            self.editors.drawing = None;
+        }
         if !self.links_panel {
             self.location = None;
         }
@@ -428,6 +434,7 @@ impl MapView {
             Some(e.id.as_str()) != id || e.private != private
         }) && let Some(old) = self.editors.current.take()
         {
+            self.editors.drawing = None;
             self.links_panel = false;
             self.location = None;
             old.update(cx, |v, cx| v.deactivate(cx));
@@ -442,7 +449,10 @@ impl MapView {
             if self.preview.is_none() && self.listing() && self.explorer.scope.global() {
                 self.refresh_collection();
             }
-            self.focus.focus(w, cx);
+            // The new note may already own a password prompt in this frame.
+            if !self.io.blocked() {
+                self.focus.focus(w, cx);
+            }
         }
         let focus_title = std::mem::take(&mut self.access.focus_title);
         let Some(id) = self.preview_id() else { return };
@@ -473,6 +483,11 @@ impl MapView {
                 store
                     .demo_content(id, self.library.language.locale())
                     .unwrap_or(note)
+            };
+            let scene = if private {
+                None
+            } else {
+                tile_preview::legacy_scene(note)
             };
             let id = id.to_owned();
             let cached = self.editors.recent.iter().position(|e| e.read(cx).id == id);
@@ -522,6 +537,7 @@ impl MapView {
                 e
             });
             ed.update(cx, |v, _| v.attach_profile(self.library.profile.clone()));
+            self.editors.drawing = scene.map(|scene| drawing::View::new(scene, &ed, cx));
             self.editors.current = Some(ed);
             if !self.focus_mode.active {
                 let profile = self.library.profile.as_ref();
@@ -536,6 +552,20 @@ impl MapView {
         }
         let chrome = self.focus_chrome(w, cx);
         let ed = self.editors.current.as_ref().unwrap();
+        // Never show a stale projection after editing the original source.
+        if self
+            .editors
+            .drawing
+            .as_ref()
+            .is_some_and(|view| !view.current(ed, cx))
+        {
+            self.editors.drawing = None;
+        }
+        let viewing_drawing = self
+            .editors
+            .drawing
+            .as_ref()
+            .is_some_and(|view| !view.source);
         let blocked = self.quick.showing()
             || self.note_style.is_some()
             || self.access.menu
@@ -586,7 +616,7 @@ impl MapView {
             }
             if !blocked && opening && focus_title {
                 v.title.update(cx, |title, cx| title.resume_title(w, cx));
-            } else if !blocked && (opening || self.focus.is_focused(w)) {
+            } else if !blocked && !viewing_drawing && (opening || self.focus.is_focused(w)) {
                 v.resume(w, cx);
             }
         });
@@ -604,6 +634,20 @@ impl MapView {
         };
         let cmd = crate::shortcuts::command(k);
         let key = crate::shortcuts::key(k);
+        if self
+            .editors
+            .drawing
+            .as_ref()
+            .is_some_and(|view| !view.source)
+        {
+            if crate::shortcuts::find_mode(k).is_some() {
+                self.toggle_drawing_source(w, cx);
+            } else if self.focus.is_focused(w) && self.drawing_key(key, cmd, cx) {
+                w.prevent_default();
+                cx.stop_propagation();
+                return;
+            }
+        }
         match key {
             "escape" if self.idea.dismiss_picker() => cx.notify(),
             "escape" if self.links_panel => {

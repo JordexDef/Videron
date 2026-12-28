@@ -83,3 +83,96 @@ async fn obsidian_drawing(h: WindowRef, cx: &mut AsyncApp, dir: &std::path::Path
         })
         .unwrap();
 }
+
+// A legacy import stays a text note. Read the one note from the disposable
+// profile without logging any of its content or taking screenshots.
+async fn legacy_excalidraw(h: WindowRef, cx: &mut AsyncApp) {
+    active(h, cx, "Личное").await;
+    let (at, id, body) = h
+        .update(cx, |v, w, _| {
+            let scene = v.scene();
+            assert_eq!(scene.nodes.len(), 1);
+            let node = &scene.nodes[0];
+            let note = v.io.store.as_ref().unwrap().public_note(&node.id).unwrap();
+            assert!(note.get("type").is_none_or(|t| t == "text"));
+            (
+                v.center(w) + scene.camera.screen(node.pos),
+                node.id.clone(),
+                note["body"].as_array().unwrap().clone(),
+            )
+        })
+        .unwrap();
+    creation_pointer(h, cx, at, MouseButton::Left, 1);
+    h.read_with(cx, |v, _| assert!(v.preview.is_none()))
+        .unwrap();
+    creation_pointer(h, cx, at, MouseButton::Left, 2);
+
+    for visit in 0..2 {
+        // Decoding may complete on a later frame, including after switching
+        // back from the source. Never mistake a loading state for a drawing.
+        for _ in 0..1000 {
+            draw(h, cx);
+            if h.read_with(cx, |v, cx| v.legacy_drawing_visible(cx))
+                .unwrap()
+            {
+                break;
+            }
+            cx.background_executor()
+                .timer(Duration::from_millis(10))
+                .await;
+        }
+        h.read_with(cx, |v, cx| {
+            assert!(v.preview_id() == Some(id.as_str()));
+            assert!(
+                v.legacy_drawing_visible(cx),
+                "missing drawing on visit {visit}"
+            );
+        })
+        .unwrap();
+        if visit == 0 {
+            // Capture only the repository fixture, never a user's imported scene.
+            if body
+                .get(3)
+                .and_then(|b| b["text"].as_str())
+                .is_some_and(|s| {
+                    let fixture = include_str!("../fixtures/obsidian/Flow.excalidraw.md");
+                    fixture
+                        .split_once("```compressed-json")
+                        .unwrap()
+                        .1
+                        .split_once("```")
+                        .unwrap()
+                        .0
+                        .trim()
+                        == s
+                })
+            {
+                capture(h, cx, "legacy-obsidian-drawing").await;
+            }
+            click_filter(h, cx, "drawing-source");
+            draw(h, cx);
+            h.read_with(cx, |v, cx| {
+                assert!(!v.legacy_drawing_visible(cx));
+                let editor = v.editors.current.as_ref().unwrap().read(cx);
+                assert!(editor.id == id && !editor.is_canvas());
+                assert!(editor.doc.body == body, "source blocks changed");
+            })
+            .unwrap();
+            click_filter(h, cx, "drawing-source");
+        }
+    }
+
+    press(h, cx, "escape");
+    h.read_with(cx, |v, cx| {
+        assert!(v.preview.is_none() && v.editors.current.is_none());
+        assert!(!v.legacy_drawing_visible(cx));
+        let note = v.io.store.as_ref().unwrap().public_note(&id).unwrap();
+        assert!(note.get("type").is_none_or(|t| t == "text"));
+        assert!(note.get("board").is_none());
+        assert!(
+            note["body"].as_array() == Some(&body),
+            "stored source changed"
+        );
+    })
+    .unwrap();
+}

@@ -13,6 +13,8 @@ const STALE: &str = "Выделение изменилось. Выберите �
 #[derive(Clone)]
 pub(super) struct Batch {
     ids: Vec<String>,
+    ink_ids: Vec<u64>,
+    revision: u64,
     // Some, even when empty, identifies an explicit explorer operation.
     folders: Option<Vec<usize>>,
     page: usize,
@@ -36,14 +38,22 @@ impl Batch {
                 "Убрать",
             );
         }
-        let heading = if folder_count > 0 {
+        let heading = if folder_count > 0 || !self.ink_ids.is_empty() {
             "Удалить выбранные элементы?"
         } else if self.ids.len() == 1 {
             "Удалить заметку?"
         } else {
             "Удалить выбранные заметки?"
         };
-        let mut detail = if self.ids.len() == 1 {
+        let mut detail = if !self.ink_ids.is_empty() {
+            crate::tr_format(
+                "Будут удалены заметки ({count}) и рисунки ({drawings}). Ctrl+Z вернёт их вместе со связями.",
+                &[
+                    ("count", &self.ids.len().to_string()),
+                    ("drawings", &self.ink_ids.len().to_string()),
+                ],
+            )
+        } else if self.ids.len() == 1 {
             crate::tr_owned(
                 "Заметка и её связи исчезнут из пространства. Ctrl+Z вернёт их на прежнее место.",
             )
@@ -83,9 +93,7 @@ impl MapView {
             && !self.drawing.active()
             && !self.drawing.editing()
             && (!self.explorer.selection.is_empty()
-                || !self.listing()
-                    && self.maps[self.idx].selected_ink.is_empty()
-                    && self.scene().nodes.iter().any(|n| n.selected))
+                || !self.listing() && self.scene().nodes.iter().any(|n| n.selected))
     }
 
     pub(super) fn ask_delete_notes(&mut self, redo: bool, w: &mut Window, cx: &mut Context<Self>) {
@@ -118,23 +126,53 @@ impl MapView {
                 None,
             )
         };
+        let ink_ids = if redo {
+            self.board.history_deleted_ink_ids(true).to_vec()
+        } else if folders.is_none() {
+            self.maps[self.idx].selected_ink.iter().copied().collect()
+        } else {
+            Vec::new()
+        };
         let protected = ids.iter().any(|id| store.protected(id));
         let batch = Batch {
             ids,
+            ink_ids,
+            revision: self.board.revision(),
             folders,
             page: self.idx - FOLDERS,
             protected,
             redo,
         };
-        if redo && !protected {
-            self.apply_delete(batch, w, cx);
-        } else {
-            self.confirm_delete(batch, w, cx);
+        self.confirm_delete(batch, w, cx);
+    }
+
+    fn deletion_current(&self, batch: &Batch) -> bool {
+        if self.idx != FOLDERS + batch.page || self.board.revision() != batch.revision {
+            return false;
         }
+        if batch.redo {
+            return self.board.history_deleted_ids(true) == Some(&batch.ids)
+                && self.board.history_deleted_ink_ids(true) == batch.ink_ids;
+        }
+        if let Some(pages) = &batch.folders {
+            let (notes, folders) = self.explorer.selection.ordered();
+            return notes == batch.ids && folders == *pages;
+        }
+        let map = &self.maps[self.idx];
+        map.selected_ink.len() == batch.ink_ids.len()
+            && batch.ink_ids.iter().all(|id| map.selected_ink.contains(id))
+            && map
+                .scene
+                .nodes
+                .iter()
+                .filter(|n| n.selected)
+                .map(|n| &n.id)
+                .eq(&batch.ids)
     }
 
     pub(super) fn commit_delete(&mut self, batch: Batch, w: &mut Window, cx: &mut Context<Self>) {
-        if self.shielded() || session::pending(cx) {
+        if self.shielded() || session::pending(cx) || !self.deletion_current(&batch) {
+            self.notice = Some(STALE);
             return;
         }
         let Some(store) = self.io.store.as_ref() else {
@@ -185,11 +223,7 @@ impl MapView {
     }
 
     fn apply_delete(&mut self, batch: Batch, w: &mut Window, cx: &mut Context<Self>) {
-        if self.idx != FOLDERS + batch.page
-            || self.shielded()
-            || session::pending(cx)
-            || batch.redo && self.board.history_deleted_ids(true) != Some(&batch.ids)
-        {
+        if self.shielded() || session::pending(cx) || !self.deletion_current(&batch) {
             self.notice = Some(STALE);
             return;
         }
@@ -199,6 +233,9 @@ impl MapView {
         let maps = &mut self.maps[FOLDERS..];
         let result = if batch.redo {
             self.board.history_with_store(maps, true, store)
+        } else if !batch.ink_ids.is_empty() {
+            self.board
+                .delete_map_items(maps, batch.page, &batch.ids, &batch.ink_ids, store)
         } else if let Some(pages) = &batch.folders {
             self.board
                 .delete_batch(maps, batch.page, &batch.ids, pages, store)
@@ -216,9 +253,7 @@ impl MapView {
             self.undo_sessions.reconcile(store);
         }
         let removed: HashSet<_> = batch.ids.iter().map(String::as_str).collect();
-        if let Err(message) = self.quick.remove_deleted(&removed) {
-            self.notice = Some(message);
-        }
+        let cleanup_error = self.quick.remove_deleted(&removed).err();
         self.editors
             .recent
             .retain(|e| !removed.contains(e.read(cx).id.as_str()));
@@ -237,13 +272,14 @@ impl MapView {
             self.reader.sources.remove(id);
         }
         self.after_membership_change();
-        self.notice = Some(if batch.ids.is_empty() {
+        self.notice = cleanup_error.or(Some(if batch.ids.is_empty() {
             "Содержимое папок сохранено"
-        } else if batch.folders.as_ref().is_some_and(|p| !p.is_empty()) {
+        } else if !batch.ink_ids.is_empty() || batch.folders.as_ref().is_some_and(|p| !p.is_empty())
+        {
             "Выбранные элементы удалены"
         } else {
             REMOVED
-        });
+        }));
         self.library.toast = None;
         // Forgetting a device key finishes asynchronously. A hidden or minimized
         // window may never render the next frame, so stage the new layout now.

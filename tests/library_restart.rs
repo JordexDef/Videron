@@ -81,6 +81,7 @@ fn launch(profile: &Path, stage: &str) -> Value {
         || matches!(
             stage,
             "editor-return"
+                | "legacy-excalidraw"
                 | "tabs-light"
                 | "tabs-dark"
                 | "block-transfer-light"
@@ -1092,6 +1093,48 @@ fn canvas_find_replace_and_restart_in_both_themes() {
         assert_eq!(after[1]["board"], *edited);
         assert_eq!(after[2]["body"], *body);
     }
+}
+
+#[test]
+fn legacy_excalidraw_opens_as_a_drawing_and_keeps_its_text_source() {
+    use serde_json::json;
+    fs::create_dir_all("output").unwrap();
+    let dir = tempfile::Builder::new()
+        .prefix("vd-library-test-")
+        .tempdir()
+        .unwrap();
+    let scene = include_str!("../fixtures/obsidian/Flow.excalidraw.md")
+        .split_once("```compressed-json")
+        .unwrap()
+        .1
+        .split_once("```")
+        .unwrap()
+        .0
+        .trim();
+    // Older Obsidian imports stripped the code-fence language and omitted
+    // the note type. Do not copy the original drawing into the test profile.
+    let note = json!({
+        "id":"old-scene","title":"Flow.excalidraw","x":0,"y":0,"bodyVersion":1,
+        "body":[
+            {"type":"code","language":"yaml","text":"excalidraw-plugin: parsed"},
+            {"type":"paragraph","runs":[{"text":"Excalidraw Data"}]},
+            {"type":"heading","level":2,"runs":[{"text":"Drawing"}]},
+            {"type":"code","language":"auto","text":scene}
+        ]
+    });
+    let fixture = json!({"version":3,"active":"personal","spaces":{"personal":{
+        "name":"Личное","areas":[],"notes":[note]
+    }}});
+    fs::write(dir.path().join("library.json"), fixture.to_string()).unwrap();
+    let saved = launch(dir.path(), "legacy-excalidraw");
+    let notes = saved["spaces"]["personal"]["notes"].as_array().unwrap();
+    assert_eq!(notes.len(), 1);
+    assert!(notes[0]["id"] == "old-scene");
+    assert!(notes[0].get("type").is_none() && notes[0].get("board").is_none());
+    assert!(
+        notes[0]["body"] == note["body"],
+        "text source changed on disk"
+    );
 }
 
 #[test]

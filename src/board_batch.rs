@@ -1,5 +1,6 @@
-//! A tree selection can span independent maps. Plan against page metadata
-//! first, then commit the whole change with one graph rebuild and undo step.
+//! A tree selection can span independent maps. A map selection can include
+//! drawings. Plan against page metadata first, then commit the whole change
+//! with one graph rebuild and undo step.
 use super::{
     Board, Change, FolderMap, Outcome, Page, Projection, Result, STALE, Step,
     deletion::DeletedStyle,
@@ -72,6 +73,8 @@ pub(super) struct Batch {
     // Preserve the actual rows the user chose, not every item in their groups.
     ids: Vec<String>,
     folders: Vec<usize>,
+    // Nonempty only for a mixed map deletion, never a tree selection.
+    ink_ids: Box<[u64]>,
     // Only deleted notes need a snapshot of their map appearance.
     // The Store owns the note records throughout, including protected ones.
     deleted: Option<HashMap<String, DeletedStyle>>,
@@ -258,6 +261,7 @@ impl Batch {
             change,
             ids: ids.to_vec(),
             folders: folders.to_vec(),
+            ink_ids: Box::default(),
             deleted: deleting.then_some(styles),
         })
     }
@@ -277,6 +281,31 @@ impl Batch {
             && !self.ids.is_empty()
         {
             let store = store.ok_or(STALE)?;
+            if !self.ink_ids.is_empty() {
+                // A single-page change does not otherwise check ancestry.
+                // Do not put restored items on a detached or busy map.
+                let page = self.change.before.page;
+                let map = maps.get(page).ok_or(STALE)?;
+                if map.scene.active()
+                    || map.scene.settling()
+                    || !super::attached(&super::owners(maps)?, page)
+                {
+                    return Err(STALE);
+                }
+                // Undo validates all restored IDs. Also reject an ambiguous
+                // deletion if a target was duplicated on another page.
+                if forward
+                    && maps.iter().enumerate().any(|(i, m)| {
+                        i != page
+                            && (m.scene.nodes.iter().any(|n| styles.contains_key(&n.id))
+                                || m.ink
+                                    .iter()
+                                    .any(|a| self.change.from[0].selected_ink.contains(&a.id)))
+                    })
+                {
+                    return Err(STALE);
+                }
+            }
             let mut next = store.clone();
             next.set_deleted(&self.ids, forward)?;
             let projection = next.projection()?;
@@ -429,9 +458,59 @@ impl Board {
         Ok(result)
     }
 
+    /// Delete exactly the notes and drawings confirmed on one map. Do not
+    /// expand groups here: a changed selection invalidates the confirmation.
+    pub fn delete_map_items(
+        &mut self,
+        maps: &mut [FolderMap],
+        page: usize,
+        ids: &[String],
+        ink_ids: &[u64],
+        store: &mut Store,
+    ) -> Result<Outcome> {
+        if ids.is_empty() || ink_ids.is_empty() {
+            return Err(STALE);
+        }
+        self.finish(maps);
+        let map = maps.get(page).ok_or(STALE)?;
+        let mut batch = Batch::plan(maps, page, ids, &[], None, None, false)?;
+        let ([before], [after]) = (
+            batch.change.from.as_mut_slice(),
+            batch.change.to.as_mut_slice(),
+        ) else {
+            return Err(STALE);
+        };
+        before.selected_ink.extend(ink_ids);
+        if before.index != page
+            || before.selected_ink.len() != ink_ids.len()
+            || before.selected_ink != map.selected_ink
+            || map
+                .scene
+                .nodes
+                .iter()
+                .any(|n| n.selected != before.selected.contains(&n.id))
+        {
+            return Err(STALE);
+        }
+        before.delete_selected_ink(after, map)?;
+        batch.ink_ids = ink_ids.into();
+        let result = batch.apply(maps, &mut self.graph, Some(store), true)?;
+        self.push(Step::Batch(Box::new(batch)));
+        Ok(result)
+    }
+
+    pub fn history_deleted_ink_ids(&self, redo: bool) -> &[u64] {
+        match self.pending_step(redo) {
+            Some(Step::Batch(batch)) => &batch.ink_ids,
+            _ => &[],
+        }
+    }
+
     pub fn history_batch(&self, redo: bool) -> Option<(&[String], &[usize], bool)> {
         match self.pending_step(redo)? {
-            Step::Batch(batch) => Some((&batch.ids, &batch.folders, batch.deleted.is_some())),
+            Step::Batch(batch) if batch.ink_ids.is_empty() => {
+                Some((&batch.ids, &batch.folders, batch.deleted.is_some()))
+            }
             Step::Pins(edit) => Some((&edit.ids, &[], false)),
             Step::Delete {
                 deletion,

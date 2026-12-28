@@ -9,6 +9,13 @@ static ENGLISH: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../assets/language-map.json"))
         .expect("bundled language catalogue")
 });
+// Language packs are keyed by English phrases. Keep installed translations
+// working across copy edits, without applying an old key to unrelated labels
+// which happen to have the same new English text.
+static PREVIOUS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../assets/language-aliases.json"))
+        .expect("bundled language aliases")
+});
 static TOKEN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\{([a-zA-Z_][a-zA-Z_0-9]*)\}").unwrap());
 
@@ -43,7 +50,16 @@ impl Translator {
             return ru;
         }
         let english = ENGLISH.get(ru).map_or(ru, String::as_str);
-        self.messages.get(english).map_or(english, String::as_str)
+        if self.messages.is_empty() {
+            return english;
+        }
+        self.messages
+            .get(english)
+            .or_else(|| {
+                let old = PREVIOUS.get(ru)?;
+                self.messages.get(old).filter(|text| *text != old)
+            })
+            .map_or(english, String::as_str)
     }
 
     /// Interpolate exactly once. Values containing braces remain literal.
@@ -89,6 +105,57 @@ mod tests {
         }
         assert!(template.messages.iter().all(|(k, v)| k == v));
     }
+    #[test]
+    fn original_pack_keys_still_work_and_current_keys_take_priority() {
+        let mut data = json!({
+            "apiVersion": 1, "id": "example.fr", "locale": "fr",
+            "type": "language", "name": "Français",
+            "messages": {"Until closed":"Jusqu’à la fermeture", "When I leave this space":"When I leave this space"}
+        });
+        let translate = |data: &serde_json::Value| {
+            let pack = LanguagePack::parse(data).unwrap();
+            Translator::new("fr", Some(&pack))
+        };
+        let old = translate(&data);
+        assert_eq!(old.text("До закрытия"), "Jusqu’à la fermeture");
+        assert_eq!(old.text("До смены пространства"), "Until I switch spaces");
+        data["messages"]["Until I close the note"] = json!("Tant que la note reste ouverte");
+        assert_eq!(
+            translate(&data).text("До закрытия"),
+            "Tant que la note reste ouverte"
+        );
+    }
+
+    #[test]
+    fn english_dialogs_distinguish_actions_and_keep_interpolated_counts() {
+        let en = Translator::new("en", None);
+        for (ru, expected) in [
+            ("Повторить", "Redo"),
+            ("Повторить попытку", "Retry"),
+            ("Пароль заметки", "Note password"),
+            ("Разблокировать", "Unlock"),
+            ("До закрытия", "Until I close the note"),
+            ("До смены пространства", "Until I switch spaces"),
+            ("Убрать рамку", "Remove frame"),
+            ("Удалить выбранное…", "Delete selection…"),
+            ("Подробности", "Details"),
+            ("Проверить обновления", "Check for updates"),
+        ] {
+            assert_eq!(en.text(ru), expected);
+        }
+        assert_eq!(
+            en.format(
+                "Будут удалены заметки ({count}) и рисунки ({drawings}). Ctrl+Z вернёт их вместе со связями.",
+                &[("drawings", "1"), ("count", "12")],
+            ),
+            "Notes (12) and drawings (1) will be deleted. Press Ctrl+Z to restore them and their links."
+        );
+        assert_eq!(
+            en.format("Доступна версия {version}", &[("version", "1.2.3")]),
+            "Version 1.2.3 is available"
+        );
+    }
+
     #[test]
     fn partial_pack_uses_english_and_respects_whitespace_and_reordered_arguments() {
         let pack=LanguagePack::parse(&json!({"apiVersion":1,"id":"example.fr","locale":"fr","type":"language","name":"Français",

@@ -105,11 +105,59 @@ async fn delete_locked_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str, dir:
         assert!(v.visible_private_caption("log", cx).is_none());
     })
     .unwrap();
-    open_locked_batch(h, cx, false).await;
+    if stage == "locked-batch-reopen" {
+        // This fresh process has neither a session lease nor an OS device.
+        // Partial input must be discarded when the user returns to the map.
+        double_click_locked_log(h, cx, false);
+        check_locked(cx);
+        h.update(cx, |v, w, cx| {
+            let input = v.io.dialog.as_ref().unwrap().input.as_ref().unwrap();
+            input.update(cx, |field, cx| {
+                field.replace_text_in_range(None, "discard-me", w, cx);
+            });
+        })
+        .unwrap();
+        press(h, cx, "escape");
+        draw(h, cx);
+        check_locked(cx);
+        h.update(cx, |v, _, cx| {
+            assert!(v.io.dialog.is_none() && !v.io.opening_locked_note());
+            assert!(v.preview.is_none() && v.editors.current.is_none());
+            assert!(!v.access.leases.contains_key("log"));
+            assert!(v.visible_private_caption("log", cx).is_none());
+        })
+        .unwrap();
+        h.update(cx, |v, _, cx| {
+            v.library.language.start("en".to_owned());
+            v.library.language.bind();
+            cx.notify();
+        })
+        .unwrap();
+        double_click_locked_log(h, cx, false);
+        check_locked(cx);
+        capture(h, cx, "english-note-unlock").await;
+        submit_locked_batch_password(h, cx, false).await;
+    } else {
+        open_locked_batch(h, cx, false).await;
+    }
     h.update(cx, |v, w, cx| v.act(Action::Close, w, cx))
         .unwrap();
     draw(h, cx);
     check_locked(cx);
+    if stage == "locked-batch-reopen" {
+        // The user selected a workspace lease. Reopening in this session
+        // should reuse it without a password prompt, even for one frame.
+        double_click_locked_log(h, cx, true);
+        wait_for(h, cx, "resume protected note", |v| v.io.private.is_some()).await;
+        h.update(cx, |v, w, cx| {
+            assert!(v.io.dialog.is_none());
+            assert_eq!(v.io.private.as_ref().unwrap().id(), "log");
+            v.act(Action::Close, w, cx);
+        })
+        .unwrap();
+        draw(h, cx);
+        check_locked(cx);
+    }
 }
 
 fn protected_title_checks(h: WindowRef, cx: &mut AsyncApp) {
@@ -262,6 +310,62 @@ fn protected_title_checks(h: WindowRef, cx: &mut AsyncApp) {
     draw(h, cx);
 }
 
+fn double_click_locked_log(h: WindowRef, cx: &mut AsyncApp, leased: bool) {
+    draw(h, cx);
+    let at = h
+        .update(cx, |v, w, cx| {
+            assert!(session::device(cx).is_none());
+            let scene = v.scene();
+            let log = scene.nodes.iter().find(|n| n.id == "log").unwrap();
+            v.center(w) + scene.camera.screen(log.pos)
+        })
+        .unwrap();
+    click(h, cx, at.x, at.y);
+    h.update(cx, |v, _, _| {
+        assert!(v.preview.is_none() && v.io.dialog.is_none());
+    })
+    .unwrap();
+    let position = point(px(at.x), px(at.y));
+    let button = MouseButton::Left;
+    for event in [
+        PlatformInput::MouseDown(MouseDownEvent {
+            button,
+            position,
+            click_count: 2,
+            ..Default::default()
+        }),
+        PlatformInput::MouseUp(MouseUpEvent {
+            button,
+            position,
+            click_count: 2,
+            ..Default::default()
+        }),
+    ] {
+        AnyWindowHandle::from(h)
+            .update(cx, |_, w, cx| w.dispatch_event(event, cx))
+            .unwrap();
+        draw(h, cx);
+        // No extra command or polling. The first frame must already accept
+        // a password, and the trailing mouse-up must not dismiss the prompt.
+        h.update(cx, |v, w, cx| {
+            assert_eq!(v.preview_id(), Some("log"));
+            if leased {
+                assert!(v.io.dialog.is_none());
+                assert!(v.io.busy.is_some() || v.io.private.is_some());
+                return;
+            }
+            assert!(v.io.opening_locked_note() && v.io.private.is_none());
+            assert!(!v.access.leases.contains_key("log"));
+            let dialog = v.io.dialog.as_ref().expect("expected password prompt");
+            assert!(!dialog.remember);
+            let input = dialog.input.as_ref().unwrap().read(cx);
+            assert!(input.as_str().is_empty());
+            assert!(input.focus_handle(cx).is_focused(w));
+        })
+        .unwrap();
+    }
+}
+
 async fn open_locked_batch(h: WindowRef, cx: &mut AsyncApp, enroll: bool) {
     h.update(cx, |v, _, cx| {
         v.show_revision_note("log");
@@ -276,6 +380,13 @@ async fn open_locked_batch(h: WindowRef, cx: &mut AsyncApp, enroll: bool) {
     h.update(cx, |v, w, cx| {
         assert!(v.io.private.is_none() && !v.reader.sources.contains_key("log"));
         v.act(Action::UnlockNote, w, cx);
+    })
+    .unwrap();
+    submit_locked_batch_password(h, cx, enroll).await;
+}
+
+async fn submit_locked_batch_password(h: WindowRef, cx: &mut AsyncApp, enroll: bool) {
+    h.update(cx, |v, w, cx| {
         let dialog = v.io.dialog.as_mut().unwrap();
         assert!(!dialog.remember);
         dialog.term = videron_map::idle::NoteTerm::Workspace;

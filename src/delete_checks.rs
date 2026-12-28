@@ -78,39 +78,99 @@ async fn delete_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
             },
         );
         press(h, cx, "ctrl-g");
-        assert!(h.update(cx, |v, _, _| v.auto_frame_selected()).unwrap());
-        press(h, cx, "delete");
-        check(cx, true);
-        h.update(cx, |v, _, _| {
-            assert!(v.maps[FOLDERS].frames.is_empty());
-            assert_eq!(v.scene().count(), 0);
-        })
-        .unwrap();
+        for key in ["delete", "backspace"] {
+            assert!(h.read_with(cx, |v, _| v.whole_frame_selected()).unwrap());
+            press(h, cx, key);
+            check(cx, true);
+            h.read_with(cx, |v, _| {
+                assert!(v.maps[FOLDERS].frames.is_empty());
+                assert_eq!(v.scene().count(), 0);
+            })
+            .unwrap();
+            press(h, cx, "ctrl-z");
+        }
+        assert!(h.read_with(cx, |v, _| v.whole_frame_selected()).unwrap());
         press(h, cx, "ctrl-z");
-        assert!(h.update(cx, |v, _, _| v.auto_frame_selected()).unwrap());
-        press(h, cx, "ctrl-z");
+        // A single ellipse grouped with a note is an explicit frame.
         h.update(cx, |v, w, cx| {
             v.execute(
                 0,
                 board::Command::Draw(Ink {
                     id: 0,
-                    origin: p(-140., 52.),
-                    shape: InkShape::Rect(p(210., 48.)),
+                    origin: p(-298., -116.),
+                    shape: InkShape::Ellipse(p(120., 120.)),
                     style: Default::default(),
                 }),
                 w,
             );
+            for note in &mut v.scene_mut().nodes {
+                note.selected = note.id == "brief";
+            }
             cx.notify();
         })
         .unwrap();
-        press(h, cx, "ctrl-a");
+        press(h, cx, "ctrl-g");
+        assert!(h.read_with(cx, |v, _| v.whole_frame_selected()).unwrap());
         press(h, cx, "delete");
         check(cx, true);
-        assert!(
-            h.update(cx, |v, _, _| v.maps[FOLDERS].ink.len() == 1
-                && v.notice.is_some())
-                .unwrap()
-        );
+        h.read_with(cx, |v, _| {
+            let map = &v.maps[FOLDERS];
+            assert!(map.frames.is_empty() && map.ink.is_empty());
+            assert!(map.selected_ink.is_empty() && map.scene.count() == 0);
+        })
+        .unwrap();
+        press(h, cx, "ctrl-z");
+        assert!(h.read_with(cx, |v, _| v.whole_frame_selected()).unwrap());
+        press(h, cx, "ctrl-z"); // Undo grouping, keep the drawing.
+
+        // Ctrl+A now selects three notes and an independent drawing. The
+        // confirmation and a cancelled redo must leave all four selected.
+        let mixed = |cx: &mut AsyncApp, prompt: bool| {
+            h.read_with(cx, |v, _| {
+                let map = &v.maps[FOLDERS];
+                assert_eq!(v.io.dialog.is_some(), prompt);
+                assert!(v.explorer.selection.is_empty());
+                assert!(map.frames.is_empty() && !v.whole_frame_selected());
+                assert_eq!(map.scene.count(), 3);
+                assert_eq!(map.ink.len(), 1);
+                assert_eq!(map.selected_ink.len(), 1);
+                assert!(map.selected_ink.contains(&map.ink[0].id));
+            })
+            .unwrap();
+        };
+        press(h, cx, "ctrl-a");
+        press(h, cx, "delete");
+        mixed(cx, true);
+        press(h, cx, "escape");
+        check(cx, true);
+        mixed(cx, false);
+        for key in ["backspace", "ctrl-y"] {
+            press(h, cx, key);
+            mixed(cx, true);
+            if key == "ctrl-y" {
+                press(h, cx, "escape");
+                mixed(cx, false);
+                press(h, cx, key);
+                mixed(cx, true);
+            }
+            press(h, cx, "enter");
+            h.read_with(cx, |v, _| {
+                let map = &v.maps[FOLDERS];
+                let store = v.io.store.as_ref().unwrap();
+                assert!(v.io.dialog.is_none());
+                assert!(map.scene.nodes.is_empty() && map.ink.is_empty());
+                assert!(map.selected_ink.is_empty());
+                assert_eq!(map.markers.len(), 1);
+                assert_eq!(map.grids[0].slots[0], None);
+                assert_eq!(store.public_notes().count(), 1);
+                assert!(store.public_note("hotel").is_some());
+                assert!(store.public_links("hotel").next().is_none());
+            })
+            .unwrap();
+            press(h, cx, "ctrl-z");
+            check(cx, true);
+            mixed(cx, false);
+        }
         press(h, cx, "ctrl-z");
         press(h, cx, "escape");
         check(cx, true);
@@ -134,8 +194,8 @@ async fn delete_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     })
     .unwrap();
 
-    // Let each change reach the file before undoing it. Only one keystroke
-    // is allowed per direction, even after the writer advances its baseline.
+    // Let each change reach the file before undoing it. Redo still requires
+    // confirmation after the writer advances its baseline.
     for (key, restored) in [("delete", false), ("ctrl-z", true), ("ctrl-y", false)] {
         press(h, cx, key);
         if key == "delete" {
@@ -154,7 +214,7 @@ async fn delete_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
                     v.act(Action::Browse(Browse::List(true)), w, cx)
                 })
                 .unwrap();
-                batch_selected(h, cx, &["brief","ticket"], &[]);
+                batch_selected(h, cx, &["brief", "ticket"], &[]);
                 press(h, cx, "delete");
                 assert!(h.update(cx, |v, _, _| v.io.dialog.is_some()).unwrap());
                 press(h, cx, "escape");
@@ -164,6 +224,14 @@ async fn delete_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
                 .unwrap();
             }
             press(h, cx, "delete");
+            press(h, cx, "enter");
+        } else if key == "ctrl-y" {
+            h.read_with(cx, |v, _| {
+                assert!(v.io.dialog.is_some());
+                assert_eq!(v.scene().nodes.len(), 3);
+                assert_eq!(v.scene().count(), 2);
+            })
+            .unwrap();
             press(h, cx, "enter");
         }
         check(cx, restored);

@@ -123,7 +123,7 @@ impl Queue {
     }
     pub fn label(&self) -> &'static str {
         match self.feedback() {
-            Feedback::Failed => "Повторить",
+            Feedback::Failed => "Повторить попытку",
             Feedback::Queued => "Сохранить",
             other => other.label(),
         }

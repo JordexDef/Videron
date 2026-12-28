@@ -138,19 +138,39 @@ async fn folder_keys_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     press(h, cx, "ctrl-y");
     assert_eq!(positions(cx), down);
     press(h, cx, "ctrl-z");
-    press(h, cx, "backspace");
-    assert_eq!(positions(cx), original);
-    assert_eq!(selection(cx), (1, 1));
-    h.update(cx, |v, _, _| {
-        assert!(v.io.dialog.is_none());
-        assert_eq!(v.notice, Some("Выделите отдельно заметки или рисунки"));
-    })
-    .unwrap();
+    // Both keys remove the grouped rectangle, leaving the two notes and
+    // their directed link intact. Undo restores the original map selection.
+    for key in ["backspace", "delete"] {
+        assert!(h.read_with(cx, |v, _| v.whole_frame_selected()).unwrap());
+        press(h, cx, key);
+        assert_eq!(selection(cx), (0, 0));
+        h.read_with(cx, |v, _| {
+            assert_eq!(v.idx, FOLDERS + page);
+            assert!(v.io.dialog.is_none());
+            let map = &v.maps[v.idx];
+            assert!(map.frames.is_empty() && map.ink.is_empty());
+            assert_eq!(map.scene.nodes.len(), 2);
+            assert_eq!(map.scene.links.len(), 1);
+            assert!(map.scene.links[0].manual);
+            let store = v.io.store.as_ref().unwrap();
+            assert_eq!(store.public_links("a").collect::<Vec<_>>(), ["b"]);
+            for (id, pos) in [("a", original.0), ("b", original.2)] {
+                let note = map.scene.nodes.iter().find(|n| n.id == id).unwrap();
+                assert_eq!(note.pos, pos);
+                assert!(store.public_note(id).is_some());
+            }
+        })
+        .unwrap();
+        press(h, cx, "ctrl-z");
+        assert_eq!(positions(cx), original);
+        assert_eq!(selection(cx), (1, 1));
+    }
     press(h, cx, "escape");
     press(h, cx, "tab");
     press(h, cx, "enter");
     assert_eq!(selection(cx), (1, 1));
     press(h, cx, "ctrl-shift-g");
+    assert_eq!(positions(cx), original, "ungroup keeps the drawing");
     assert!(
         h.read_with(cx, |v, _| v.maps[v.idx].frames.is_empty())
             .unwrap()

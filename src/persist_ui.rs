@@ -24,6 +24,9 @@ pub(super) struct Session {
     pub device: device_ui::Access,
     pub store: Option<Store>,
     pub private: Option<PrivateNote>,
+    // Only an explicit open requests a password. A background refresh,
+    // a history preview or an expired lease must never prompt on its own.
+    open_locked: Option<(String, u64)>,
     pub dialog: Option<Dialog>,
     pub busy: Option<&'static str>,
     pub pending_path: Option<PathBuf>,
@@ -85,7 +88,11 @@ impl Session {
     pub fn blocked(&self) -> bool {
         self.dialog.is_some() || self.busy.is_some() || self.pending_path.is_some()
     }
+    pub(super) fn opening_locked_note(&self) -> bool {
+        self.open_locked.is_some()
+    }
     pub fn dismiss(&mut self) {
+        self.open_locked = None;
         self.dialog = None;
         self.error = None;
         self.refocus = true;
@@ -311,6 +318,16 @@ impl MapView {
         target.upgrade().filter(|target| target.is_rendered(w))
     }
 
+    pub(super) fn request_note_open(&mut self, cx: &App) {
+        if self.io.blocked() || self.shielded() || self.archive.version.is_some() {
+            return;
+        }
+        self.io.open_locked = self
+            .preview_id()
+            .filter(|id| self.io.store.as_ref().is_some_and(|s| s.protected(id)))
+            .map(|id| (id.to_owned(), session::epoch(cx)));
+    }
+
     pub(super) fn sync_access(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(note) = self.io.private.as_ref()
             && self.preview_id() != Some(note.id())
@@ -323,6 +340,22 @@ impl MapView {
         if !self.shielded() {
             self.resume_note(cx);
             self.device_note(cx);
+        }
+        // Give the existing lease and the device key their normal chance to
+        // open the note. Both may finish on a later frame.
+        if let Some((id, epoch)) = &self.io.open_locked {
+            if self.preview_id() != Some(id)
+                || self.io.private.is_some()
+                || self.shielded()
+                || !session::valid(*epoch, cx)
+                || self.io.pending_path.is_some()
+                || self.archive.version.is_some()
+                || !self.io.store.as_ref().is_some_and(|s| s.protected(id))
+            {
+                self.io.open_locked = None;
+            } else if !self.io.blocked() {
+                self.ask_note(true, w, cx);
+            }
         }
         if let Some(path) = self.io.pending_path.take() {
             self.ask(Mode::Open(path), w, cx)
@@ -676,6 +709,13 @@ impl MapView {
                     self.save_file(false, cx);
                 }
             }
+            "enter"
+                if k.modifiers != Modifiers::default()
+                    && self
+                        .io
+                        .dialog
+                        .as_ref()
+                        .is_some_and(|d| matches!(d.mode, Mode::Delete(_))) => {}
             "enter" => self.dialog_action(Action::DialogOk, w, cx),
             "escape" => self.dialog_action(Action::DialogCancel, w, cx),
             "tab" => {
@@ -720,6 +760,9 @@ impl MapView {
         if matches!(action, Action::DialogCancel) {
             let cancelled = matches!(d.mode, Mode::Rename(_)) && self.io.auto.dirty();
             let cancelled_close = matches!(d.mode, Mode::ConfirmClose);
+            if self.io.opening_locked_note() && matches!(d.mode, Mode::Unlock(_)) {
+                self.preview = None;
+            }
             self.access.switching = None;
             self.library.server.unlock_visit = None;
             self.library.detach = None;
@@ -777,6 +820,9 @@ impl MapView {
             return;
         }
         if let Mode::Delete(batch) = &d.mode {
+            if !matches!(action, Action::DialogOk) {
+                return;
+            }
             let batch = batch.clone();
             self.io.dismiss();
             self.focus.focus(w, cx);
@@ -1027,7 +1073,7 @@ impl MapView {
                     .to_string(),
                 "Открыть",
             ),
-            Mode::Unlock(_) => ("Пароль заметки", String::new(), "Открыть"),
+            Mode::Unlock(_) => ("Пароль заметки", String::new(), "Разблокировать"),
             Mode::Rename(_) => (
                 "Название заметки",
                 crate::tr_owned(if self.io.private.is_some() {
@@ -1055,7 +1101,7 @@ impl MapView {
                 crate::tr_owned(
                     "Повторите сохранение или вернитесь к работе. При выходе без сохранения последние правки пропадут.",
                 ),
-                "Повторить",
+                "Повторить попытку",
             ),
         };
         let status = match &d.mode {

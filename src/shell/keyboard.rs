@@ -149,8 +149,8 @@ impl MapView {
         }
         // A held Delete must never reach the items underneath a container.
         if e.is_held
-            && (k.key == "delete"
-                || self.stage_popup.is_some() && matches!(k.key.as_str(), "delete" | "enter"))
+            && (matches!(k.key.as_str(), "delete" | "backspace")
+                || self.stage_popup.is_some() && k.key == "enter")
         {
             return;
         }
@@ -383,6 +383,7 @@ impl MapView {
                 if self.scene().count() == 1 {
                     self.preview = self.scene().nodes.iter().position(|n| n.selected);
                     if let Some(i) = self.preview {
+                        self.request_note_open(cx);
                         self.start_map_visit(i);
                     }
                     cx.notify()
@@ -404,12 +405,48 @@ impl MapView {
                 Edit::Group
             }),
             ("f2", false) if self.selected_grid.is_some() => Action::NameGrid,
-            ("delete", false) if self.selected_grid.is_some() => Action::Edit(Edit::DeleteGrid),
-            ("delete", false) if self.can_delete_notes() => {
-                if self.auto_frame_selected() {
+            // The key labelled Delete on a Mac normally sends Backspace.
+            // In a sample without a store, Backspace still exits subfolders:
+            // a selection left by a move there must not erase the drawing.
+            ("delete" | "backspace", false)
+                if self.idx >= FOLDERS
+                    && (key == "delete" || self.io.store.is_some() || self.trail.is_empty())
+                    && self.preview.is_none()
+                    && !self.listing()
+                    && !self.show_tiles()
+                    && (self.selected_grid.is_some()
+                        || !self.maps[self.idx].selected_ink.is_empty()
+                        || self.scene().count() > 0
+                        || !self.explorer.selection.is_empty()) =>
+            {
+                w.prevent_default();
+                cx.stop_propagation();
+                if k.modifiers.shift
+                    || self.explorer.naming.is_some()
+                    || self.explorer.press.is_some()
+                    || self.explorer.resizing.is_some()
+                    || self.explorer.selection.choosing
+                    || self.draft.is_some()
+                    || self.connect.is_some()
+                    || self.drawing.active()
+                    || self.scene().active()
+                {
+                    return;
+                }
+                if self.selected_grid.is_some() {
+                    Action::Edit(Edit::DeleteGrid)
+                } else if self.whole_frame_selected() {
                     Action::RemoveFrame
-                } else {
+                } else if self.can_delete_notes() {
                     Action::DeleteNotes
+                } else if !self.maps[self.idx].selected_ink.is_empty()
+                    && (self.scene().count() == 0 || self.io.store.is_none())
+                {
+                    // In a standalone sample the notes are read-only, but
+                    // its drawing layer can still be edited and undone.
+                    Action::Ink(InkAction::Delete)
+                } else {
+                    return;
                 }
             }
             ("z", true) => Action::Undo(k.modifiers.shift),

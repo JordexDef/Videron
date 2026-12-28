@@ -121,13 +121,7 @@ impl MapView {
             Action::NewData(lang) => self.create_data(lang, cx),
             Action::NewNote => self.create_text_note(String::new(), String::new(), cx),
             Action::DeleteNotes => self.ask_delete_notes(false, window, cx),
-            Action::RemoveFrame => {
-                self.edit(Edit::Separate, window);
-                if self.notice.is_none() {
-                    self.scene_mut().select_all(false);
-                    self.notice = Some("Рамка убрана. Заметки остались на карте");
-                }
-            }
+            Action::RemoveFrame => self.remove_frame(window),
             Action::SessionMenu => {
                 self.io.error = None;
                 self.open_catalog(cx);

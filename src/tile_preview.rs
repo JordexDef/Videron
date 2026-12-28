@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::{cell::Cell, collections::HashMap, sync::Arc};
 use videron_map::{
     Node,
-    legacy_content::{Block, Drawing, Kind, Source},
+    legacy_content::{Block, Drawing, Kind, Source, protected},
     legacy_note,
     storage::Store,
 };
@@ -23,7 +23,7 @@ fn drawing_path(name: &Value) -> bool {
 }
 
 fn drawing_record(note: &Value) -> bool {
-    if legacy_note::private(note) {
+    if legacy_note::private(note) || note["locked"] == true {
         return false;
     }
     note["type"] == "canvas"
@@ -54,7 +54,10 @@ fn excerpt(text: &str, code: bool) -> Option<Input<'static>> {
 }
 
 fn input(note: &Value) -> Option<Input<'_>> {
-    if legacy_note::private(note) {
+    if legacy_note::private(note)
+        || note["locked"] == true
+        || drawing_path(&note["title"]) && protected(&note["body"])
+    {
         return None;
     }
     let body = match note.get("body") {
@@ -73,15 +76,17 @@ fn input(note: &Value) -> Option<Input<'_>> {
     }
     // Never use cached plain text when there is a structured body. The
     // document parser screens every nested board and every text run again.
+    if let Some((_, block)) = legacy_block(note) {
+        return Some(Input::Media(block));
+    }
     if let Some(media) = body
         .iter()
         .find(|b| matches!(b["type"].as_str(), Some("drawing" | "image")))
     {
         return Some(Input::Media(media));
     }
-    // Older Obsidian imports retained a code fence or the original file.
-    // Select just that field, never an arbitrary path or linked resource.
-    if let Some(media) = body.iter().find(|b| imported_drawing(note, b)) {
+    // An ordinary note may contain a standalone Excalidraw attachment.
+    if let Some(media) = body.iter().find(|b| scene_attachment(b)) {
         return Some(Input::Media(media));
     }
     let len = if note["type"] == "quick" {
@@ -95,17 +100,117 @@ fn input(note: &Value) -> Option<Input<'_>> {
     )
 }
 
-pub(super) fn imported_drawing(note: &Value, b: &Value) -> bool {
-    match b["type"].as_str() {
-        Some("attachment") if drawing_path(&b["name"]) => b["data"]
+const MAX_CODE: usize = 16 * 1024 * 1024;
+const MAX_ATTACHMENT: usize = 24 * 1024 * 1024;
+
+pub(super) fn scene_attachment(b: &Value) -> bool {
+    b["type"] == "attachment"
+        && drawing_path(&b["name"])
+        && b["data"]
             .as_str()
-            .is_some_and(|v| v.len() <= 24 * 1024 * 1024),
-        Some("code") if drawing_path(&note["title"]) => b["text"].as_str().is_some_and(|v| {
-            v.len() <= 16 * 1024 * 1024
-                && (v.trim_start().starts_with('{') || b["language"] == "compressed-json")
-        }),
-        _ => false,
+            .is_some_and(|v| v.len() <= MAX_ATTACHMENT && encoded_scene(v))
+        && !protected(b)
+}
+
+fn drawing_heading(block: &Value) -> bool {
+    matches!(block["type"].as_str(), Some("heading" | "subheading"))
+        && legacy_note::block_text(std::slice::from_ref(block))
+            .trim()
+            .eq_ignore_ascii_case("Drawing")
+}
+
+// Old Markdown imports stored an unknown fence language as "auto". Only
+// infer LZ-String inside a Drawing section, never from arbitrary code. Full
+// decompression and scene validation stay on the background worker.
+fn scene_code(block: &Value, section: bool) -> bool {
+    let Some(text) = block["text"].as_str().filter(|s| s.len() <= MAX_CODE) else {
+        return false;
+    };
+    let text = text.trim().trim_start_matches('\u{feff}').trim_start();
+    let language = block["language"].as_str().unwrap_or("auto");
+    if text.starts_with('{') {
+        return matches!(language, "auto" | "json")
+            && text.ends_with('}')
+            && text.match_indices("\"type\"").any(|(i, key)| {
+                text[i + key.len()..]
+                    .trim_start()
+                    .strip_prefix(':')
+                    .is_some_and(|value| value.trim_start().starts_with("\"excalidraw\""))
+            })
+            && text.contains("\"elements\"");
     }
+    (language == "compressed-json" || section && language == "auto") && encoded_scene(text)
+}
+
+fn encoded_scene(text: &str) -> bool {
+    let mut groups = 0usize;
+    let mut padding = 0usize;
+    for ch in text.chars() {
+        match ch {
+            'A'..='Z' | 'a'..='z' | '0'..='9' | '+' | '/' if padding == 0 => groups += 1,
+            '=' if padding < 3 => padding += 1,
+            c if c.is_whitespace() || c == '\u{feff}' => {}
+            _ => return false,
+        }
+    }
+    groups >= 32 && (padding == 0 || (groups + padding).is_multiple_of(4))
+}
+
+fn legacy_block(note: &Value) -> Option<(usize, &Value)> {
+    if !drawing_path(&note["title"])
+        || note.get("type").is_some_and(|kind| kind != "text")
+        || note.get("bodyVersion").is_some_and(|v| v != 1)
+        || legacy_note::private(note)
+        || note["locked"] == true
+        || protected(&note["body"])
+        || protected(&note["board"])
+    {
+        return None;
+    }
+    let body = note["body"].as_array()?;
+    if body.iter().any(|b| b["type"] == "drawing") {
+        return None;
+    }
+    let mut fallback = None;
+    for (i, block) in body.iter().enumerate() {
+        if block["type"] == "code" {
+            let section = i > 0 && drawing_heading(&body[i - 1]);
+            if scene_code(block, section) {
+                if section {
+                    return Some((i, block));
+                }
+                fallback.get_or_insert((i, block));
+            }
+        } else if fallback.is_none() && scene_attachment(block) {
+            fallback = Some((i, block));
+        }
+    }
+    fallback
+}
+
+// Keep the stored note intact. Only the chosen block crosses to the worker.
+fn media_record(block: &Value) -> Value {
+    if block["type"] == "code" {
+        let text = block["text"].as_str().unwrap_or_default();
+        let raw = text.trim_start().trim_start_matches('\u{feff}');
+        if raw.trim_start().starts_with('{') {
+            json!({"body":[{"type":"code","language":"json","text":raw}]})
+        } else {
+            json!({"body":[{"type":"code","language":"compressed-json","text":text}]})
+        }
+    } else if block["type"] == "attachment" {
+        json!({"body":[{"type":"attachment","data":block["data"]}]})
+    } else {
+        json!({"body":[block]})
+    }
+}
+
+pub(super) fn legacy_scene_at(note: &Value) -> Option<(usize, Value)> {
+    legacy_block(note).map(|(index, block)| (index, media_record(block)))
+}
+
+pub(super) fn legacy_scene(note: &Value) -> Option<Value> {
+    legacy_scene_at(note).map(|(_, record)| record)
 }
 
 type Images = Arc<Vec<Option<Arc<RenderImage>>>>;
@@ -139,11 +244,14 @@ impl Cover {
         let mut partial = false;
         let b = &note["body"][0];
         if matches!(b["type"].as_str(), Some("attachment" | "code")) {
-            if legacy_note::private(&note) || legacy_note::private(b) {
+            if legacy_note::private(&note) || note["locked"] == true || protected(b) {
                 return None;
             }
             let raw = match b["type"].as_str()? {
-                "attachment" => BASE64_STANDARD.decode(b["data"].as_str()?).ok()?,
+                "attachment" => BASE64_STANDARD
+                    .decode(b["data"].as_str().filter(|s| s.len() <= MAX_ATTACHMENT)?)
+                    .ok()?,
+                _ if b["text"].as_str()?.len() > MAX_CODE => return None,
                 _ if b["language"] == "compressed-json" => format!(
                     "## Drawing\n~~~compressed-json\n{}\n~~~",
                     b["text"].as_str()?
@@ -212,6 +320,10 @@ impl Cover {
     }
 
     pub(super) fn render(&self, pal: Palette) -> AnyElement {
+        self.render_at(pal, 1., Pos::default())
+    }
+
+    pub(super) fn render_at(&self, pal: Palette, zoom: f32, pan: Pos) -> AnyElement {
         let frame = div().size_full().overflow_hidden();
         match self {
             Self::Text(text, code) => frame
@@ -244,7 +356,10 @@ impl Cover {
                                     return;
                                 }
                                 let (offset, z) = fit(&d, space);
-                                let base = pos(bounds.origin) + offset;
+                                let center = space * 0.5;
+                                let base =
+                                    pos(bounds.origin) + center + (offset - center) * zoom + pan;
+                                let z = z * zoom;
                                 w.with_content_mask(Some(ContentMask { bounds }), |w| {
                                     for item in &d.items {
                                         document_paint::draw_item(
@@ -364,7 +479,7 @@ pub(super) fn preview(
         Input::Text(text, code) => (Some(Cover::Text(text.into(), code)), None),
         _ if cache.busy.get() => return None,
         Input::Board(board) => (None, Some(json!({"type":"canvas", "board":board}))),
-        Input::Media(block) => (None, Some(json!({"body":[block]}))),
+        Input::Media(block) => (None, Some(media_record(block))),
     };
     let result = cover.as_ref().map(|c| c.render(pal));
     #[cfg(feature = "screenshots")]
@@ -449,7 +564,10 @@ fn load_at(
 
 #[cfg(test)]
 mod tests {
-    use super::{Cover, Input, drawing_record, fit, input, p, thumbnail};
+    use super::{
+        Cover, Input, drawing_record, fit, input, legacy_scene, legacy_scene_at, media_record, p,
+        thumbnail,
+    };
     use serde_json::{Value, json};
     use std::io::Cursor;
 
@@ -543,10 +661,80 @@ mod tests {
         for b in [
             json!({"type":"attachment","name":"Flow.excalidraw","data":BASE64_STANDARD.encode(file)}),
             json!({"type":"code","language":"compressed-json","text":fence}),
+            json!({"type":"code","language":"json","text":std::str::from_utf8(file).unwrap()}),
         ] {
             let note = json!({"title":"Flow.excalidraw","body":[b]});
             assert!(matches!(input(&note), Some(Input::Media(_))));
-            assert!(matches!(Cover::prepare(note, 448), Some(Cover::Scene(..))));
+            let record = legacy_scene(&note).unwrap();
+            assert!(matches!(
+                Cover::prepare(record, 448),
+                Some(Cover::Scene(..))
+            ));
+        }
+    }
+
+    #[test]
+    fn legacy_auto_fence_uses_the_drawing_heading_without_rewriting_the_note() {
+        let md = include_str!("../fixtures/obsidian/Flow.excalidraw.md");
+        let fence = md
+            .split_once("```compressed-json")
+            .unwrap()
+            .1
+            .split_once("```")
+            .unwrap()
+            .0;
+        let note = json!({"title":"Flow.EXCALIDRAW.md","plain":"stale","body":[
+            {"type":"code","language":"yaml","text":"excalidraw-plugin: parsed"},
+            {"type":"code","language":"json","text":"{\"theme\":\"light\"}"},
+            {"type":"paragraph","runs":[{"text":"Generated text ".repeat(2000)}]},
+            {"type":"heading","runs":[{"text":"Draw"},{"text":"ing"}]},
+            {"type":"code","language":"auto","text":fence},
+            {"type":"paragraph","runs":[{"text":"After"}]}
+        ]});
+        let original = note.clone();
+        let record = legacy_scene(&note).unwrap();
+        assert_eq!(legacy_scene_at(&note), Some((4, record.clone())));
+        assert_eq!(
+            record,
+            json!({"body":[{"type":"code","language":"compressed-json","text":fence}]})
+        );
+        let Some(Input::Media(block)) = input(&note) else {
+            panic!("missing drawing tile");
+        };
+        assert_eq!(media_record(block), record);
+        assert!(matches!(
+            Cover::prepare(record, 760),
+            Some(Cover::Scene(..))
+        ));
+        assert_eq!(note, original);
+    }
+
+    #[test]
+    fn legacy_detection_never_claims_other_notes_private_blocks_or_unrelated_code() {
+        use base64::prelude::*;
+        let file = include_bytes!("../fixtures/obsidian/Flow.excalidraw");
+        let attachment = json!({
+            "type":"attachment","name":"Flow.excalidraw","data":BASE64_STANDARD.encode(file)
+        });
+        let ordinary = json!({"title":"Field notes","body":[attachment]});
+        assert!(legacy_scene(&ordinary).is_none());
+        assert!(matches!(input(&ordinary), Some(Input::Media(_))));
+        let heading = json!({"type":"heading","runs":[{"text":"Drawing"}]});
+        let code = json!({"type":"code","language":"auto","text":"N4".repeat(64)});
+        for note in [
+            json!({"title":"Flow.excalidraw.txt","body":[heading,code]}),
+            json!({"title":"Flow.excalidraw","body":[code]}),
+            json!({"title":"Flow.excalidraw","body":[heading,{"type":"code","language":"auto","text":"not a scene!"}]}),
+            json!({"title":"Flow.excalidraw","body":[{"type":"code","language":"json","text":"{\"type\":\"text\",\"elements\":[\"excalidraw\"]}"}]}),
+            json!({"title":"Flow.excalidraw","body":[{"type":"image","src":"data:image/png;base64,abc"}]}),
+            json!({"title":"Flow.excalidraw","body":[{"type":"drawing"},attachment]}),
+            json!({"title":"Flow.excalidraw","type":"quick","body":[attachment]}),
+            json!({"title":"Flow.excalidraw","bodyVersion":2,"body":[attachment]}),
+            json!({"title":"Flow.excalidraw","locked":true,"body":[attachment]}),
+            json!({"title":"Flow.excalidraw","sealed":null,"body":[attachment]}),
+            json!({"title":"Flow.excalidraw","body":[{"type":"paragraph","runs":[{"vault":"hidden"}]},attachment]}),
+        ] {
+            assert!(legacy_scene(&note).is_none());
         }
     }
 
