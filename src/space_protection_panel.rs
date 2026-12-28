@@ -15,7 +15,7 @@ impl MapView {
             .library
             .server
             .project_for(store.path())
-            .map(|(proj, _)| proj.name.clone())
+            .map(|(proj, _)| proj.display_name(crate::tr_owned))
             .unwrap_or_else(|| store.current_space().name);
         let mut summary = div().flex().flex_col().gap_1().child(
             row().child(icon(Symbol::Lock, p.text)).child(

@@ -9,7 +9,7 @@ const SAFETY_CHECK: Duration = Duration::from_secs(60);
 pub(super) struct Events {
     wait: Option<EventCancel>,
     // Set only between an event and the exchange that covers it.
-    triggered: Option<String>,
+    pub(super) triggered: Option<String>,
     retry: Option<Instant>,
 }
 
@@ -134,6 +134,7 @@ impl MapView {
                             t.notified_at = Some(Instant::now());
                         }
                         t.events.triggered = Some(cursor);
+                        cx.notify();
                         v.wake_project(cx);
                     }
                     Ok(false) if duration >= Duration::from_secs(1) => v.listen_project(cx),

@@ -54,6 +54,8 @@ pub(super) struct Transfer {
     pub error: Option<Error>,
     pub busy: bool,
     pub requested: bool,
+    // Periodic safety checks keep the last acknowledgement visible.
+    checking: bool,
     #[cfg(feature = "screenshots")]
     pub manual_exchanges: usize,
     #[cfg(feature = "screenshots")]
@@ -77,6 +79,28 @@ impl Drop for Transfer {
     fn drop(&mut self) {
         self.stop_listening();
         self.cancel.stop()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Delivery {
+    Synced,
+    Offline,
+    Paused,
+    Protected,
+    Pending(&'static str),
+    Warning(&'static str),
+}
+
+impl Delivery {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Synced => "Синхронизировано",
+            Self::Offline => "Нет подключения",
+            Self::Paused => "Обмен приостановлен",
+            Self::Protected => "Ввести пароль…",
+            Self::Pending(label) | Self::Warning(label) => label,
+        }
     }
 }
 
@@ -135,39 +159,68 @@ impl MapView {
                 .as_ref()
                 .is_some_and(|s| Some(s.server_version()) == t.ack)
     }
-    pub(super) fn delivery_label(&self) -> &'static str {
-        let t = &self.library.server.transfer;
-        if self.io.shared.conflict.is_some() {
-            return "Выбрать версию";
-        }
-        if self.io.shared.waiting.is_some() {
-            return "Есть изменения";
+    pub(super) fn delivery(&self) -> Delivery {
+        use Delivery::*;
+        let server = &self.library.server;
+        let t = &server.transfer;
+        let folder = &self.io.shared;
+        if folder.conflict.is_some()
+            || folder.error.is_some()
+            || folder.waiting.is_some()
+            || folder.deferred.is_some()
+        {
+            return Warning(folder.label());
         }
         if self.io.auto.error.is_some() {
-            return "Не удалось сохранить";
+            return Warning("Не удалось сохранить");
         }
         if self.io.auto.dirty() {
-            return self.io.auto.feedback().label();
+            return Pending(self.io.auto.feedback().label());
         }
-        if !self.library.server.online() || t.error == Some(Error::Offline) {
-            return "Сохранено локально";
+        let current = self.io.store.as_ref().and_then(|store| {
+            server
+                .links
+                .iter()
+                .chain(t.link.iter())
+                .find(|l| l.matches(store))
+        });
+        if server.denied || (server.error.is_some() && server.error != Some(Error::Offline)) {
+            return Warning("Проверить подключение");
         }
-        if t.error == Some(Error::Protected) {
-            return "Ввести пароль…";
+        if server.busy && !server.online() {
+            return Pending("Проверяю сервер…");
         }
-        if t.error.is_some() {
-            return "Проверить обмен";
+        if !server.online() || server.access.is_none() {
+            return Offline;
         }
-        if t.requested || t.busy && matches!(self.library.page, Page::Server) {
-            return "Сверяю с сервером…";
+        let Some(link) = current else {
+            return Warning("Проверить подключение");
+        };
+        if !server.permits(link) {
+            return Paused;
         }
-        if self.server_delivered() {
-            return "Сохранено на сервере";
+        match t.error {
+            Some(Error::Offline) => return Offline,
+            Some(Error::Protected) => return Protected,
+            Some(_) => return Warning("Проверить обмен"),
+            None => (),
         }
-        if t.busy {
-            "Сверяю с сервером…"
+        if t.requested
+            || t.checking
+            || t.events.triggered.is_some()
+            || t.busy && matches!(self.library.page, Page::Server)
+            || folder.busy
+            || folder.requested
+            || !folder.ready
+        {
+            return Pending("Сверяю с сервером…");
+        }
+        if t.link.as_ref() == Some(link) && self.server_delivered() {
+            Synced
+        } else if t.busy {
+            Pending("Сверяю с сервером…")
         } else {
-            "Ожидает отправки"
+            Pending("Ожидает отправки")
         }
     }
     pub(super) fn enter_project(
@@ -323,7 +376,11 @@ impl MapView {
                 if state.projects().contains(&entry) {
                     state.form.copies = copies;
                     state.form.panel = Some(Panel::Copies(entry.clone()));
-                    self.library.name = Some(library_ui::field(Some(entry.name), self.dark(w), cx));
+                    self.library.name = Some(library_ui::field(
+                        Some(entry.display_name(crate::tr_owned)),
+                        self.dark(w),
+                        cx,
+                    ));
                 } else {
                     self.io.error = Some(Error::Changed.message());
                 }
@@ -334,6 +391,7 @@ impl MapView {
                 if self.io.store.as_ref().is_some_and(|s| link.matches(s)) {
                     self.dismiss_session_menu(w, cx);
                     self.reset_project_watch();
+                    self.io.shared.binding = folder_sync::Binding::Linked;
                     self.library.server.visit = Some(link.clone());
                     self.library.server.transfer.link = Some(link);
                     self.poll_project(true, cx);
@@ -360,6 +418,14 @@ impl MapView {
                 if let Some(conn) = state.live.as_mut() {
                     conn.projects.retain(|p| p.id != entry.id)
                 }
+                if self.io.store.as_ref().is_some_and(|s| {
+                    state
+                        .links
+                        .iter()
+                        .any(|l| l.id() == entry.id && l.matches(s))
+                }) {
+                    self.io.shared.binding = folder_sync::Binding::Folder;
+                }
                 state.forget_project(&entry.id);
                 if let Some(panel) = &mut state.audit {
                     panel.details = None;
@@ -367,6 +433,9 @@ impl MapView {
                 self.notice = Some("Проект удалён с сервера. Локальные файлы сохранены");
             }
             Ok(Outcome::Detached(link)) => {
+                if self.io.store.as_ref().is_some_and(|s| link.matches(s)) {
+                    self.io.shared.binding = folder_sync::Binding::Folder;
+                }
                 state.forget_project(link.id());
                 self.notice = Some("Обмен отключён на этом ПК. Проект на сервере сохранён");
             }
@@ -590,7 +659,10 @@ impl MapView {
         let version = store.server_version();
         // A newly saved revision needs visible feedback even when the
         // exchange itself was scheduled automatically. Quiet polls do not.
-        let announce = manual || (t.link.is_some() && t.error.is_none() && t.ack != Some(version));
+        let announce = manual
+            || t.events.triggered.is_some()
+            || (t.link.is_some() && t.error.is_none() && t.ack != Some(version));
+        t.checking = announce;
         let expected = final_link
             .map(Some)
             .or_else(|| requested.then(|| t.link.clone()));
@@ -635,6 +707,7 @@ impl MapView {
                 let ack = (link.as_ref().is_some_and(|l|cache.cursor(l).is_some()) && result.is_ok()).then_some(version);
                 let changed = f.link != link || f.error != result.err() || f.ack != ack;
                 f.busy = false;
+                f.checking = false;
                 f.checked = Some(Instant::now());
                 f.discovered = true;
                 f.error = result.err();

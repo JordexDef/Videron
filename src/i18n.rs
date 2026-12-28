@@ -139,6 +139,14 @@ mod tests {
             ("Убрать рамку", "Remove frame"),
             ("Удалить выбранное…", "Delete selection…"),
             ("Подробности", "Details"),
+            ("Синхронизировано", "Synced"),
+            ("Нет подключения", "Not connected"),
+            ("Папка сверена", "Folder checked"),
+            ("Сверяю с сервером…", "Syncing…"),
+            ("Обмен приостановлен", "Sync paused"),
+            ("Параметры подключения", "Connection settings"),
+            ("Холсты", "Canvases"),
+            ("Место в сетке", "Grid cell"),
             ("Проверить обновления", "Check for updates"),
         ] {
             assert_eq!(en.text(ru), expected);

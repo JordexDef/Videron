@@ -65,10 +65,11 @@ fn working_copy_details(
         None
     };
     let cell = |caption: &'static str, protected| {
-        sub(p)
-            .child(crate::tr(caption))
-            .child(" · ")
-            .child(crate::tr(password_label(protected)))
+        sub(p).child(format!(
+            "{} · {}",
+            crate::tr(caption),
+            crate::tr(password_label(protected))
+        ))
     };
     div()
         .flex()
@@ -160,11 +161,10 @@ impl MapView {
             return self.audit_panel(panel, p, cx);
         }
         if let Some(id) = &state.form.confirm {
-            let project = state
-                .projects()
-                .iter()
-                .find(|p| p.id == *id)
-                .map_or_else(|| crate::tr_owned("Проект"), |p| p.name.clone());
+            let project = state.projects().iter().find(|p| p.id == *id).map_or_else(
+                || crate::tr_owned("Проект"),
+                |p| p.display_name(crate::tr_owned),
+            );
             let store = self.io.store.as_ref().unwrap();
             let space = store.current_space();
             return body.child(heading().child(crate::tr("Опубликовать пространство?")))
@@ -348,7 +348,7 @@ impl MapView {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .child(project.name.clone()),
+                            .child(project.display_name(crate::tr_owned)),
                     )
                     .child(
                         sub(p).child(crate::tr(if retry {
@@ -425,6 +425,8 @@ impl MapView {
                     .or_else(|| t.link.as_ref().filter(|l| l.matches(store)))
             {
                 let active = state.permits(link);
+                let delivery = self.delivery();
+                let synced = delivery == crate::server_projects::Delivery::Synced;
                 let automatic = state.automatic.enabled(link.path());
                 body = body
                     .child(
@@ -432,25 +434,14 @@ impl MapView {
                             .justify_between()
                             .child(
                                 row()
-                                    .when(
-                                        t.busy && t.error.is_none() && !self.server_delivered(),
-                                        |d| {
-                                            d.child(
-                                                crate::activity::inline("delivery-progress", p)
-                                                    .after(150),
-                                            )
-                                        },
-                                    )
-                                    .text_color(rgb(if self.server_delivered() {
-                                        good
-                                    } else {
-                                        p.text
-                                    }))
-                                    .child(crate::tr(if active {
-                                        self.delivery_label()
-                                    } else {
-                                        "Обмен приостановлен"
-                                    })),
+                                    .when(t.busy && t.error.is_none() && !synced, |d| {
+                                        d.child(
+                                            crate::activity::inline("delivery-progress", p)
+                                                .after(150),
+                                        )
+                                    })
+                                    .text_color(rgb(if synced { good } else { p.text }))
+                                    .child(crate::tr(delivery.label())),
                             )
                             .when(state.online() && t.link.is_some() && active, |d| {
                                 d.child(

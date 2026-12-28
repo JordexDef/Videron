@@ -5,6 +5,13 @@ use crate::{
     session_panel::control,
 };
 
+fn fragment_label(f: &Fragment) -> String {
+    f.display_text(crate::tr_owned)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn action(
     id: impl Into<ElementId>,
     cmd: Cmd,
@@ -332,12 +339,7 @@ impl MapView {
                                 .find(|(_, f)| &f.key == key)
                         })
                         .map(|(index, f)| {
-                            format!(
-                                "{} · {}",
-                                index + 1,
-                                f.text.split_whitespace().collect::<Vec<_>>().join(" ")
-                            )
-                            .into()
+                            format!("{} · {}", index + 1, fragment_label(&f)).into()
                         })
                         .unwrap_or_else(|| crate::tr("Фрагмент с карты"))
                 })
@@ -423,10 +425,7 @@ impl MapView {
         let idx = i.checked_sub(1);
         let (name, selected) = if let Some(index) = idx {
             let f = &items[index];
-            (
-                f.text.split_whitespace().collect::<Vec<_>>().join(" "),
-                Some(f.key.as_str()) == choice,
-            )
+            (fragment_label(f), Some(f.key.as_str()) == choice)
         } else {
             (
                 crate::tr_owned("Фрагмент с карты"),

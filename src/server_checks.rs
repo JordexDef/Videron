@@ -950,7 +950,7 @@ async fn close_during_server_exchange(h: WindowRef, cx: &mut AsyncApp, updated: 
     }
     h.update(cx, |v, _, _| {
         assert!(v.io.confirming_close() && !v.server_delivered());
-        assert_ne!(v.delivery_label(), "Сохранено на сервере");
+        assert_ne!(v.delivery().label(), "Синхронизировано");
     })
     .unwrap();
     // No paint or explicit quit. The following independent "return" stage

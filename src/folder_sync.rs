@@ -11,8 +11,20 @@ use videron_map::{
 const CONFLICT_HINT: &str = "В общей папке есть две версии. Выберите нужную внизу слева";
 const MARKER_WARNING: &str = "Не удалось обновить отметку отложенного сравнения";
 
+// This local hint only selects a status and destination in the sidebar.
+// It never grants access to the project or starts a network operation.
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Binding {
+    #[default]
+    Folder,
+    Checking,
+    Linked,
+    Unknown,
+}
+
 #[derive(Default)]
 pub(super) struct Watch {
+    pub binding: Binding,
     timer: Option<Task<()>>,
     focused: bool,
     // Distinguish a reopened copy even if it has exactly the same path.
@@ -166,6 +178,30 @@ impl MapView {
             return;
         }
         let owner = Rc::downgrade(&self.io.shared.instance);
+        if let (Some(dir), Some(store)) = (self.server_dir(), self.io.store.clone()) {
+            self.io.shared.binding = Binding::Checking;
+            let instance = owner.clone();
+            let check = cx.background_spawn(async move {
+                match videron_map::sync_server::project::Link::local_for(&dir, &store) {
+                    Ok(Some(_)) => Binding::Linked,
+                    Ok(None) => Binding::Folder,
+                    Err(_) => Binding::Unknown,
+                }
+            });
+            cx.spawn(async move |view, cx| {
+                let binding = check.await;
+                let _ = view.update(cx, |v, cx| {
+                    let watch = &mut v.io.shared;
+                    if instance.ptr_eq(&Rc::downgrade(&watch.instance))
+                        && watch.binding == Binding::Checking
+                    {
+                        watch.binding = binding;
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
         let timer = cx.spawn(async move |view, cx| {
             let mut first = true;
             loop {

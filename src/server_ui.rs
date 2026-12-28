@@ -374,6 +374,7 @@ impl MapView {
                             .as_ref()
                             .is_some_and(|s| removed.iter().any(|l| l.matches(s)))
                         {
+                            v.io.shared.binding = folder_sync::Binding::Folder;
                             v.notice =
                                 Some("Проект удалён на сервере. Рабочая копия осталась на этом ПК");
                             cx.notify();
@@ -385,6 +386,13 @@ impl MapView {
                             .is_some_and(|bound| !links.contains(bound) || !state.permits(bound))
                         {
                             state.transfer = Default::default();
+                        }
+                        if v.io
+                            .store
+                            .as_ref()
+                            .is_some_and(|s| links.iter().any(|l| l.matches(s)))
+                        {
+                            v.io.shared.binding = folder_sync::Binding::Linked;
                         }
                         state.links = links;
                         if changed {

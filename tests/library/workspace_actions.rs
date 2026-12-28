@@ -119,29 +119,34 @@ fn map_commands_respect_note_protection_and_workspace_capabilities_in_both_theme
         }});
         let file = dir.join("library.json");
         fs::write(&file, data.to_string()).unwrap();
-        let folder = dir.join("Общая");
-        fs::create_dir(&folder).unwrap();
-        let external = folder.join("Videron.space");
-        let studio = Store::create_workspace(&external, "Студия", None)
-            .unwrap()
-            .store
-            .create_note("Планы", "Офлайн", None, 0., 0.)
-            .unwrap()
-            .store;
         let mut profile = Profile::load_in(dir).unwrap();
-        profile.activate(studio.path(), false).unwrap();
+        let mut workspace = |name: &str| {
+            let folder = dir.join(name);
+            fs::create_dir(&folder).unwrap();
+            let store = Store::create_workspace(&folder.join("Videron.space"), name, None)
+                .unwrap()
+                .store
+                .create_note("Планы", "Офлайн", None, 0., 0.)
+                .unwrap()
+                .store;
+            profile.activate(store.path(), false).unwrap();
+            store
+        };
+        let studio = workspace("Студия");
+        let project = workspace("Проект");
         let binding = json!([{
             "path":profile.active(), "origin":"https://example.invalid", "pin":"a".repeat(64),
-            "project":"c".repeat(64), "lineage":studio.server_files().unwrap().lineage(),
+            "project":"c".repeat(64), "lineage":project.server_files().unwrap().lineage(),
             "encrypted":false, "paused":false
         }]);
         fs::write(dir.join("server-projects.json"), binding.to_string()).unwrap();
         profile.activate(&file, false).unwrap();
-        drop(studio);
-        let before = fs::read(&external).unwrap();
+        let paths = [studio.path().to_owned(), project.path().to_owned()];
+        drop((studio, project));
+        let before = paths.each_ref().map(|p| fs::read(p).unwrap());
         let after = launch(dir, &format!("workspace-actions-notes-{theme}"));
         assert_eq!(after["spaces"], data["spaces"]);
-        assert_eq!(fs::read(&external).unwrap(), before);
+        assert_eq!(paths.each_ref().map(|p| fs::read(p).unwrap()), before);
         assert_eq!(Profile::load_in(dir).unwrap().active(), file);
     }
 }

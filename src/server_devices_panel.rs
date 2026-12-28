@@ -7,7 +7,7 @@ fn activity(time: i64) -> String {
         && let Ok(timestamp) = jiff::Timestamp::from_millisecond(time)
     {
         let local = jiff::tz::TimeZone::system().to_datetime(timestamp);
-        let date = format!("{:02}.{:02}.{}", local.day(), local.month(), local.year());
+        let date = crate::backup_ui::calendar_day(local, !crate::language_ui::russian());
         let time = format!("{:02}:{:02}", local.hour(), local.minute());
         return crate::tr_format("{date} в {time}", &[("date", &date), ("time", &time)]);
     }

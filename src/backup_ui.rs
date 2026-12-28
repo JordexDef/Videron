@@ -61,16 +61,26 @@ impl Drop for Panel {
     }
 }
 
+pub(crate) fn calendar_day(local: jiff::civil::DateTime, iso: bool) -> String {
+    if iso {
+        local.date().to_string()
+    } else {
+        format!("{:02}.{:02}.{}", local.day(), local.month(), local.year())
+    }
+}
+
 pub(crate) fn date(created: i64) -> String {
+    timestamp(created, !crate::language_ui::russian())
+}
+
+fn timestamp(created: i64, iso: bool) -> String {
     let Ok(timestamp) = jiff::Timestamp::from_millisecond(created) else {
         return "—".into();
     };
     let local = jiff::tz::TimeZone::system().to_datetime(timestamp);
     format!(
-        "{:02}.{:02}.{}  {:02}:{:02}:{:02}",
-        local.day(),
-        local.month(),
-        local.year(),
+        "{}  {:02}:{:02}:{:02}",
+        calendar_day(local, iso),
         local.hour(),
         local.minute(),
         local.second()
@@ -144,7 +154,7 @@ impl MapView {
                 return;
             };
             state.backups = Some(Panel {
-                title: project.name.clone(),
+                title: project.display_name(crate::tr_owned),
                 origin: state.access.as_ref().unwrap().origin().to_owned(),
                 link,
                 list: None,
@@ -202,12 +212,9 @@ impl MapView {
                             .restored_names
                             .values()
                             .any(|entry| entry.to_lowercase() == lower)
-                        || self
-                            .library
-                            .server
-                            .projects()
-                            .iter()
-                            .any(|entry| entry.name.to_lowercase() == lower)
+                        || self.library.server.projects().iter().any(|entry| {
+                            entry.display_name(crate::tr_owned).to_lowercase() == lower
+                        })
                     {
                         self.library.server.backups.as_mut().unwrap().error =
                             Some("Выберите другое название, чтобы отличить копию от оригинала");
@@ -254,7 +261,10 @@ impl MapView {
                     let title = panel.title.chars().take(42).collect::<String>();
                     let base = crate::tr_format(
                         "{name} · Копия {index}",
-                        &[("name", title.trim_end()), ("index", &date(item.created))],
+                        &[
+                            ("name", title.trim_end()),
+                            ("index", &timestamp(item.created, false)),
+                        ],
                     );
                     let mut name = base.clone();
                     let mut suffix = 2;
@@ -416,7 +426,10 @@ impl MapView {
                         .iter()
                         .find(|i| i.id == id)
                         .ok_or(Error::BackupChanged)?;
-                    let label = format!("Videron {} - ", date(item.created).replace(':', "-"));
+                    let label = format!(
+                        "Videron {} - ",
+                        timestamp(item.created, false).replace(':', "-")
+                    );
                     let folder = tempfile::Builder::new()
                         .prefix(&label)
                         .tempdir_in(&dir)
@@ -475,5 +488,15 @@ impl MapView {
                 cx.notify()
             });
         }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn local_calendar_day_is_unambiguous_in_english() {
+        let local = jiff::civil::date(2026, 3, 5).at(23, 55, 0, 0);
+        assert_eq!(super::calendar_day(local, true), "2026-03-05");
+        assert_eq!(super::calendar_day(local, false), "05.03.2026");
     }
 }

@@ -266,7 +266,7 @@ impl MapView {
                 }
                 body = body
                     .child(heading().child(crate::tr("Выберите рабочую копию")))
-                    .child(div().truncate().child(entry.name.clone()))
+                    .child(div().truncate().child(entry.display_name(crate::tr_owned)))
                     .child(sub(p).child(crate::tr(
                         "Синхронизация будет работать только с выбранной папкой. Файлы в других папках сохранятся.",
                     )))
@@ -325,7 +325,7 @@ impl MapView {
                     );
                 } else {
                     body = body
-                        .child(div().truncate().child(entry.name.clone()))
+                        .child(div().truncate().child(entry.display_name(crate::tr_owned)))
                         .child(sub(p).child(crate::tr(
                             if state.access.as_ref().is_some_and(|a| !a.can_edit_catalog()) {
                                 "Для управления проектами войдите с паролем сервера."
@@ -530,7 +530,7 @@ impl MapView {
                             .child(
                                 div()
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child(entry.name.clone()),
+                                    .child(entry.display_name(crate::tr_owned)),
                             )
                             .child(sub(p).child(format!(
                                 "{}  ·  {}",

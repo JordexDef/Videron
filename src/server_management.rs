@@ -408,7 +408,11 @@ impl MapView {
                 {
                     return Err("Дождитесь окончания сохранения и сверки");
                 }
-                let title: String = entry.name.chars().take(76).collect();
+                let title: String = entry
+                    .display_name(crate::tr_owned)
+                    .chars()
+                    .take(76)
+                    .collect();
                 let input = field(Some(format!("{title} · 2")), self.dark(w), cx);
                 input.read(cx).focus_handle(cx).focus(w, cx);
                 self.library.name = Some(input);
@@ -425,7 +429,7 @@ impl MapView {
                     Action::New if live.catalog && edit => (Panel::New, String::new()),
                     Action::Settings(id) => {
                         let entry = get(&id)?;
-                        let name = entry.name.clone();
+                        let name = entry.display_name(crate::tr_owned);
                         (Panel::Settings(entry), name)
                     }
                     Action::StartEmpty => {
@@ -434,7 +438,7 @@ impl MapView {
                             .confirm
                             .as_deref()
                             .ok_or("Выберите пустой проект")?)?;
-                        let name = entry.name.clone();
+                        let name = entry.display_name(crate::tr_owned);
                         (Panel::Empty(entry), name)
                     }
                     _ => return Err("Создание проекта недоступно для этого подключения"),
@@ -593,7 +597,7 @@ impl MapView {
                 };
                 if state.projects().iter().any(|entry| {
                     Some(entry.id.as_str()) != current
-                        && entry.name.to_lowercase() == name.to_lowercase()
+                        && entry.display_name(crate::tr_owned).to_lowercase() == name.to_lowercase()
                 }) {
                     return Err(Error::Exists.message());
                 }
@@ -623,7 +627,7 @@ impl MapView {
                         Work::StartEmpty(entry, self.project_password(cx)?)
                     }
                     Some(Panel::Settings(entry)) if manage => {
-                        if entry.name == name {
+                        if entry.display_name(crate::tr_owned) == name {
                             return Err("Введите новое название");
                         }
                         Work::Rename(entry, name)

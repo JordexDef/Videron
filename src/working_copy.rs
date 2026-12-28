@@ -248,6 +248,7 @@ impl MapView {
                 match result {
                     Ok(()) => {
                         v.reset_project_watch();
+                        v.io.shared.binding = folder_sync::Binding::Folder;
                         v.library.server.links.retain(|l| l != &link);
                         v.access.menu = false;
                         v.library.clear_form();

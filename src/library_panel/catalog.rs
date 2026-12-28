@@ -144,13 +144,13 @@ impl MapView {
                     self.library
                         .server
                         .project_for(path)
-                        .map(|(p, _)| p.name.clone())
+                        .map(|(p, _)| p.display_name(crate::tr_owned))
                         .unwrap_or_else(|| self.library.current.as_ref().unwrap().name.clone())
                 } else {
                     self.library
                         .server
                         .project_for(path)
-                        .map(|(p, _)| p.name.clone())
+                        .map(|(p, _)| p.display_name(crate::tr_owned))
                         .or_else(|| {
                             self.access
                                 .restored_names

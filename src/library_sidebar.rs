@@ -12,7 +12,7 @@ impl MapView {
             .store
             .as_ref()
             .and_then(|store| self.library.server.project_for(store.path()))
-            .map(|(entry, _)| entry.name.clone())
+            .map(|(entry, _)| entry.display_name(crate::tr_owned))
             .unwrap_or_else(|| self.maps[FOLDERS].title.clone())
     }
     pub(super) fn library_sidebar_top(&self, pal: Palette, cx: &mut Context<Self>) -> AnyElement {
@@ -244,32 +244,38 @@ impl MapView {
 
         let shared = self.io.store.as_ref().is_some_and(|s| s.shared_folder());
         let sync = &self.io.shared;
-        let paused = self.library.server.transfer.link.is_none()
-            && self
-                .io
-                .store
-                .as_ref()
-                .and_then(|s| self.library.server.project_for(s.path()))
-                .is_some_and(|(_, pause)| pause);
-        let (mark, label, tint) = if shared
+        use folder_sync::Binding;
+        use server_projects::Delivery;
+        let server = &self.library.server;
+        let known = self.io.store.as_ref().is_some_and(|store| {
+            server
+                .links
+                .iter()
+                .chain(server.transfer.link.iter())
+                .any(|l| l.matches(store))
+        });
+        let linked = shared && (known || sync.binding == Binding::Linked);
+        let folder_issue = shared
             && (sync.conflict.is_some()
                 || sync.error.is_some()
                 || sync.waiting.is_some()
-                || sync.deferred.is_some()
-                || sync.busy)
-        {
+                || sync.deferred.is_some());
+        let delivery = linked.then(|| self.delivery());
+        let good = if pal.bg == DARK.bg {
+            0xa4d6b3
+        } else {
+            0x276846
+        };
+        let warning = if pal.bg == DARK.bg {
+            0xffca82
+        } else {
+            0x8c4d06
+        };
+        let (mark, label, tint) = if folder_issue || (shared && !linked && sync.busy) {
             if sync.busy {
                 (Icon::Clock, sync.label(), pal.muted)
             } else {
-                (
-                    Icon::Alert,
-                    sync.label(),
-                    if pal.bg == DARK.bg {
-                        0xffca82
-                    } else {
-                        0x8c4d06
-                    },
-                )
+                (Icon::Alert, sync.label(), warning)
             }
         } else if self.io.auto.feedback() == crate::autosave::Feedback::Failed {
             (
@@ -283,57 +289,21 @@ impl MapView {
             )
         } else if self.io.auto.dirty() {
             (Icon::Clock, self.io.auto.feedback().label(), pal.muted)
-        } else if shared && self.library.server.denied {
-            (Icon::Folder, "Сохранено локально", pal.muted)
-        } else if paused {
-            (Icon::Clock, "Обмен приостановлен", pal.muted)
-        } else if self.library.server.transfer.error
-            == Some(videron_map::sync_server::Error::Protected)
-        {
-            (Icon::Lock, self.delivery_label(), pal.text)
-        } else if self.library.server.transfer.link.is_some() {
-            if self.server_delivered() {
-                (
-                    Icon::Check,
-                    self.delivery_label(),
-                    if pal.bg == DARK.bg {
-                        0xa4d6b3
-                    } else {
-                        0x276846
-                    },
-                )
-            } else if self
-                .library
-                .server
-                .transfer
-                .error
-                .is_some_and(|e| e != videron_map::sync_server::Error::Offline)
-            {
-                (
-                    Icon::Alert,
-                    self.delivery_label(),
-                    if pal.bg == DARK.bg {
-                        0xffca82
-                    } else {
-                        0x8c4d06
-                    },
-                )
-            } else {
-                (Icon::Clock, self.delivery_label(), pal.muted)
-            }
+        } else if let Some(status) = delivery {
+            let (icon, tint) = match status {
+                Delivery::Synced => (Icon::Check, good),
+                Delivery::Protected => (Icon::Lock, pal.text),
+                Delivery::Offline => (Icon::Alert, pal.muted),
+                Delivery::Paused | Delivery::Pending(_) => (Icon::Clock, pal.muted),
+                Delivery::Warning(_) => (Icon::Alert, warning),
+            };
+            (icon, status.label(), tint)
         } else if shared {
-            if sync.ready {
-                (
-                    Icon::Check,
-                    sync.label(),
-                    if pal.bg == DARK.bg {
-                        0xa4d6b3
-                    } else {
-                        0x276846
-                    },
-                )
-            } else {
-                (Icon::Folder, sync.label(), pal.muted)
+            match sync.binding {
+                Binding::Checking => (Icon::Clock, "Проверяю рабочую копию…", pal.muted),
+                Binding::Unknown => (Icon::Alert, "Проверить подключение", warning),
+                _ if sync.ready && !sync.requested => (Icon::Check, sync.label(), good),
+                _ => (Icon::Folder, sync.label(), pal.muted),
             }
         } else {
             let mark = if self.io.store.as_ref().is_some_and(|s| s.encrypted()) {
@@ -347,13 +317,26 @@ impl MapView {
             };
             (mark, "Локальное хранилище", pal.muted)
         };
-        let server = &self.library.server;
-        let has_server = server.access.is_some() || server.busy || server.denied;
+        let action = if folder_issue {
+            Command::Sync
+        } else if delivery == Some(Delivery::Protected) {
+            Command::Shield(space_protection::Action::Open)
+        } else if linked || sync.binding == Binding::Unknown {
+            Command::ServerSettings
+        } else if shared {
+            Command::Sync
+        } else {
+            Command::Server
+        };
+        // One entry for the current server copy. Keep the separate shortcut
+        // when the bottom action is for local storage or conflict resolution.
+        let has_server = !matches!(action, Command::ServerSettings)
+            && (server.access.is_some() || server.busy || server.denied);
         let server_status = crate::tr(server.status());
         let connection = menu_button(
             "sidebar-server",
             server_status.clone(),
-            Some(Command::Server),
+            Some(Command::ServerSettings),
             pal,
             cx,
         )
@@ -388,18 +371,18 @@ impl MapView {
                     .link
                     .as_ref()
                     .and_then(|l| server.projects().iter().find(|p| p.id == l.id()))
-                    .map(|p| SharedString::from(p.name.clone()))
+                    .map(|p| SharedString::from(p.display_name(crate::tr_owned)))
                     .unwrap_or(server_status),
             ),
         );
         // Paused, offline, editing a draft and queued states also use a
         // clock. None of those should schedule animation frames.
+        let exchanging = matches!(delivery, Some(Delivery::Pending(_))) && server.transfer.busy;
         let working = !self.access.menu
             && !self.io.blocked()
             && matches!(mark, Icon::Clock)
-            && (sync.busy
-                || self.io.auto.running
-                || (!self.io.auto.dirty() && !paused && server.transfer.busy));
+            && delivery != Some(Delivery::Paused)
+            && (sync.busy || self.io.auto.running || exchanging);
         let status_label = crate::tr(label);
         let status = div()
             .h(px(48.))
@@ -412,23 +395,7 @@ impl MapView {
                 menu_button(
                     "sidebar-storage",
                     status_label.clone(),
-                    Some(
-                        if server.transfer.error == Some(videron_map::sync_server::Error::Protected)
-                            && sync.conflict.is_none()
-                        {
-                            Command::Shield(space_protection::Action::Open)
-                        } else if shared
-                            && ((!paused && server.transfer.link.is_none())
-                                || sync.waiting.is_some()
-                                || sync.deferred.is_some()
-                                || sync.conflict.is_some()
-                                || sync.error.is_some())
-                        {
-                            Command::Sync
-                        } else {
-                            Command::Server
-                        },
-                    ),
+                    Some(action),
                     pal,
                     cx,
                 )
@@ -442,12 +409,7 @@ impl MapView {
                 .text_size(px(12.))
                 .text_color(rgb(tint))
                 .child(
-                    if working
-                        && server.transfer.busy
-                        && !paused
-                        && !sync.busy
-                        && !self.io.auto.running
-                    {
+                    if working && exchanging && !sync.busy && !self.io.auto.running {
                         exchange_icon(tint, self.reduced_motion(cx))
                     } else if working {
                         crate::activity::inline("storage-progress", pal)
@@ -492,6 +454,12 @@ fn menu_button(
         .cursor_pointer()
         .hover(move |d| d.bg(rgb(pal.active)))
         .on_click(cx.listener(move |v, _, w, cx| {
+            if v.access.menu
+                && matches!(action, Some(Command::ServerSettings))
+                && matches!(v.library.page, library_ui::Page::Server)
+            {
+                return;
+            }
             v.act(Action::SessionMenu, w, cx);
             if v.access.menu
                 && let Some(cmd) = &action

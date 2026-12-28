@@ -76,6 +76,7 @@ pub(super) enum Command {
     SyncConfirm,
     SyncLater,
     ServerMode,
+    ServerSettings,
     ServerDetails,
     ServerStrict,
     ServerRemember,
@@ -412,6 +413,11 @@ impl MapView {
             Command::Device(action) => self.device_action(action, w, cx),
             Command::Audit(action) => self.audit_action(action, w, cx),
             Command::Server => self.open_server(false, w, cx),
+            Command::ServerSettings => {
+                self.open_server(false, w, cx);
+                let state = &mut self.library.server;
+                state.details = state.access.is_some() && state.live.is_some();
+            }
             Command::ServerMode => self.open_server(!self.library.server.pair, w, cx),
             Command::ServerDetails => {
                 let state = &mut self.library.server;

@@ -344,7 +344,7 @@ async fn check_note_commands(h: WindowRef, cx: &mut AsyncApp) {
 }
 
 async fn check_workspace_destination(h: WindowRef, cx: &mut AsyncApp) {
-    let (home, other, camera) = h
+    let (home, other, project, camera) = h
         .update(cx, |v, _, cx| {
             v.scene_mut().camera.center = p(22., 11.);
             v.scene_mut().camera.zoom = 1.15;
@@ -352,6 +352,7 @@ async fn check_workspace_destination(h: WindowRef, cx: &mut AsyncApp) {
             let paths = (
                 profile.personal().to_owned(),
                 profile.external()[0].clone(),
+                profile.external()[1].clone(),
                 v.scene().camera,
             );
             cx.notify();
@@ -370,7 +371,9 @@ async fn check_workspace_destination(h: WindowRef, cx: &mut AsyncApp) {
     change(cx, other);
     active(h, cx, "Студия").await;
     wait_for(h, cx, "shared folder ready", |v| {
-        v.io.shared.ready && !v.io.shared.busy
+        v.io.shared.ready
+            && !v.io.shared.busy
+            && v.io.shared.binding == crate::folder_sync::Binding::Folder
     })
     .await;
     workspace_buttons(
@@ -382,10 +385,38 @@ async fn check_workspace_destination(h: WindowRef, cx: &mut AsyncApp) {
         ],
     );
     check_workspace_menu(h, cx, false, false);
+    // Both folders are locally up to date. Only one has a server binding,
+    // which must be recognised before any login or transfer has happened.
+    change(cx, project);
+    active(h, cx, "Проект").await;
+    wait_for(h, cx, "offline working copy ready", |v| {
+        v.io.shared.ready
+            && !v.io.shared.busy
+            && v.io.shared.binding == crate::folder_sync::Binding::Linked
+    })
+    .await;
+    workspace_buttons(
+        h,
+        cx,
+        &[
+            ("workspace-storage-Нет подключения", true),
+            ("workspace-storage-Папка сверена", false),
+        ],
+    );
+    click_filter(h, cx, "sidebar-storage");
+    h.read_with(cx, |v, _| {
+        assert!(v.access.menu && matches!(v.library.page, library_ui::Page::Server));
+        let state = &v.library.server;
+        assert!(state.password.is_some() && state.access.is_none() && !state.busy);
+        assert!(state.transfer.link.is_none() && !state.transfer.requested);
+    })
+    .unwrap();
+    dismiss_workspace_panel(h, cx);
     // Load the real binding from this disposable profile. Simulate only the
     // offline result of the last exchange, with no live login or transport.
     h.update(cx, |v, _, cx| {
         use videron_map::sync_server::{Error, project::Link};
+        assert!(v.library.server.access.is_none() && !v.library.server.online());
         let store = v.io.store.as_ref().unwrap();
         let link = Link::local_for(&v.server_dir().unwrap(), store)
             .unwrap()
@@ -405,7 +436,7 @@ async fn check_workspace_destination(h: WindowRef, cx: &mut AsyncApp) {
         assert!(v.access.leases.is_empty());
     })
     .unwrap();
-    workspace_buttons(h, cx, &[("workspace-storage-Сохранено локально", true)]);
+    workspace_buttons(h, cx, &[("workspace-storage-Нет подключения", true)]);
     change(cx, home);
     active(h, cx, "Личное").await;
     draw(h, cx);
@@ -430,7 +461,7 @@ async fn check_workspace_destination(h: WindowRef, cx: &mut AsyncApp) {
         cx,
         &[
             ("workspace-storage-Папка сверена", false),
-            ("workspace-storage-Сохранено локально", false),
+            ("workspace-storage-Нет подключения", false),
             ("workspace-storage-Локальное хранилище", true),
         ],
     );

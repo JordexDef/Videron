@@ -27,6 +27,19 @@ fn board(block: &Value) -> &Value {
 }
 
 impl Fragment {
+    /// Only a missing media caption needs translation. An author's caption
+    /// can itself be identical to one of the interface labels.
+    pub fn display_text(
+        &self,
+        translate: impl FnOnce(&'static str) -> String,
+    ) -> std::borrow::Cow<'_, str> {
+        match (self.kind, self.text.is_empty()) {
+            ("image", true) => translate("Изображение").into(),
+            ("drawing", true) => translate("Рисунок").into(),
+            _ => self.text.as_str().into(),
+        }
+    }
+
     pub fn preference(&self) -> Value {
         json!({"key":self.key,"path":self.path,"kind":self.kind})
     }
@@ -316,16 +329,7 @@ impl Builder {
         };
         let key = key.unwrap_or_else(|| fragment_key(&format!("image/{}", src.len()), tail));
         let name = label(b["alt"].as_str().unwrap_or_default());
-        self.add(
-            key,
-            path,
-            "image",
-            if name.is_empty() {
-                "Изображение".into()
-            } else {
-                name
-            },
-        );
+        self.add(key, path, "image", name);
     }
 
     fn scene(&mut self, board: &Value, path: &str) {
@@ -351,7 +355,7 @@ impl Builder {
                 format!("drawing/{first}"),
                 path.to_owned(),
                 "drawing",
-                "Рисунок".into(),
+                String::new(),
             );
         }
         for (i, el) in elements.iter().enumerate() {
@@ -482,6 +486,29 @@ pub fn pinned(items: &[Fragment], i: usize, pref: Option<&Value>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn media_captions_translate_only_when_generated() {
+        let items = fragments(&json!({"type":"canvas","board":{"elements":[
+            {"type":"rect","id":"box"},
+            {"type":"image","id":"pic","src":"data:image/png;base64,AAAA","alt":" "},
+            {"type":"image","id":"alt","src":"data:image/png;base64,AAAA","alt":"Изображение"},
+            {"type":"text","id":"txt","text":"Рисунок"}
+        ]}}));
+        let english = crate::i18n::Translator::new("en", None);
+        let labels: Vec<_> = items
+            .iter()
+            .map(|f| f.display_text(|key| english.text(key).to_owned()))
+            .collect();
+        assert_eq!(labels, ["Drawing", "Image", "Изображение", "Рисунок"]);
+        assert_eq!(items[0].display_text(str::to_owned), "Рисунок");
+        assert_eq!(items[1].display_text(str::to_owned), "Изображение");
+        assert_eq!(
+            items[1].preference(),
+            json!({"key":"object/pic","path":"canvas/1","kind":"image"})
+        );
+    }
 
     #[test]
     fn short_runs_match_streamed_utf16_excerpts_and_keys() {

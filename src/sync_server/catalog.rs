@@ -7,6 +7,16 @@ use std::{collections::HashSet, path::Path, time::Duration};
 const DEFAULT_LABEL: &str = "Основной проект";
 
 impl Project {
+    /// Translate only the placeholder for a server slot with no name. A
+    /// user can give another project the same text in any language.
+    pub fn display_name(&self, translate: impl FnOnce(&'static str) -> String) -> String {
+        if self.unnamed {
+            translate(DEFAULT_LABEL)
+        } else {
+            self.name.clone()
+        }
+    }
+
     pub fn valid_name(name: &str) -> bool {
         !name.is_empty()
             && name.trim() == name
@@ -198,6 +208,12 @@ mod tests {
         let named = parse(raw.as_bytes(), true).unwrap().remove(0);
         assert_eq!(named.name, unnamed.name);
         assert_ne!(named, unnamed);
+        let label = |key: &'static str| {
+            assert_eq!(key, DEFAULT_LABEL);
+            "Main project".to_owned()
+        };
+        assert_eq!(unnamed.display_name(label), "Main project");
+        assert_eq!(named.display_name(label), DEFAULT_LABEL);
         assert_eq!(named.expected_name(), Ok(DEFAULT_LABEL));
         assert_eq!(parse(raw.as_bytes(), false), Err(Error::Protocol));
         assert_eq!(parse(b"[]", true), Ok(Vec::new()));

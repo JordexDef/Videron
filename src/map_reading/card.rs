@@ -242,7 +242,7 @@ impl Card {
                         .unwrap_or_else(|| {
                             div()
                                 .text_color(rgb(pal.muted))
-                                .child(f.text.clone())
+                                .child(f.display_text(crate::tr_owned).into_owned())
                                 .into_any_element()
                         }),
                 )

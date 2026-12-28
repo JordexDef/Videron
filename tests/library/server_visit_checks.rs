@@ -26,16 +26,56 @@ async fn check_manual_copy(h: WindowRef, cx: &mut AsyncApp) {
         .await;
     filter_snapshot(h, cx, "server-manual-light");
     catalog(h, cx, Catalog::ServerResume);
-    wait_for(h, cx, "one visit delivery", |v| {
-        !v.access.menu && v.server_delivered()
+    let settled = |v: &MapView| {
+        !v.access.menu
+            && !v.library.server.transfer.busy
+            && v.server_delivered()
+            && v.delivery().label() == "Синхронизировано"
+    };
+    wait_for(h, cx, "one visit delivery", settled).await;
+    workspace_buttons(h, cx, &[("workspace-storage-Синхронизировано", true)]);
+    filter_snapshot(h, cx, "server-sidebar-synced");
+    h.update(cx, |v, _, cx| {
+        v.library.language.start("en".to_owned());
+        assert_eq!(crate::tr(v.delivery().label()).as_ref(), "Synced");
+        cx.notify();
     })
-    .await;
+    .unwrap();
+    filter_snapshot(h, cx, "server-sidebar-synced-en");
+    // The status opens details. It must not submit a sync request, change
+    // the one-visit permission or send the user through login again.
+    let sent = h
+        .read_with(cx, |v, _| v.library.server.transfer.manual_exchanges)
+        .unwrap();
+    click_filter(h, cx, "sidebar-storage");
+    h.read_with(cx, |v, _| {
+        let state = &v.library.server;
+        assert!(v.access.menu && matches!(v.library.page, library_ui::Page::Server));
+        assert!(state.details && state.online() && !state.busy && state.password.is_none());
+        assert!(state.visit.is_some() && !state.automatic.enabled(&copy));
+        assert!(!state.transfer.requested && !state.transfer.busy);
+        assert_eq!(state.transfer.manual_exchanges, sent);
+    })
+    .unwrap();
+    cx.background_executor()
+        .timer(Duration::from_millis(180))
+        .await;
+    filter_snapshot(h, cx, "server-sidebar-details-en");
+    h.update(cx, |v, _, cx| {
+        v.library.language.start("ru".to_owned());
+        cx.notify();
+    })
+    .unwrap();
+    filter_snapshot(h, cx, "server-sidebar-details");
+    dismiss_workspace_panel(h, cx);
     switch_fixture(cx, "off").await;
     h.update(cx, |v, _, cx| v.refresh_server(true, cx)).unwrap();
     wait_for(h, cx, "manual visit offline", |v| {
         v.library.server.error == Some(videron_map::sync_server::Error::Offline)
+            && !v.io.shared.busy
     })
     .await;
+    workspace_buttons(h, cx, &[("workspace-storage-Нет подключения", true)]);
     switch_fixture(cx, "on").await;
     wait_for(h, cx, "automatic retry within manual visit", |v| {
         v.server_delivered() && v.library.server.transfer.listening()
@@ -49,7 +89,12 @@ async fn check_manual_copy(h: WindowRef, cx: &mut AsyncApp) {
         })
         .await;
     }
+    wait_for(h, cx, "manual working copy ready", |v| {
+        v.io.shared.ready && !v.io.shared.busy
+    })
+    .await;
     check_disconnected(cx);
+    workspace_buttons(h, cx, &[("workspace-storage-Обмен приостановлен", true)]);
     menu(h, cx);
     catalog(h, cx, Catalog::Server);
     catalog(h, cx, Catalog::ServerAutomatic);
@@ -60,9 +105,10 @@ async fn check_manual_copy(h: WindowRef, cx: &mut AsyncApp) {
             .server
             .automatic
             .enabled(v.io.store.as_ref().unwrap().path())
-            && v.server_delivered()
+            && settled(v)
     })
     .await;
+    workspace_buttons(h, cx, &[("workspace-storage-Синхронизировано", true)]);
 }
 
 // A debug-only observation of the Windows process. The test drives no frames

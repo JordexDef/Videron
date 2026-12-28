@@ -161,7 +161,7 @@ impl MapView {
                             .flex_1()
                             .truncate()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(details.project.name.clone()),
+                            .child(details.project.display_name(crate::tr_owned)),
                     ),
             );
             if !state.projects().contains(&details.project) {
@@ -214,7 +214,7 @@ impl MapView {
                 )
                 .role(accesskit::Role::Button)
                 .accessibility_id(format!("audit-project-{i}"))
-                .aria_label(project.name.clone())
+                .aria_label(project.display_name(crate::tr_owned))
                 .h(px(42.))
                 .flex_shrink_0()
                 .min_w_0()
@@ -224,7 +224,7 @@ impl MapView {
                         .min_w_0()
                         .flex_1()
                         .truncate()
-                        .child(project.name.clone()),
+                        .child(project.display_name(crate::tr_owned)),
                 )
                 .child(
                     sub(p).child(crate::tr(if Some(project.id.as_str()) == active {
