@@ -12,6 +12,9 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+pub const CLEANUP_PENDING: &str =
+    "Новый ключ сохранён. Разблокируйте связку ключей для удаления прежнего.";
+pub const TOUCH_ID_RETRY: &str = "Повторите попытку с Touch ID или введите пароль.";
 pub const STALE: &str = "Сохранённый ключ не подходит. Введите пароль заново.";
 pub const REMOVED: &str = "Сохранённого ключа больше нет. Введите пароль заново.";
 type Result<T> = std::result::Result<T, &'static str>;
@@ -134,7 +137,9 @@ impl Device {
         let Some(bytes) = index::get(self.directory()?, &name)? else {
             return Err(LOCKED);
         };
-        let bytes = touch_id::open(&name, bytes)?;
+        // Only a biometric record reaches the native transform. Do not
+        // confuse a cancelled or unavailable sensor with a missing key.
+        let bytes = touch_id::open(&name, bytes).map_err(|_| TOUCH_ID_RETRY)?;
         if bytes.len() < 64 || bytes[..32] != digest {
             return Err(STALE);
         }

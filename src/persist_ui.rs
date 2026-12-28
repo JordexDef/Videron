@@ -26,7 +26,7 @@ pub(super) struct Session {
     pub private: Option<PrivateNote>,
     // Only an explicit open requests a password. A background refresh,
     // a history preview or an expired lease must never prompt on its own.
-    open_locked: Option<(String, u64)>,
+    open_locked: Option<NoteOpen>,
     pub dialog: Option<Dialog>,
     pub busy: Option<&'static str>,
     pub pending_path: Option<PathBuf>,
@@ -38,6 +38,12 @@ pub(super) struct Session {
     pub closing: bool,
     close_wait: Option<Task<()>>,
     saving: Option<SaveIntent>,
+}
+
+struct NoteOpen {
+    id: String,
+    epoch: u64,
+    term: NoteTerm,
 }
 
 enum SaveIntent {
@@ -90,6 +96,13 @@ impl Session {
     }
     pub(super) fn opening_locked_note(&self) -> bool {
         self.open_locked.is_some()
+    }
+    pub(super) fn note_term(&self, id: &str, cx: &App) -> NoteTerm {
+        self.open_locked
+            .as_ref()
+            .filter(|o| o.id == id && session::valid(o.epoch, cx))
+            .map(|o| o.term)
+            .unwrap_or_else(|| session::preferences(cx).note)
     }
     pub fn dismiss(&mut self) {
         self.open_locked = None;
@@ -325,7 +338,11 @@ impl MapView {
         self.io.open_locked = self
             .preview_id()
             .filter(|id| self.io.store.as_ref().is_some_and(|s| s.protected(id)))
-            .map(|id| (id.to_owned(), session::epoch(cx)));
+            .map(|id| NoteOpen {
+                id: id.to_owned(),
+                epoch: session::epoch(cx),
+                term: session::preferences(cx).note,
+            });
     }
 
     pub(super) fn sync_access(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -343,7 +360,7 @@ impl MapView {
         }
         // Give the existing lease and the device key their normal chance to
         // open the note. Both may finish on a later frame.
-        if let Some((id, epoch)) = &self.io.open_locked {
+        if let Some(NoteOpen { id, epoch, .. }) = &self.io.open_locked {
             if self.preview_id() != Some(id)
                 || self.io.private.is_some()
                 || self.shielded()
@@ -455,12 +472,15 @@ impl MapView {
         self.io.dialog = Some(Dialog {
             term_picker: matches!(mode, Mode::Unlock(_)).then(|| TimePicker::new(cx)),
             touch_id,
+            term: match &mode {
+                Mode::Unlock(id) => self.io.note_term(id, cx),
+                _ => session::preferences(cx).note,
+            },
             mode,
             current,
             input,
             again,
             remember: false,
-            term: session::preferences(cx).note,
         });
         self.io.refocus = true;
         self.cancel_drag();
@@ -468,6 +488,46 @@ impl MapView {
         self.notice = None;
         cx.notify();
     }
+    fn retry_touch_id(&mut self, cx: &mut Context<Self>) {
+        let Some(Dialog {
+            mode: Mode::Unlock(id),
+            term,
+            ..
+        }) = &self.io.dialog
+        else {
+            return;
+        };
+        if self.io.busy.is_some()
+            || self.io.pending_path.is_some()
+            || self.io.private.is_some()
+            || self.shielded()
+            || session::pending(cx)
+            || self.archive.version.is_some()
+            || self.preview_id() != Some(id)
+            || !self.io.device.note.can_retry_touch_id(cx)
+            || self
+                .io
+                .store
+                .as_ref()
+                .and_then(|store| store.note_target(id).ok())
+                .as_ref()
+                != self.io.device.note.target.as_ref()
+        {
+            return;
+        }
+        // Drop the password field before invoking the OS. Reuse the normal
+        // guarded open path, with just one fresh attempt for this click.
+        let open = NoteOpen {
+            id: id.clone(),
+            epoch: session::epoch(cx),
+            term: *term,
+        };
+        self.io.dismiss();
+        self.io.device.preview = None;
+        self.io.open_locked = Some(open);
+        cx.notify();
+    }
+
     pub(super) fn ask_note(&mut self, unlock: bool, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(id) = self.preview_id().map(str::to_owned) {
             self.ask(
@@ -947,6 +1007,9 @@ impl MapView {
                                     v.reader.sources.insert(note.id().to_owned(), src);
                                 }
                                 status.verify(cx);
+                                if let Some(message) = status.message {
+                                    v.notice = Some(message);
+                                }
                                 v.io.device.preview = Some(note.id().to_owned());
                                 v.io.device.note = status;
                                 v.remember_note(&note, term, cx);
@@ -1116,6 +1179,17 @@ impl MapView {
             _ => None,
         };
         let saved = status.is_some_and(|state| state.saved);
+        let note_touch = matches!(d.mode, Mode::Unlock(_)) && d.touch_id.is_some();
+        let touch_failed =
+            status.is_some_and(|s| s.message == Some(videron_map::device::TOUCH_ID_RETRY));
+        let retry_touch = note_touch && !d.remember && self.io.device.note.can_retry_touch_id(cx);
+        let status_message = if touch_failed && note_touch {
+            None // The action and password field already offer both choices.
+        } else if touch_failed && d.touch_id.is_none() {
+            Some("Touch ID сейчас недоступен. Введите пароль.")
+        } else {
+            status.and_then(|s| s.message)
+        };
         let field = |e: &Entity<CaptionInput>| {
             div()
                 .rounded_md()
@@ -1160,7 +1234,16 @@ impl MapView {
                     selected: NOTE_CHOICES.iter().position(|&t| t == d.term).unwrap_or(0),
                     options: NOTE_CHOICES.map(|term| crate::tr(session::term_label(term))).into(),
                 };
-                s.when_some(d.input.as_ref(), |s, e| s.child(field(e)))
+                s.when(retry_touch, |s| {
+                    s.child(crate::session_panel::password_control("retry-note-touch-id", pal)
+                        .filled(pal)
+                        .h(px(34.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(library_sidebar::icon(library_sidebar::Icon::Lock, 15., pal.text))
+                        .child(crate::tr("Повторить Touch ID"))
+                        .on_click(cx.listener(|v, _, _, cx| v.retry_touch_id(cx))))
+                })
+                    .when_some(d.input.as_ref(), |s, e| s.child(field(e)))
                     .child(picker.row(
                         choices,
                         pal,
@@ -1200,16 +1283,58 @@ impl MapView {
                         .child(self.forget_button("forget-key","Забыть",state,pal,cx)));
                 }
                 let changing = matches!(&d.mode,Mode::Password(e) if e.op == Operation::Change);
-                if changing || !saved || status.is_some_and(|s|s.message.is_some()){
+                let mut touch_toggle = None;
+                if let Some(checked) = d.touch_id.filter(|_| d.remember || note_touch) {
+                        let label = crate::tr(if note_touch && saved {
+                            "Настроить Touch ID заново"
+                        } else if note_touch {
+                            "Включить Touch ID на этом Mac"
+                        } else {
+                            "Требовать Touch ID"
+                        });
+                        let toggle=div().id("require-touch-id").cursor_pointer().flex().items_center().gap_2()
+                            .role(accesskit::Role::CheckBox)
+                            .aria_label(label.clone())
+                            .aria_toggled(checked.into())
+                            .py_1().text_size(px(13.)).hover(move|e|e.text_color(rgb(pal.highlight)))
+                            .on_click(cx.listener(move |v,_,_,cx|{
+                                if let Some(d)=v.io.dialog.as_mut() && (d.remember || note_touch) {
+                                    d.touch_id=d.touch_id.map(|x|!x);
+                                    // A note's biometric choice implies consent to store a
+                                    // wrapped key. Turning it off must not enable auto-open.
+                                    if note_touch { d.remember=d.touch_id==Some(true); }
+                                    v.io.refocus=true;
+                                    cx.notify();
+                                }
+                            }))
+                            .child(div().size(px(16.)).flex().items_center().justify_center().rounded_sm().border_1()
+                                .border_color(rgb(if checked{pal.highlight}else{pal.muted})).when(checked,|c|c.bg(rgb(pal.active)).text_color(rgb(pal.highlight)).child("✓")))
+                            .child(label);
+                        #[cfg(feature="screenshots")]
+                        let toggle=crate::library_checks::watch_filter(toggle.relative(), "require-touch-id");
+                        if note_touch {
+                            options=options.child(toggle);
+                        } else {
+                            touch_toggle=Some(toggle);
+                        }
+                }
+                let allow_plain = if note_touch {
+                    !saved && d.touch_id != Some(true)
+                } else {
+                    changing || !saved || (!touch_failed && status_message.is_some())
+                };
+                if allow_plain {
                     let checked=d.remember;
-                    let label = crate::tr(if changing {
+                    let label = crate::tr(if note_touch {
+                        "Открывать без пароля и Touch ID"
+                    } else if changing {
                         "Запомнить новый ключ на устройстве"
                     } else if saved {
                         "Обновить ключ при входе"
                     } else {
                         "Запомнить на этом устройстве"
                     });
-                    options=options.child(div().id("remember-device").cursor_pointer().flex().items_center().gap_2()
+                    let remember=div().id("remember-device").cursor_pointer().flex().items_center().gap_2()
                         .role(accesskit::Role::CheckBox)
                         .aria_label(label.clone())
                         .aria_toggled(checked.into())
@@ -1219,27 +1344,15 @@ impl MapView {
                         }))
                         .child(div().size(px(16.)).flex().items_center().justify_center().rounded_sm().border_1()
                             .border_color(rgb(if checked{pal.highlight}else{pal.muted})).when(checked,|c|c.bg(rgb(pal.active)).text_color(rgb(pal.highlight)).child("✓")))
-                        .child(label));
+                        .child(label);
+                    #[cfg(feature="screenshots")]
+                    let remember=crate::library_checks::watch_filter(remember.relative(), "remember-device");
+                    options=options.child(remember);
+                }
+                if let Some(toggle) = touch_toggle {
+                    options=options.child(toggle);
                 }
                 if d.remember {
-                    if let Some(checked)=d.touch_id {
-                        let label = crate::tr("Требовать Touch ID");
-                        options=options.child(div().id("require-touch-id").cursor_pointer().flex().items_center().gap_2()
-                            .role(accesskit::Role::CheckBox)
-                            .aria_label(label.clone())
-                            .aria_toggled(checked.into())
-                            .py_1().text_size(px(13.)).hover(move|e|e.text_color(rgb(pal.highlight)))
-                            .on_click(cx.listener(|v,_,_,cx|{
-                                if let Some(d)=v.io.dialog.as_mut() && d.remember {
-                                    d.touch_id=d.touch_id.map(|x|!x);
-                                    v.io.refocus=true;
-                                    cx.notify();
-                                }
-                            }))
-                            .child(div().size(px(16.)).flex().items_center().justify_center().rounded_sm().border_1()
-                                .border_color(rgb(if checked{pal.highlight}else{pal.muted})).when(checked,|c|c.bg(rgb(pal.active)).text_color(rgb(pal.highlight)).child("✓")))
-                            .child(label));
-                    }
                     options=options.child(div().text_size(px(12.)).text_color(rgb(pal.muted))
                         .child(crate::tr(if d.touch_id==Some(true) {
                             "При следующем открытии понадобится отпечаток пальца или пароль."
@@ -1262,7 +1375,11 @@ impl MapView {
                     s.child(hint)
                 }
             })
-            .when_some(self.io.error.or_else(||status.and_then(|s|s.message)), |s, e| {
+            .when(unlock && saved && !self.io.device.note.allowed(cx), |s| {
+                s.child(div().text_size(px(12.)).text_color(rgb(pal.muted))
+                    .child(crate::tr("После блокировки нужен пароль заметки.")))
+            })
+            .when_some(self.io.error.or(status_message), |s, e| {
                 s.child(
                     div()
                         .text_color(rgb(if self.dark(w) { 0xffb09c } else { 0xb63420 }))

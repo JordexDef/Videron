@@ -219,6 +219,83 @@ async fn password_checks(h: WindowRef, cx: &mut AsyncApp, stage: &str) {
     apply_protection(h, cx, &[TEMP_PASSWORD, TEMP_PASSWORD]).await;
     h.update(cx, |v, w, cx| v.act(Action::UnlockNote, w, cx))
         .unwrap();
+    // Exercise the Mac choices even on CI without a sensor. This profile
+    // has no item, so retry returns to the password without touching Keychain.
+    h.update(cx, |v, _, cx| {
+        let path = v.io.store.as_ref().unwrap().path().parent().unwrap();
+        session::set_test_profile(&path.join("empty-device"), cx);
+        v.io.dialog.as_mut().unwrap().touch_id = Some(false);
+        cx.notify();
+    })
+    .unwrap();
+    snap(cx, "touch-setup");
+    click_filter(h, cx, "require-touch-id");
+    h.update(cx, |v, _, _| {
+        assert!(v.io.remember());
+        assert_eq!(v.io.dialog.as_ref().unwrap().touch_id, Some(true));
+    })
+    .unwrap();
+    click_filter(h, cx, "require-touch-id");
+    h.update(cx, |v, _, cx| {
+        assert!(
+            !v.io.remember(),
+            "deselecting Touch ID must not permit silent access"
+        );
+        let target = v.io.store.as_ref().unwrap().note_target("plain").unwrap();
+        let state = &mut v.io.device.note;
+        state.saved = true;
+        state.target = Some(target.clone());
+        state.message = Some(videron_map::device::TOUCH_ID_RETRY);
+        let device = session::device(cx).unwrap();
+        assert!(state.can_retry_touch_id(cx));
+        device.lock(&target);
+        assert!(!state.can_retry_touch_id(cx));
+        device.verified(&target);
+        cx.notify();
+    })
+    .unwrap();
+    h.update(cx, |v, _, cx| {
+        let d = v.io.dialog.as_mut().unwrap();
+        d.term = videron_map::idle::NoteTerm::Minutes(15);
+        d.touch_id = None;
+        cx.notify();
+    })
+    .unwrap();
+    FILTER_TARGETS.with(|buttons| buttons.borrow_mut().clear());
+    draw(h, cx);
+    FILTER_TARGETS.with(|buttons| {
+        let buttons = buttons.borrow();
+        assert!(!buttons.contains_key("remember-device"));
+        assert!(!buttons.contains_key("retry-note-touch-id"));
+    });
+    h.update(cx, |v, _, cx| {
+        v.io.dialog.as_mut().unwrap().touch_id = Some(false);
+        cx.notify();
+    })
+    .unwrap();
+    snap(cx, "touch-retry");
+    click_filter(h, cx, "retry-note-touch-id");
+    h.update(cx, |v, _, _| {
+        assert!(
+            v.io.opening_locked_note(),
+            "retry did not request the same note"
+        );
+    })
+    .unwrap();
+    // Drive the render after the background job completes even when this
+    // test window is occluded. sync_access installs the fallback on a frame.
+    wait_for(h, cx, "device retry", |v| !v.io.device.checking).await;
+    draw(h, cx);
+    h.update(cx, |v, _, _| {
+        assert!(v.io.dialog.is_some() && !v.io.device.note.saved);
+        assert!(v.io.private.is_none() && !v.io.remember());
+        assert!(v.io.device.note.message.is_none());
+        assert_eq!(
+            v.io.dialog.as_ref().unwrap().term,
+            videron_map::idle::NoteTerm::Minutes(15)
+        );
+    })
+    .unwrap();
     // Navigating the list must neither submit the password nor change the
     // selected policy until confirmed. Enter in the field still unlocks.
     let term = |cx: &AsyncApp| {

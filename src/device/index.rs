@@ -248,12 +248,18 @@ impl<'a> Slot<'a> {
     ) -> Result<()> {
         let _lock = self.lock()?;
         self.finish(&remove)?;
-        match self.item(&self.active) {
-            Ok(Some(item)) => return store(&item, bytes),
-            Ok(None) => {}
-            Err(INVALID) => self.unlink(&self.active)?,
+        let replacing = match self.item(&self.active) {
+            // A macOS item retains the creating build's ACL even when a write
+            // from a newer build succeeds. Give a re-enrollment its own ACL.
+            Ok(Some(item)) if !cfg!(target_os = "macos") => return store(&item, bytes),
+            Ok(Some(_)) => true,
+            Ok(None) => false,
+            Err(INVALID) => {
+                self.unlink(&self.active)?;
+                false
+            }
             Err(e) => return Err(e),
-        }
+        };
         let mut random = [0u8; 32];
         getrandom::fill(&mut random).map_err(|_| ACCESS)?;
         let nonce: String = random.iter().map(|b| format!("{b:02x}")).collect();
@@ -266,6 +272,29 @@ impl<'a> Slot<'a> {
             self.unlink(&self.removing)?;
             return Err(e);
         }
+        #[cfg(target_os = "macos")]
+        if replacing {
+            // On either side of the swap, .ref is usable and .removing is
+            // the only record eligible for cleanup, including after a crash.
+            use rustix::fs::{RenameFlags, renameat_with};
+            let dir = &self.root.handle;
+            if renameat_with(
+                dir,
+                &self.removing,
+                dir,
+                &self.active,
+                RenameFlags::EXCHANGE,
+            )
+            .is_err()
+            {
+                self.finish(&remove)?;
+                return Err(ACCESS);
+            }
+            dir.sync_all().map_err(|_| ACCESS)?;
+            return self.finish(&remove).map_err(|_| super::CLEANUP_PENDING);
+        }
+        #[cfg(not(target_os = "macos"))]
+        debug_assert!(!replacing);
         if let Err(e) = self.move_marker(&self.removing, &self.active) {
             self.finish(&remove)?;
             return Err(e);
@@ -470,6 +499,55 @@ mod tests {
         assert!(!enabled(&dir, &target).unwrap());
         assert!(mock.read(&slot).unwrap().is_none());
         assert!(mock.0.lock().unwrap().is_empty());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_keychain_reenrollment_rotates_account_only_after_success() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("saved-unlock");
+        let target = "a".repeat(64);
+        let slot = Slot::open(&dir, &target, true).unwrap().unwrap();
+        let mock = Mock::default();
+        mock.enroll(&slot, b"old").unwrap();
+        let old = slot.item(&slot.active).unwrap().unwrap();
+        assert_eq!(
+            slot.enroll(
+                b"bad",
+                |id, _| {
+                    assert_ne!(id, old);
+                    Err("denied")
+                },
+                |_| panic!("keep the working credential")
+            ),
+            Err("denied")
+        );
+        assert_eq!(&**mock.read(&slot).unwrap().unwrap(), b"old");
+        mock.enroll(&slot, b"new").unwrap();
+        assert_ne!(slot.item(&slot.active).unwrap().unwrap(), old);
+        assert!(!mock.0.lock().unwrap().contains_key(&old));
+        assert_eq!(&**mock.read(&slot).unwrap().unwrap(), b"new");
+
+        // A crash/denial after exchange must retire only the previous item.
+        assert_eq!(
+            slot.enroll(
+                b"next",
+                |id, data| {
+                    mock.0
+                        .lock()
+                        .unwrap()
+                        .insert(id.to_owned(), Zeroizing::new(data.to_vec()));
+                    Ok(())
+                },
+                |_| Err("interrupted")
+            ),
+            Err(super::super::CLEANUP_PENDING)
+        );
+        drop(slot);
+        let reopened = Slot::open(&dir, &target, false).unwrap().unwrap();
+        assert_eq!(&**mock.read(&reopened).unwrap().unwrap(), b"next");
+        assert_eq!(mock.0.lock().unwrap().len(), 1);
+        assert!(!dir.join(&reopened.removing).exists());
     }
 
     #[test]

@@ -43,11 +43,21 @@ impl Status {
                 self.saved = true;
                 self.message = None;
             }
+            Err(videron_map::device::CLEANUP_PENDING) => {
+                self.saved = true;
+                self.message = Some(videron_map::device::CLEANUP_PENDING);
+            }
             Err(_) => {
                 self.message =
                     Some("Доступ открыт, но ключ не сохранён. Проверьте системное хранилище.")
             }
         }
+    }
+    pub(super) fn can_retry_touch_id(&self, cx: &App) -> bool {
+        self.saved
+            && self.target.is_some()
+            && self.message == Some(videron_map::device::TOUCH_ID_RETRY)
+            && self.allowed(cx)
     }
     pub(super) fn allowed(&self, cx: &App) -> bool {
         self.target
@@ -167,7 +177,7 @@ impl MapView {
                         if let Some(src) = src {
                             v.reader.sources.insert(id, src);
                         }
-                        v.remember_note(&note, session::preferences(cx).note, cx);
+                        v.remember_note(&note, v.io.note_term(note.id(), cx), cx);
                         v.io.private = Some(note);
                     }
                 }

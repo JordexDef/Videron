@@ -5,6 +5,7 @@ use std::sync::Mutex;
 
 static KEYCHAIN: Mutex<()> = Mutex::new(());
 const SUCCESS: i32 = 0;
+const AUTH_FAILED: i32 = -25293;
 const ITEM_NOT_FOUND: i32 = -25300;
 
 unsafe extern "C" {
@@ -30,13 +31,23 @@ pub(super) fn put(id: &str, bytes: &[u8]) -> Result<()> {
             bytes.len() as u32,
         )
     };
-    match status {
-        SUCCESS => Ok(()),
-        _ => Err(UNAVAILABLE),
+    if status != SUCCESS {
+        return Err(UNAVAILABLE);
     }
+    // Keychain can accept a write without granting this build read access.
+    // Check the stored packet before publishing the local consent marker.
+    if !matches!(load(id), Ok(Some(saved)) if saved.as_slice() == bytes) {
+        // SAFETY: same bounded identifier and lock as the write above.
+        unsafe { videron_saved_keychain_delete(id.as_ptr(), id.len() as u32) };
+        return Err(UNAVAILABLE);
+    }
+    Ok(())
 }
 pub(super) fn get(id: &str) -> Result<Option<Zeroizing<Vec<u8>>>> {
     let _guard = KEYCHAIN.lock().map_err(|_| UNAVAILABLE)?;
+    load(id)
+}
+fn load(id: &str) -> Result<Option<Zeroizing<Vec<u8>>>> {
     let mut buffer = Zeroizing::new(vec![0; MAX_BYTES]);
     let mut len = 0_u32;
     // SAFETY: load checks the returned length against the capacity before copying.
@@ -55,6 +66,7 @@ pub(super) fn get(id: &str) -> Result<Option<Zeroizing<Vec<u8>>>> {
             Ok(Some(buffer))
         }
         ITEM_NOT_FOUND => Ok(None),
+        AUTH_FAILED => Err("Mac не разрешил доступ к ключу. Настройте вход заново с паролем."),
         _ => Err(UNAVAILABLE),
     }
 }
