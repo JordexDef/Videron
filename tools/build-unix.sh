@@ -115,8 +115,7 @@ else
 PLIST
     plutil -lint "$app/Contents/Info.plist"
     bash tools/build-voice-runtime.sh "$app/Contents/MacOS/Videron"
-    codesign --force --sign - "$app"
-    codesign --verify --deep --strict "$app"
+    bash tools/sign-macos-app.sh "$app"
     mkdir -p "$stage/home" "$stage/temp"
     HOME="$stage/home" TMPDIR="$stage/temp" bash tools/check-macos-launch.sh "$app/Contents/MacOS/Videron"
     ditto -c -k --keepParent "$app" "$stage/Videron.zip"

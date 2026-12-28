@@ -28,6 +28,20 @@ Preparation downloads the dependencies for Cargo, GPUI's shader generator and Go
 
 The [test script](../tools/test-macos-desktop.sh) uses a disposable home and library. Add `--pasteboard` for a private AppKit pasteboard, `--webkit` for an offline extension window and `--audio-devices` for input enumeration. Use `--keychain` only with a test macOS account. It writes and removes synthetic keys in the user's login keychain. On GitHub Actions the five tests use the disposable runner account. They leave the default keychain selection unchanged.
 
+## Signing updates
+
+For local builds, choose a valid code signing identity from `security find-identity -v -p codesigning`. Save only its 40-character certificate fingerprint in `.local/macos-signing.sha1` (ignored by Git) or set `VD_MACOS_SIGN_IDENTITY` to that value. Keep the private key in Keychain. With a configured fingerprint, packaging fails if signing fails. Without one, test builds use ad hoc signatures unless a certificate-signed Rust version is installed in Applications. In that case packaging stops to prevent an accidental switch back to ad hoc signing.
+
+`build-unix.sh` calls `tools/sign-macos-app.sh` during macOS packaging. For a universal build, run `bash tools/sign-macos-app.sh /path/to/staging/Videron.app` on your own build after combining the slices and before creating the DMG. The script signs the helper and main bundle, verifies all architectures and checks compatibility with a certificate-signed installation in Applications. It does not configure trust or notarize a release.
+
+To check the new app against the installed one without changing either, run
+
+```bash
+bash tools/sign-macos-app.sh --check-update /Applications/Videron.app /path/to/staging/Videron.app
+```
+
+This checks the previous [designated requirement](https://developer.apple.com/library/archive/technotes/tn2206/_index.html). Verify actual Touch ID access separately on a test note. Switching from ad hoc signing may require one more enrollment.
+
 ## Check on a MacBook
 
 - Start with a test user. Create a note, quit with ⌘Q, reopen, check edits and test ⌘Z, clipboard and keyboard layouts.
